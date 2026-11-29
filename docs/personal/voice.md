@@ -8,7 +8,7 @@ blocks them).
 ## 1. Samantha everywhere
 
 Samantha at 0.72 is now the default voice for chat replies and the briefing.
-To change it, in `~/.openjarvis/config.toml`:
+To change it, in `~/.shield/config.toml`:
 
 ```toml
 [speech]
@@ -52,7 +52,7 @@ Two ways:
   ```
 
   ```bash
-  sh ./models/download-ggml-model.sh base.en && mkdir -p ~/.openjarvis/models && cp models/ggml-base.en.bin ~/.openjarvis/models/
+  sh ./models/download-ggml-model.sh base.en && mkdir -p ~/.shield/models && cp models/ggml-base.en.bin ~/.shield/models/
   ```
 
   If `cmake` is missing, install it with `brew install cmake` (or
@@ -64,7 +64,7 @@ Two ways:
   whisper_cpp_binary = "~/Documents/whisper.cpp/build/bin/whisper-cli"
   ```
 
-  Restart the server (`jarvis remote install-server`). Safari's recordings are
+  Restart the server (`shield remote install-server`). Safari's recordings are
   converted with macOS's own `afconvert`; Chrome on the Mac records WebM, which
   also needs `brew install ffmpeg`.
 
@@ -87,7 +87,7 @@ On the Mac, the briefing is generated and played at 9:10 by the LaunchAgent
 from Phase 2 (`[digest] schedule = "10 9 * * *"`):
 
 ```bash
-jarvis briefing install-schedule
+shield briefing install-schedule
 ```
 
 ### Hear it on the iPhone automatically (Shortcuts)
@@ -104,11 +104,11 @@ Immediately**. Add these actions:
 
 The iPhone speaks the briefing text with its own Samantha voice. If no briefing
 exists yet the request returns an error; run it again later or check
-`jarvis briefing status` on the Mac.
+`shield briefing status` on the Mac.
 
-### "Hey Siri, Ask Jarvis"
+### "Hey Siri, Ask SHIELD"
 
-New Shortcut named **Ask Jarvis**:
+New Shortcut named **Ask SHIELD**:
 
 1. **Dictate Text**
 2. **Get Contents of URL**: `https://<mac>.<tailnet>.ts.net/api/ask`,
@@ -117,7 +117,7 @@ New Shortcut named **Ask Jarvis**:
 3. **Get Dictionary Value**: key `spoken` from *Contents of URL*
 4. **Speak Text**: *Dictionary Value*, Voice **Samantha**
 
-Say "Hey Siri, Ask Jarvis", then your question. Answers take a while on the
+Say "Hey Siri, Ask SHIELD", then your question. Answers take a while on the
 Mac's CPU; if Shortcuts gives up waiting, ask shorter questions or use the app.
 
 Privacy notes:

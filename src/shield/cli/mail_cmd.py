@@ -1,0 +1,100 @@
+"""``shield mail doctor``: show what the local Apple Mail reader can see."""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+
+import click
+
+
+@click.group("mail")
+def mail() -> None:
+    """Local Apple Mail access."""
+
+
+@mail.command("doctor")
+@click.option("--days", default=7, show_default=True, help="Window for counts.")
+def doctor(days: int) -> None:
+    """Show the Mail folder, discovered accounts and recent message counts."""
+    from shield.connectors import apple_mail
+    from shield.connectors.apple_mail_accounts import gmail_inbox_sql
+
+    root = apple_mail.mail_root()
+    db = apple_mail.mail_db()
+    click.echo(f"Mail folder: {root or 'NOT FOUND'}")
+    click.echo(f"Database:    {db or 'NOT FOUND'}")
+    if db is None or not db.is_file():
+        click.echo(
+            "\nCannot read Apple Mail. Open Mail once, and give the app running "
+            "this command Full Disk Access (System Settings > Privacy & "
+            "Security > Full Disk Access)."
+        )
+        raise SystemExit(1)
+
+    accounts = apple_mail.accounts()
+    if not accounts:
+        click.echo("\nNo accounts with an Inbox were found.")
+        raise SystemExit(1)
+
+    since = time.time() - days * 86400
+    conn = apple_mail._open_mail_db()
+    if conn is None:
+        click.echo("\nThe database exists but could not be opened (permissions?).")
+        raise SystemExit(1)
+    try:
+        click.echo(f"\nAccounts (messages in the last {days} days):")
+        for account in accounts:
+            if account.gmail:
+                sql, params = gmail_inbox_sql(account)
+                inbox = _count(conn, sql, params, since)
+                everything = _count(
+                    conn, "m.mailbox = ?", [account.all_mail_mailbox], since
+                )
+                click.echo(
+                    f"  {account.name:<20} Gmail  id={account.account_id}\n"
+                    f"      Inbox (by label): {inbox}   All Mail: {everything}"
+                )
+                for label, n, url in _labels(conn, account.all_mail_mailbox, since):
+                    click.echo(f"        label {label:>6}: {n:>5}  {url}")
+            else:
+                n = _count(conn, "b.url = ?", [account.inbox_url], since)
+                click.echo(
+                    f"  {account.name:<20} {account.inbox_url.split(':', 1)[0]:<6} "
+                    f"id={account.account_id}\n      Inbox: {n}"
+                )
+    finally:
+        conn.close()
+    click.echo(
+        "\nNames come from macOS's account list. To rename, add to config.toml:\n"
+        "  [mail.account_names]\n"
+        '  "<id>" = "Yahoo Avi"\n'
+        "If a Gmail Inbox count looks wrong, set [mail] gmail_inbox_mode to\n"
+        '"all_mail", or "exclude_label" with gmail_exclude_label = <label>.'
+    )
+
+
+def _count(conn: sqlite3.Connection, condition: str, params: list, since: float) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) FROM messages m JOIN mailboxes b ON b.ROWID = m.mailbox "
+        f"WHERE {condition} AND m.deleted = 0 "
+        "AND COALESCE(m.date_received, m.date_sent) >= ?",
+        [*params, since],
+    ).fetchone()
+    return int(row[0] if row else 0)
+
+
+def _labels(conn: sqlite3.Connection, mailbox: int, since: float) -> list:
+    """Server labels on recent All Mail messages, with the mailbox they name."""
+    try:
+        return conn.execute(
+            "SELECT sl.label, COUNT(*), COALESCE(b.url, '') FROM messages m "
+            "JOIN server_messages sm ON sm.message = m.ROWID "
+            "JOIN server_labels sl ON sl.server_message = sm.ROWID "
+            "LEFT JOIN mailboxes b ON b.ROWID = sl.label "
+            "WHERE m.mailbox = ? AND m.deleted = 0 AND m.date_received >= ? "
+            "GROUP BY sl.label ORDER BY COUNT(*) DESC LIMIT 8",
+            [mailbox, since],
+        ).fetchall()
+    except sqlite3.Error:
+        return []

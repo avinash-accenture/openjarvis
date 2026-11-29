@@ -10,7 +10,7 @@ import pytest
 fastapi = pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from openjarvis.server.app import create_app  # noqa: E402
+from shield.server.app import create_app  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -37,7 +37,7 @@ def _create_static_dir(tmp_path: pathlib.Path) -> pathlib.Path:
     static.mkdir()
     (static / "index.html").write_text("<html><body>SPA</body></html>")
     (static / "sw.js").write_text("// service worker")
-    (static / "manifest.webmanifest").write_text('{"name":"OpenJarvis"}')
+    (static / "manifest.webmanifest").write_text('{"name":"SHIELD"}')
     (static / "pwa-192x192.png").write_bytes(b"\x89PNG placeholder")
     assets = static / "assets"
     assets.mkdir()
@@ -83,7 +83,7 @@ class TestPWAServing:
         """Web manifest should be served directly."""
         resp = client_with_static.get("/manifest.webmanifest")
         assert resp.status_code == 200
-        assert "OpenJarvis" in resp.text
+        assert "SHIELD" in resp.text
 
     def test_icon_served_as_file(self, client_with_static):
         """PWA icon should be served directly."""
@@ -110,13 +110,13 @@ class TestManifestDisplayMode:
     """The home-screen display mode comes from [server] web_app_display."""
 
     def _client(self, tmp_path, monkeypatch, display=None):
-        from openjarvis.core.config import JarvisConfig
+        from shield.core.config import ShieldConfig
 
         static_dir = _create_static_dir(tmp_path)
         (static_dir / "manifest.webmanifest").write_text(
-            '{"name":"OpenJarvis","start_url":"/","display":"standalone"}'
+            '{"name":"SHIELD","start_url":"/","display":"standalone"}'
         )
-        cfg = JarvisConfig()
+        cfg = ShieldConfig()
         cfg.analytics.enabled = False
         if display is not None:
             cfg.server.web_app_display = display
@@ -139,7 +139,7 @@ class TestManifestDisplayMode:
         assert resp.headers["content-type"].startswith("application/manifest+json")
         data = resp.json()
         assert data["display"] == "browser"
-        assert data["name"] == "OpenJarvis" and data["start_url"] == "/"
+        assert data["name"] == "SHIELD" and data["start_url"] == "/"
 
     def test_standalone_can_be_chosen(self, tmp_path, monkeypatch):
         client = self._client(tmp_path, monkeypatch, display="standalone")

@@ -6,11 +6,11 @@ import json
 
 import pytest
 
-from openjarvis.core.events import EventBus, EventType
-from openjarvis.core.types import ToolCall, ToolResult
-from openjarvis.security.capabilities import DEFAULT_TOOL_CAPABILITIES
-from openjarvis.tools._stubs import BaseTool, ToolExecutor, ToolSpec
-from openjarvis.tools.code_interpreter import CodeInterpreterTool
+from shield.core.events import EventBus, EventType
+from shield.core.types import ToolCall, ToolResult
+from shield.security.capabilities import DEFAULT_TOOL_CAPABILITIES
+from shield.tools._stubs import BaseTool, ToolExecutor, ToolSpec
+from shield.tools.code_interpreter import CodeInterpreterTool
 
 # ---------------------------------------------------------------------------
 # Helpers

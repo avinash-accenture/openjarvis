@@ -10,11 +10,11 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 from starlette.websockets import WebSocketDisconnect  # noqa: E402
 
-from openjarvis.core.config import JarvisConfig  # noqa: E402
-from openjarvis.server.app import create_app  # noqa: E402
-from openjarvis.server.remote_access import host_allowed, host_name  # noqa: E402
+from shield.core.config import ShieldConfig  # noqa: E402
+from shield.server.app import create_app  # noqa: E402
+from shield.server.remote_access import host_allowed, host_name  # noqa: E402
 
-KEY = "oj_sk_" + "k" * 40
+KEY = "shield_sk_" + "k" * 40
 AUTH = {"Authorization": f"Bearer {KEY}"}
 TS_HOST = "macbook.tail1234.ts.net"
 
@@ -24,7 +24,7 @@ def _app(**server):
     engine.engine_id = "ollama"
     engine.list_models.return_value = ["qwen3.5:2b"]
     engine.health.return_value = True
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.analytics.enabled = False
     cfg.traces.enabled = False
     cfg.security.enabled = False
@@ -83,7 +83,7 @@ def test_rejected_hosts(host: str) -> None:
 
 def test_tailscale_names_can_be_disabled_and_extra_hosts_added() -> None:
     assert not host_allowed(TS_HOST, allow_tailscale=False)
-    assert host_allowed("jarvis.home.arpa", extra_hosts=["jarvis.home.arpa"])
+    assert host_allowed("shield.home.arpa", extra_hosts=["shield.home.arpa"])
 
 
 @pytest.mark.parametrize("path", ["/health", "/v1/models", "/", "/dashboard"])

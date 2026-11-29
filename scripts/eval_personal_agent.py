@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Evaluate the personal agent against your real mail and calendar.
 
-Run on the Mac, from the repository root, with `jarvis serve` running:
+Run on the Mac, from the repository root, with `shield serve` running:
 
     .venv/bin/python scripts/eval_personal_agent.py --topic insurance
 
@@ -33,11 +33,11 @@ def ids(text: str) -> set[str]:
 
 
 def _api_key() -> str:
-    from openjarvis.cli.serve import _resolve_api_key
+    from shield.cli.serve import _resolve_api_key
 
     key = _resolve_api_key()
     if not key:
-        sys.exit("No API key configured (jarvis auth create-key).")
+        sys.exit("No API key configured (shield auth create-key).")
     return key
 
 
@@ -55,7 +55,7 @@ def ask(url: str, key: str, model: str, question: str, timeout: float) -> str:
 def cases(
     topic: str, sender: str, person: str = ""
 ) -> List[Tuple[str, Callable[[], str]]]:
-    from openjarvis.tools.personal_data import (
+    from shield.tools.personal_data import (
         GetCalendarEventsTool,
         ReadLatestEmailTool,
         SearchEmailTool,
@@ -131,7 +131,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=600)
     args = parser.parse_args()
 
-    from openjarvis.core.config import load_config
+    from shield.core.config import load_config
 
     config = load_config()
     model = args.model or config.intelligence.default_model or "qwen3.5:2b"

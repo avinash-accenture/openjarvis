@@ -7,18 +7,18 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from openjarvis.channels._stubs import ChannelStatus
-from openjarvis.channels.line_channel import LineChannel
-from openjarvis.channels.mastodon_channel import MastodonChannel
-from openjarvis.channels.messenger_channel import MessengerChannel
-from openjarvis.channels.nostr_channel import NostrChannel
-from openjarvis.channels.reddit_channel import RedditChannel
-from openjarvis.channels.rocketchat_channel import RocketChatChannel
-from openjarvis.channels.twitch_channel import TwitchChannel
-from openjarvis.channels.viber_channel import ViberChannel
-from openjarvis.channels.xmpp_channel import XMPPChannel
-from openjarvis.channels.zulip_channel import ZulipChannel
-from openjarvis.core.registry import ChannelRegistry
+from shield.channels._stubs import ChannelStatus
+from shield.channels.line_channel import LineChannel
+from shield.channels.mastodon_channel import MastodonChannel
+from shield.channels.messenger_channel import MessengerChannel
+from shield.channels.nostr_channel import NostrChannel
+from shield.channels.reddit_channel import RedditChannel
+from shield.channels.rocketchat_channel import RocketChatChannel
+from shield.channels.twitch_channel import TwitchChannel
+from shield.channels.viber_channel import ViberChannel
+from shield.channels.xmpp_channel import XMPPChannel
+from shield.channels.zulip_channel import ZulipChannel
+from shield.core.registry import ChannelRegistry
 
 # (class, registry key, library module name, pip package name)
 CHANNELS = [

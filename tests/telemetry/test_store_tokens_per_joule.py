@@ -6,9 +6,9 @@ import time
 
 import pytest
 
-from openjarvis.core.types import TelemetryRecord
-from openjarvis.telemetry.aggregator import TelemetryAggregator
-from openjarvis.telemetry.store import TelemetryStore
+from shield.core.types import TelemetryRecord
+from shield.telemetry.aggregator import TelemetryAggregator
+from shield.telemetry.store import TelemetryStore
 
 
 class TestTokensPerJouleStorage:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from openjarvis.skills.parser import SkillParseError, SkillParser
+from shield.skills.parser import SkillParseError, SkillParser
 
 
 class TestStrictRequiredFields:
@@ -155,14 +155,14 @@ class TestTolerantFieldMapping:
         )
         assert manifest.disable_model_invocation is True
 
-    def test_metadata_openjarvis_namespace_used(self):
+    def test_metadata_shield_namespace_used(self):
         parser = SkillParser()
         manifest = parser.parse_frontmatter(
             {
                 "name": "test",
                 "description": "x",
                 "metadata": {
-                    "openjarvis": {
+                    "shield": {
                         "version": "9.9.9",
                         "tags": ["already", "mapped"],
                     },
@@ -194,10 +194,10 @@ class TestTolerantFieldMapping:
             "weird_field": "preserved",
         }
         manifest = parser.parse_frontmatter(original)
-        # Stored under metadata.openjarvis.original_frontmatter
-        oj = manifest.metadata.get("openjarvis", {})
-        assert "original_frontmatter" in oj
-        assert oj["original_frontmatter"]["weird_field"] == "preserved"
+        # Stored under metadata.shield.original_frontmatter
+        shield_meta = manifest.metadata.get("shield", {})
+        assert "original_frontmatter" in shield_meta
+        assert shield_meta["original_frontmatter"]["weird_field"] == "preserved"
 
     def test_platforms_list_mapped_to_compatibility_string(self):
         parser = SkillParser()
@@ -209,5 +209,5 @@ class TestTolerantFieldMapping:
             }
         )
         # Platforms get rendered into a compatibility string under metadata
-        oj = manifest.metadata.get("openjarvis", {})
-        assert "platforms" in oj or "compatibility" in oj
+        shield_meta = manifest.metadata.get("shield", {})
+        assert "platforms" in shield_meta or "compatibility" in shield_meta

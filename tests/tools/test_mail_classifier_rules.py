@@ -6,8 +6,8 @@ from datetime import datetime
 
 import pytest
 
-from openjarvis.connectors._stubs import Document
-from openjarvis.tools.mail_classifier import (
+from shield.connectors._stubs import Document
+from shield.tools.mail_classifier import (
     GENERIC_STATUSES,
     classify_mail_document,
     summary_is_grounded,

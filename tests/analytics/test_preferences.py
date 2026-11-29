@@ -12,11 +12,11 @@ import tomllib
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from openjarvis.analytics.client import AnalyticsClient
-from openjarvis.core.config import JarvisConfig, load_config
-from openjarvis.core.events import EventBus, EventType
-from openjarvis.server import analytics_routes
-from openjarvis.server.auth_middleware import AuthMiddleware
+from shield.analytics.client import AnalyticsClient
+from shield.core.config import ShieldConfig, load_config
+from shield.core.events import EventBus, EventType
+from shield.server import analytics_routes
+from shield.server.auth_middleware import AuthMiddleware
 
 # Exercises a cloud feature deliberately; see conftest.cloud_allowed.
 pytestmark = pytest.mark.usefixtures("cloud_allowed")
@@ -26,7 +26,7 @@ pytestmark = pytest.mark.usefixtures("cloud_allowed")
 def preference_app(tmp_path: Path, monkeypatch):
     path = tmp_path / "custom-config.toml"
     path.write_text('# Keep this comment\n[engine]\ndefault = "ollama"\n')
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg._config_path = path
     cfg.analytics.anon_id_path = str(tmp_path / "anon_id")
 
@@ -92,23 +92,23 @@ def test_preference_persists_to_active_config(
     app, _, _ = preference_app
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setenv("OPENJARVIS_HOME", str(home))
-    monkeypatch.delenv("OPENJARVIS_CONFIG", raising=False)
+    monkeypatch.setenv("SHIELD_HOME", str(home))
+    monkeypatch.delenv("SHIELD_CONFIG", raising=False)
     default_path = home / "config.toml"
     path = default_path
     if config_source in ("environment", "explicit"):
         path = tmp_path / "deployment.toml"
         default_path.write_text("# Leave the default configuration alone\n")
     if config_source == "environment":
-        monkeypatch.setenv("OPENJARVIS_CONFIG", str(path))
+        monkeypatch.setenv("SHIELD_CONFIG", str(path))
     elif config_source == "explicit":
         # An explicit load path takes precedence over the environment too.
-        monkeypatch.setenv("OPENJARVIS_CONFIG", str(tmp_path / "unused.toml"))
+        monkeypatch.setenv("SHIELD_CONFIG", str(tmp_path / "unused.toml"))
     path.write_text(f"[analytics]\nenabled = {str(not enabled).lower()}\n")
     load_config.cache_clear()
     try:
         if config_source == "programmatic":
-            cfg = JarvisConfig()
+            cfg = ShieldConfig()
             cfg.analytics.enabled = not enabled
         else:
             cfg = load_config(path if config_source == "explicit" else None)

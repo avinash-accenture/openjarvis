@@ -8,11 +8,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-import openjarvis.connectors.apple_mail as apple_mail
-import openjarvis.connectors.apple_mail_search as mail_search
-from openjarvis.connectors._stubs import Document
-from openjarvis.tools import personal_data
-from openjarvis.tools.personal_data import (
+import shield.connectors.apple_mail as apple_mail
+import shield.connectors.apple_mail_search as mail_search
+from shield.connectors._stubs import Document
+from shield.tools import personal_data
+from shield.tools.personal_data import (
     UNTRUSTED_CLOSE,
     UNTRUSTED_OPEN,
     GetCalendarEventsTool,
@@ -123,7 +123,7 @@ class _FakeCalendar:
 
 @pytest.fixture
 def calendar(monkeypatch):
-    import openjarvis.connectors.apple_calendar as cal
+    import shield.connectors.apple_calendar as cal
 
     monkeypatch.setattr(cal, "AppleCalendarConnector", _FakeCalendar)
     monkeypatch.setattr(personal_data, "today_local", lambda: TODAY)

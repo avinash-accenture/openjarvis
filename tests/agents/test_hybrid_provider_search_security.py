@@ -6,14 +6,14 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import openjarvis.agents.hybrid.conductor as conductor_module
-import openjarvis.agents.hybrid.minions as minions_module
-from openjarvis.agents._stubs import AgentContext
-from openjarvis.agents.hybrid.advisors import AdvisorsAgent
-from openjarvis.agents.hybrid.conductor import ConductorAgent
-from openjarvis.agents.hybrid.minions import MinionsAgent
-from openjarvis.core.events import EventBus, EventType
-from openjarvis.security.capabilities import CapabilityPolicy
+import shield.agents.hybrid.conductor as conductor_module
+import shield.agents.hybrid.minions as minions_module
+from shield.agents._stubs import AgentContext
+from shield.agents.hybrid.advisors import AdvisorsAgent
+from shield.agents.hybrid.conductor import ConductorAgent
+from shield.agents.hybrid.minions import MinionsAgent
+from shield.core.events import EventBus, EventType
+from shield.security.capabilities import CapabilityPolicy
 
 
 class _Limiter:

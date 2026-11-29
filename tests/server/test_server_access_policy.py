@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from openjarvis.core.config import JarvisConfig
-from openjarvis.server.auth_middleware import (
+from shield.core.config import ShieldConfig
+from shield.server.auth_middleware import (
     MIN_API_KEY_LENGTH,
     generate_api_key,
     is_loopback_host,
@@ -16,7 +16,7 @@ STRONG = generate_api_key()
 
 
 def test_defaults_require_key_and_loopback() -> None:
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     assert cfg.server.host == "127.0.0.1"
     assert cfg.server.require_api_key is True
     assert cfg.server.allow_non_loopback_bind is False
@@ -43,7 +43,7 @@ def test_loopback_with_strong_key_is_allowed() -> None:
 def test_missing_key_is_refused_even_on_loopback() -> None:
     problems = server_access_problems("127.0.0.1", api_key="")
     assert len(problems) == 1
-    assert "jarvis auth create-key" in problems[0]
+    assert "shield auth create-key" in problems[0]
 
 
 def test_weak_key_is_refused() -> None:
@@ -73,7 +73,7 @@ def test_key_requirement_can_be_disabled_for_loopback_only() -> None:
 
 
 # ---------------------------------------------------------------------------
-# `jarvis serve` start-up
+# `shield serve` start-up
 # ---------------------------------------------------------------------------
 
 
@@ -84,16 +84,16 @@ def _run_serve(monkeypatch, tmp_path, *, config_text: str, args=(), env_key=None
 
     from click.testing import CliRunner
 
-    from openjarvis.cli import cli
+    from shield.cli import cli
 
-    serve_mod = importlib.import_module("openjarvis.cli.serve")
+    serve_mod = importlib.import_module("shield.cli.serve")
     cfg_path = tmp_path / "config.toml"
     cfg_path.write_text(config_text)
-    monkeypatch.setenv("OPENJARVIS_CONFIG", str(cfg_path))
+    monkeypatch.setenv("SHIELD_CONFIG", str(cfg_path))
     if env_key is None:
-        monkeypatch.delenv("OPENJARVIS_API_KEY", raising=False)
+        monkeypatch.delenv("SHIELD_API_KEY", raising=False)
     else:
-        monkeypatch.setenv("OPENJARVIS_API_KEY", env_key)
+        monkeypatch.setenv("SHIELD_API_KEY", env_key)
 
     def _no_engine_work(*a, **k):  # pragma: no cover - must not be reached
         raise AssertionError("engine selection ran before the access check")
@@ -135,12 +135,12 @@ def test_serve_reads_key_from_config_file(monkeypatch, tmp_path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# `jarvis auth create-key` / `revoke-key` only touch [server.auth]
+# `shield auth create-key` / `revoke-key` only touch [server.auth]
 # ---------------------------------------------------------------------------
 
 
 def test_set_server_auth_key_leaves_other_api_keys_alone() -> None:
-    from openjarvis.cli.auth_cmd import _set_server_auth_key
+    from shield.cli.auth_cmd import _set_server_auth_key
 
     content = (
         "[channel.telegram]\n"
@@ -162,7 +162,7 @@ def test_set_server_auth_key_leaves_other_api_keys_alone() -> None:
 def test_set_server_auth_key_appends_section_when_missing() -> None:
     import tomllib
 
-    from openjarvis.cli.auth_cmd import _set_server_auth_key
+    from shield.cli.auth_cmd import _set_server_auth_key
 
     updated = _set_server_auth_key('[tools.weather]\napi_key = "w"', "k")
     data = tomllib.loads(updated)
@@ -173,7 +173,7 @@ def test_set_server_auth_key_appends_section_when_missing() -> None:
 def test_set_server_auth_key_adds_key_to_existing_empty_section() -> None:
     import tomllib
 
-    from openjarvis.cli.auth_cmd import _set_server_auth_key
+    from shield.cli.auth_cmd import _set_server_auth_key
 
     updated = _set_server_auth_key(
         "[server.auth]\n\n[engine]\ndefault = 'ollama'\n", "k"
@@ -184,7 +184,7 @@ def test_set_server_auth_key_adds_key_to_existing_empty_section() -> None:
 
 
 # ---------------------------------------------------------------------------
-# `jarvis tunnel` (public Cloudflare URL) is refused by default
+# `shield tunnel` (public Cloudflare URL) is refused by default
 # ---------------------------------------------------------------------------
 
 
@@ -193,11 +193,11 @@ def test_public_tunnel_refused_by_default(monkeypatch, tmp_path) -> None:
 
     from click.testing import CliRunner
 
-    from openjarvis.cli.tunnel_cmd import tunnel
+    from shield.cli.tunnel_cmd import tunnel
 
     cfg = tmp_path / "config.toml"
     cfg.write_text("")
-    monkeypatch.setenv("OPENJARVIS_CONFIG", str(cfg))
+    monkeypatch.setenv("SHIELD_CONFIG", str(cfg))
 
     def _must_not_run(*a, **k):  # pragma: no cover
         raise AssertionError("cloudflared must not be started")
@@ -213,11 +213,11 @@ def test_public_tunnel_runs_only_when_explicitly_allowed(monkeypatch, tmp_path) 
 
     from click.testing import CliRunner
 
-    from openjarvis.cli import tunnel_cmd
+    from shield.cli import tunnel_cmd
 
     cfg = tmp_path / "config.toml"
     cfg.write_text("[server]\nallow_public_tunnel = true\n")
-    monkeypatch.setenv("OPENJARVIS_CONFIG", str(cfg))
+    monkeypatch.setenv("SHIELD_CONFIG", str(cfg))
     monkeypatch.setattr(tunnel_cmd.shutil, "which", lambda _: "/usr/bin/cloudflared")
     calls = []
 

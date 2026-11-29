@@ -14,7 +14,7 @@ import pytest
 fastapi = pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from openjarvis.server.app import create_app  # noqa: E402
+from shield.server.app import create_app  # noqa: E402
 
 
 def _make_engine():
@@ -26,9 +26,9 @@ def _make_engine():
 
 
 def _test_config():
-    from openjarvis.core.config import JarvisConfig
+    from shield.core.config import ShieldConfig
 
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.analytics.enabled = False
     cfg.traces.enabled = False
     return cfg
@@ -38,12 +38,12 @@ class TestCorsPreflightWithApiKey:
     def test_environment_origins_used_when_factory_argument_is_omitted(
         self, monkeypatch
     ):
-        monkeypatch.setenv("OPENJARVIS_CORS_ORIGINS", "https://frontend.example")
+        monkeypatch.setenv("SHIELD_CORS_ORIGINS", "https://frontend.example")
         app = create_app(
             _make_engine(),
             "test-model",
             config=_test_config(),
-            api_key="oj_sk_test123",
+            api_key="shield_sk_test123",
         )
         client = TestClient(app)
 
@@ -61,12 +61,12 @@ class TestCorsPreflightWithApiKey:
         )
 
     def test_explicit_factory_origins_override_environment(self, monkeypatch):
-        monkeypatch.setenv("OPENJARVIS_CORS_ORIGINS", "https://env.example")
+        monkeypatch.setenv("SHIELD_CORS_ORIGINS", "https://env.example")
         app = create_app(
             _make_engine(),
             "test-model",
             config=_test_config(),
-            api_key="oj_sk_test123",
+            api_key="shield_sk_test123",
             cors_origins=["https://explicit.example"],
         )
         client = TestClient(app)
@@ -90,12 +90,12 @@ class TestCorsPreflightWithApiKey:
         assert env.status_code == 400
 
     def test_wildcard_origin_is_removed(self, monkeypatch):
-        monkeypatch.setenv("OPENJARVIS_CORS_ORIGINS", "*")
+        monkeypatch.setenv("SHIELD_CORS_ORIGINS", "*")
         app = create_app(
             _make_engine(),
             "test-model",
             config=_test_config(),
-            api_key="oj_sk_test123",
+            api_key="shield_sk_test123",
         )
         client = TestClient(app)
 
@@ -115,7 +115,7 @@ class TestCorsPreflightWithApiKey:
             _make_engine(),
             "test-model",
             config=_test_config(),
-            api_key="oj_sk_test123",
+            api_key="shield_sk_test123",
             cors_origins=["https://example.com"],
         )
         client = TestClient(app)
@@ -137,7 +137,7 @@ class TestCorsPreflightWithApiKey:
             _make_engine(),
             "test-model",
             config=_test_config(),
-            api_key="oj_sk_test123",
+            api_key="shield_sk_test123",
             cors_origins=["https://example.com"],
         )
         client = TestClient(app)
@@ -151,7 +151,7 @@ class TestCorsPreflightWithApiKey:
             _make_engine(),
             "test-model",
             config=_test_config(),
-            api_key="oj_sk_test123",
+            api_key="shield_sk_test123",
             cors_origins=["https://example.com"],
         )
         client = TestClient(app)
@@ -164,7 +164,7 @@ class TestCorsPreflightWithApiKey:
             _make_engine(),
             "test-model",
             config=_test_config(),
-            api_key="oj_sk_test123",
+            api_key="shield_sk_test123",
             cors_origins=["https://example.com"],
         )
         client = TestClient(app)

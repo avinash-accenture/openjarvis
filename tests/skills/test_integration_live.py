@@ -9,10 +9,10 @@ from __future__ import annotations
 import pytest
 import textwrap
 
-from openjarvis.core.events import EventBus, EventType
-from openjarvis.skills.manager import SkillManager
-from openjarvis.skills.tool_adapter import SkillTool
-from openjarvis.system import SystemBuilder
+from shield.core.events import EventBus, EventType
+from shield.skills.manager import SkillManager
+from shield.skills.tool_adapter import SkillTool
+from shield.system import SystemBuilder
 
 
 class TestSkillSystemIntegration:
@@ -23,9 +23,9 @@ class TestSkillSystemIntegration:
         """SystemBuilder discovers installed skills without a live inference engine."""
         from unittest.mock import patch
 
-        from openjarvis.core.config import JarvisConfig
+        from shield.core.config import ShieldConfig
 
-        config = JarvisConfig()
+        config = ShieldConfig()
         config.tools.enabled = []
         config.agent.tools = []
         config.telemetry.enabled = False
@@ -42,7 +42,7 @@ class TestSkillSystemIntegration:
                 return_value=(object(), "test"),
             ),
             patch(
-                "openjarvis.security.setup_security",
+                "shield.security.setup_security",
                 return_value=type(
                     "SecurityResult",
                     (),
@@ -79,7 +79,7 @@ class TestSkillSystemIntegration:
         bundled_skills = (
             Path(__file__).resolve().parents[2]
             / "src"
-            / "openjarvis"
+            / "shield"
             / "skills"
             / "data"
         )
@@ -140,7 +140,7 @@ class TestSkillSystemIntegration:
         mgr = SkillManager(bus=bus)
         from pathlib import Path
 
-        mgr.discover(paths=[Path("~/.openjarvis/skills/").expanduser()])
+        mgr.discover(paths=[Path("~/.shield/skills/").expanduser()])
 
         # Test instruction-only skill
         tools = mgr.get_skill_tools()
@@ -165,9 +165,9 @@ class TestSkillSystemIntegration:
     @pytest.mark.live
     def test_agent_ask_with_skills_available(self):
         """Agent can answer a query with skills available in the tool list."""
-        import openjarvis.agents  # noqa: F401
-        from openjarvis.agents.simple import SimpleAgent
-        from openjarvis.core.registry import AgentRegistry
+        import shield.agents  # noqa: F401
+        from shield.agents.simple import SimpleAgent
+        from shield.core.registry import AgentRegistry
 
         if not AgentRegistry.contains("simple"):
            AgentRegistry.register("simple")(SimpleAgent)
@@ -214,10 +214,10 @@ class TestSkillEventsAndTracing:
 
     def test_skill_execution_emits_events(self):
         """Running a structured skill emits SKILL_EXECUTE_START/END events."""
-        from openjarvis.core.types import ToolResult
-        from openjarvis.skills.executor import SkillExecutor
-        from openjarvis.skills.types import SkillManifest, SkillStep
-        from openjarvis.tools._stubs import BaseTool, ToolExecutor, ToolSpec
+        from shield.core.types import ToolResult
+        from shield.skills.executor import SkillExecutor
+        from shield.skills.types import SkillManifest, SkillStep
+        from shield.tools._stubs import BaseTool, ToolExecutor, ToolSpec
 
         class EchoTool(BaseTool):
             tool_id = "echo"

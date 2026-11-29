@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timezone
 
-import openjarvis.connectors.apple_mail as apple_mail
+import shield.connectors.apple_mail as apple_mail
 
 
 def _make_mail_db(path):

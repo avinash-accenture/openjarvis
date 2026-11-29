@@ -4,15 +4,15 @@ import dataclasses
 import re
 from datetime import datetime
 
-from openjarvis.connectors._stubs import Attachment, Document
-from openjarvis.tools.mail_classifier import (
+from shield.connectors._stubs import Attachment, Document
+from shield.tools.mail_classifier import (
     classify_mail_document,
     deduplicate_shipments,
 )
 
 from unittest.mock import MagicMock
 
-from openjarvis.tools.mail_classifier import (
+from shield.tools.mail_classifier import (
     classify_mail_document_with_local_llm,
 )
 

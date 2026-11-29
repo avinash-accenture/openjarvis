@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from openjarvis.agents import fast_path
-from openjarvis.agents.fast_path import answer, date_range
+from shield.agents import fast_path
+from shield.agents.fast_path import answer, date_range
 from tests.tools.test_personal_data import TODAY
 
 WED = date(2026, 11, 25)
@@ -127,7 +127,7 @@ def test_calendar_permission_problem_is_reported(monkeypatch) -> None:
     def denied(*a):
         raise PermissionError("Calendar access is not granted.")
 
-    monkeypatch.setattr("openjarvis.tools.personal_data.events_between", denied)
+    monkeypatch.setattr("shield.tools.personal_data.events_between", denied)
     result = answer("what do I have tomorrow", today=TODAY)
     assert result.intent == "error" and "not granted" in result.text
 
@@ -138,7 +138,7 @@ def test_calendar_permission_problem_is_reported(monkeypatch) -> None:
 
 
 def test_agent_answers_without_calling_the_model(calendar) -> None:
-    from openjarvis.agents.personal import PersonalAssistantAgent
+    from shield.agents.personal import PersonalAssistantAgent
 
     engine = MagicMock()
     engine.generate.side_effect = AssertionError("the model must not be called")
@@ -150,7 +150,7 @@ def test_agent_answers_without_calling_the_model(calendar) -> None:
 
 
 def test_agent_falls_back_to_the_model_for_other_questions() -> None:
-    from openjarvis.agents.personal import PersonalAssistantAgent
+    from shield.agents.personal import PersonalAssistantAgent
 
     engine = MagicMock()
     engine.generate.return_value = {"content": "391", "tool_calls": [], "usage": {}}
@@ -161,8 +161,8 @@ def test_agent_falls_back_to_the_model_for_other_questions() -> None:
 
 @pytest.mark.usefixtures("real_tool_policy")
 def test_fast_path_respects_the_tool_allowlist(calendar) -> None:
-    from openjarvis.agents.personal import PersonalAssistantAgent
-    from openjarvis.security import tool_policy
+    from shield.agents.personal import PersonalAssistantAgent
+    from shield.security import tool_policy
 
     engine = MagicMock()
     engine.generate.return_value = {"content": "I cannot check.", "tool_calls": []}
@@ -174,10 +174,10 @@ def test_fast_path_respects_the_tool_allowlist(calendar) -> None:
 
 
 def test_fast_path_can_be_switched_off(calendar, monkeypatch) -> None:
-    from openjarvis.agents.personal import PersonalAssistantAgent
-    from openjarvis.core import config as config_module
+    from shield.agents.personal import PersonalAssistantAgent
+    from shield.core import config as config_module
 
-    cfg = config_module.JarvisConfig()
+    cfg = config_module.ShieldConfig()
     cfg.agent.fast_path = False
     monkeypatch.setattr(config_module, "load_config", lambda *a, **k: cfg)
     assert (
@@ -188,7 +188,7 @@ def test_fast_path_can_be_switched_off(calendar, monkeypatch) -> None:
 def test_summary_must_be_grounded() -> None:
     from types import SimpleNamespace
 
-    from openjarvis.agents.personal import PersonalAssistantAgent
+    from shield.agents.personal import PersonalAssistantAgent
 
     engine = MagicMock()
     ref = SimpleNamespace(subject="Renewal", body="Your policy renews January 3, 2027.")

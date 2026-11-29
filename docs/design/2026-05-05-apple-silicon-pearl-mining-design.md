@@ -4,21 +4,21 @@
 |---|---|
 | **Date** | 2026-05-05 |
 | **Status** | Design — Phase 0 investigation complete; v1 scope reduced (see §1.5) |
-| **Owner** | OpenJarvis team (parallel-agent friendly) |
+| **Owner** | SHIELD team (parallel-agent friendly) |
 | **Companion spec** | [Spec A — vLLM-Pearl mining integration (v1)](2026-05-05-vllm-pearl-mining-integration-design.md) |
-| **Repos referenced** | `OpenJarvis`, `pearl-research-labs/pearl`, possibly upstream `ml-explore/mlx`, `ggerganov/llama.cpp` |
+| **Repos referenced** | `SHIELD`, `pearl-research-labs/pearl`, possibly upstream `ml-explore/mlx`, `ggerganov/llama.cpp` |
 
 > **For agents picking this up cold:** read §1 ("Cold-start brief") first, then **§1.5 ("Phase 0 findings")** which substantially simplifies v1 scope. The original Phase 1–4 GPU-kernel plan in §5–§8 is preserved as the v2/v3 path; v1 ships using upstream Pearl's PyTorch reference and pure-Rust miner.
 
 ## 1. Cold-start brief
 
-**One-paragraph problem statement.** OpenJarvis is adding a `mining` subsystem (Spec A) that lets users mine the Pearl PoUW blockchain through their local LLM inference. Pearl's reference miner is CUDA-only and bound to NVIDIA Hopper (`sm_90a`, H100/H200) — most OpenJarvis users on Apple Silicon are locked out at the protocol level. **This spec is the plan to unblock them.** The OJ-side integration work is small (a new `MiningProvider` implementation that drops into the existing `MinerRegistry` from Spec A); the substantial work is a Metal port of Pearl's `NoisyGEMM` kernel and a matching plugin into an Apple-native inference backend (MLX or llama.cpp Metal). The Pearl validation path is plonky2-STARK-based and **already hardware-neutral** — see §3 for the evidence — so a correct Metal implementation produces blocks Pearl validators accept without any consensus changes.
+**One-paragraph problem statement.** SHIELD is adding a `mining` subsystem (Spec A) that lets users mine the Pearl PoUW blockchain through their local LLM inference. Pearl's reference miner is CUDA-only and bound to NVIDIA Hopper (`sm_90a`, H100/H200) — most SHIELD users on Apple Silicon are locked out at the protocol level. **This spec is the plan to unblock them.** The SHIELD-side integration work is small (a new `MiningProvider` implementation that drops into the existing `MinerRegistry` from Spec A); the substantial work is a Metal port of Pearl's `NoisyGEMM` kernel and a matching plugin into an Apple-native inference backend (MLX or llama.cpp Metal). The Pearl validation path is plonky2-STARK-based and **already hardware-neutral** — see §3 for the evidence — so a correct Metal implementation produces blocks Pearl validators accept without any consensus changes.
 
 **Three things to know before doing any work.**
 
 1. The Pearl validator (`pearl/zk-pow/src/api/verify.rs::verify_block`) operates on a STARK proof and references no hardware. **The protocol does not care what GPU produced the work** as long as the math is correct and the proof verifies. CUDA-only is a performance choice, not a consensus choice.
 2. Pearl's CUDA kernel (`pearl/miner/pearl-gemm/csrc/gemm/`) uses Hopper-only primitives (TMA, WGMMA, thread-block clusters, CUTLASS 3.x). A Metal port is **not a translation** — it's a from-scratch reimplementation against a different programming model. Plan effort accordingly.
-3. The OJ integration boundary is the `MiningProvider` ABC defined in Spec A §4.4. **Do not modify Spec A.** Add a new provider file (`mining/mlx_pearl.py` or `mining/llamacpp_pearl_metal.py`), implement the ABC, register via `MinerRegistry`, ship a new optional extra. Everything else in Spec A — sidecar shape, config schema, telemetry adapter contract, v2 fee/pool seams — applies unchanged.
+3. The SHIELD integration boundary is the `MiningProvider` ABC defined in Spec A §4.4. **Do not modify Spec A.** Add a new provider file (`mining/mlx_pearl.py` or `mining/llamacpp_pearl_metal.py`), implement the ABC, register via `MinerRegistry`, ship a new optional extra. Everything else in Spec A — sidecar shape, config schema, telemetry adapter contract, v2 fee/pool seams — applies unchanged.
 
 ## 1.5. Phase 0 findings — significant scope simplification (2026-05-05)
 
@@ -65,10 +65,10 @@ The test difficulty here is `nbits=0x1D2FFFFF` (the test fixture from `py-pearl-
 
 | Layer | Original plan (§5–§8) | New v1 plan |
 |---|---|---|
-| Reference oracle (Phase 0-B) | Build from scratch in PyTorch, validate against H100 CUDA | **Already exists upstream** — `miner-base.noisy_gemm` + `pearl_mining.mine`. OJ ships a thin wrapper, no reimplementation. |
+| Reference oracle (Phase 0-B) | Build from scratch in PyTorch, validate against H100 CUDA | **Already exists upstream** — `miner-base.noisy_gemm` + `pearl_mining.mine`. SHIELD ships a thin wrapper, no reimplementation. |
 | Inference-backend plugin (Phase 2) | Custom MLX or llama.cpp Metal plugin doing NoisyGEMM | **Deferred to v2.** v1 is **decoupled mining** — mining runs as a separate process via the upstream Rust miner; user's existing inference (Ollama, MLX, llama.cpp) is unaffected. |
 | Metal NoisyGEMM kernel (Phase 1) | Months of GPU-kernel engineering | **Deferred to v3** as a perf optimization once v1 ships and demand is proven. Original §6.1 content preserved as the v3 plan. |
-| OJ provider integration (Phase 3) | New `MiningProvider` impl | **v1 ships this** — see §13. `MiningProvider` ABC from Spec A unchanged. |
+| SHIELD provider integration (Phase 3) | New `MiningProvider` impl | **v1 ships this** — see §13. `MiningProvider` ABC from Spec A unchanged. |
 | Bringup + verification (Phase 4) | Hardware matrix + testnet | **v1 ships this** — see §14. Same hardware matrix, simpler scope. |
 | Pearl coordination (Phase 0-A) | Confirm upstream-vs-fork posture | Still needed (see §12) — but the bar is lower since v1 doesn't require any code from us in Pearl's tree. |
 
@@ -130,13 +130,13 @@ Apple is not in their list, but the framing — "supply plugins for other LLM in
 - **Phase 0** (§5): protocol-acceptance verification + Pearl-team coordination + Python reference oracle
 - **Phase 1** (§6.1): Metal NoisyGEMM kernel — the substantive engineering
 - **Phase 2** (§6.2): inference-backend plugin — MLX or llama.cpp Metal
-- **Phase 3** (§7): OJ provider integration — new `MiningProvider` impl, new optional extra, registry hookup
+- **Phase 3** (§7): SHIELD provider integration — new `MiningProvider` impl, new optional extra, registry hookup
 - **Phase 4** (§8): verification matrix across Apple Silicon variants and bringup on Pearl testnet
 - Documentation deliverables and the upstream-contribution path
 
 ### 4.2 Out of scope
 
-- Pool support and the 20% OJ fee (Spec A §8.5; that lives in a future v2 pool spec)
+- Pool support and the 20% SHIELD fee (Spec A §8.5; that lives in a future v2 pool spec)
 - Custody, signing, or routing Pearl funds (Spec A anti-goal; same here)
 - AMD ROCm enablement (separate spec, parallel structure to this one)
 - Intel Arc / Mac Intel / older CUDA enablement (separate specs)
@@ -153,7 +153,7 @@ The phase that costs the least and prevents the most rework. Three workstreams i
 
 ### 5.1 Workstream P0-A: Pearl-side coordination
 
-**Goal:** Confirm protocol acceptance in writing from Pearl maintainers; align on whether OJ contributes upstream or ships independently.
+**Goal:** Confirm protocol acceptance in writing from Pearl maintainers; align on whether SHIELD contributes upstream or ships independently.
 
 **Steps:**
 
@@ -161,7 +161,7 @@ The phase that costs the least and prevents the most rework. Three workstreams i
 2. Get explicit confirmation from a Pearl maintainer that:
    - Validator path is hardware-neutral as believed (§3.1).
    - There is no Pearl-internal Metal port already in flight that would conflict.
-   - LICENSE compatibility allows OJ-authored kernel code to be either contributed upstream (preferred) or distributed alongside OJ.
+   - LICENSE compatibility allows SHIELD-authored kernel code to be either contributed upstream (preferred) or distributed alongside SHIELD.
 3. Discuss the upstream-vs-fork question. Strong default: **contribute upstream into a new `pearl/miner/pearl-gemm-metal/` crate**, paralleling `pearl-gemm/`, so Pearl owns the kernel long-term and we benefit from their CI and review. Fork only if upstream contribution is blocked.
 
 **Exit criteria:**
@@ -192,7 +192,7 @@ The phase that costs the least and prevents the most rework. Three workstreams i
 
 **Exit criteria:**
 
-- [ ] `tools/pearl-reference-oracle/` (in OJ repo, or separate repo) builds and tests pass
+- [ ] `tools/pearl-reference-oracle/` (in SHIELD repo, or separate repo) builds and tests pass
 - [ ] Parity confirmed against Pearl CUDA on ≥100 input sets
 - [ ] Constants table documented in this spec (replace the bullet list above with the verified values)
 
@@ -206,11 +206,11 @@ The phase that costs the least and prevents the most rework. Three workstreams i
 |---|---|---|
 | Op-replacement hooks | Less mature; would likely require monkey-patching `mlx.nn.Linear` or upstream PR adding plugin hooks | More mature; `ggml` op tree is open and Metal backend has clear extension points (`ggml-metal.metal`) |
 | Apple-native quantization story | Excellent (4-bit, 8-bit native ops) | Good but not as native |
-| Inference-quality fidelity for OJ users today | High — MLX-LM is the de facto Mac LLM stack | High — also widely used |
+| Inference-quality fidelity for SHIELD users today | High — MLX-LM is the de facto Mac LLM stack | High — also widely used |
 | Upstream-contribution complexity | Higher (smaller team, less plugin culture) | Lower (large open community, clear contributor flow) |
-| Ecosystem alignment with OJ engine map | OJ's `engine/` doesn't currently have an MLX engine; would need both | OJ already has llama.cpp via `engine/openai_compat_engines.py` |
+| Ecosystem alignment with SHIELD engine map | SHIELD's `engine/` doesn't currently have an MLX engine; would need both | SHIELD already has llama.cpp via `engine/openai_compat_engines.py` |
 
-**Recommendation:** **llama.cpp Metal first**, MLX as a fast-follow. Reasoning: ggml's op tree gives a cleaner extension path for a custom NoisyGEMM op; OJ already has llama.cpp engine wiring; and the upstream-contribution path is more navigable. MLX is a better long-term fit for Apple-native users but is currently a harder integration target.
+**Recommendation:** **llama.cpp Metal first**, MLX as a fast-follow. Reasoning: ggml's op tree gives a cleaner extension path for a custom NoisyGEMM op; SHIELD already has llama.cpp engine wiring; and the upstream-contribution path is more navigable. MLX is a better long-term fit for Apple-native users but is currently a harder integration target.
 
 **Steps:**
 
@@ -270,7 +270,7 @@ pearl/miner/pearl-gemm-metal/
     tests/
 ```
 
-If upstream contribution is blocked (Phase 0 outcome), fork with attribution into `OpenJarvis/vendor/pearl-gemm-metal/` and document the divergence policy in this spec.
+If upstream contribution is blocked (Phase 0 outcome), fork with attribution into `SHIELD/vendor/pearl-gemm-metal/` and document the divergence policy in this spec.
 
 #### 6.1.4 Testing
 
@@ -308,7 +308,7 @@ This is fine. Mac mining is a feature for Apple Silicon owners who want to parti
 #### 6.2.2 Path: MLX (alternate)
 
 - Define `mlx.NoisyLinear` as a subclass of `mlx.nn.Linear` that calls Phase 1's kernels via a custom Metal op binding.
-- Provide a model-loading shim: `from openjarvis.mining import patch_mlx_for_pearl; patch_mlx_for_pearl()` that monkey-patches `mlx.nn.Linear` instances at load time. Less elegant; works.
+- Provide a model-loading shim: `from shield.mining import patch_mlx_for_pearl; patch_mlx_for_pearl()` that monkey-patches `mlx.nn.Linear` instances at load time. Less elegant; works.
 
 #### 6.2.3 Inference-quality regression tests
 
@@ -317,7 +317,7 @@ The plugin is correctness-critical: a noised model that doesn't fully denoise pr
 - Load a small reference model (e.g., a 1-3B parameter Pearl-blessed model if one exists for testing, otherwise the smallest model the protocol accepts).
 - Run a fixed prompt set through both noised+denoised and standard paths.
 - Assert outputs are bit-exact or within fp16 tolerance.
-- Run OJ's existing eval framework (`src/openjarvis/evals/`) on a small benchmark (e.g., an MMLU subset registered as a Pearl-mining-mode dataset). Assert no degradation > the tolerance budget. Falling back to `lm-eval-harness` is acceptable if OJ's eval surface for Mac is incomplete at the time.
+- Run SHIELD's existing eval framework (`src/shield/evals/`) on a small benchmark (e.g., an MMLU subset registered as a Pearl-mining-mode dataset). Assert no degradation > the tolerance budget. Falling back to `lm-eval-harness` is acceptable if SHIELD's eval surface for Mac is incomplete at the time.
 
 #### 6.2.4 Exit criteria
 
@@ -326,14 +326,14 @@ The plugin is correctness-critical: a noised model that doesn't fully denoise pr
 - [ ] Mining shares are submitted to a Pearl testnet during inference
 - [ ] At least one block found on testnet from a Mac
 
-## 7. Phase 3 — OpenJarvis provider integration
+## 7. Phase 3 — SHIELD provider integration
 
-Where the OJ-side work is small. Inherits the entire `MiningProvider` ABC, registry, sidecar, config schema, telemetry adapter, and v2 seams from Spec A unchanged.
+Where the SHIELD-side work is small. Inherits the entire `MiningProvider` ABC, registry, sidecar, config schema, telemetry adapter, and v2 seams from Spec A unchanged.
 
 ### 7.1 New files
 
 ```
-src/openjarvis/mining/
+src/shield/mining/
     llamacpp_pearl_metal.py    # OR mlx_pearl.py — depending on Phase 2 path
                                 # @MinerRegistry.register("llamacpp-pearl-metal")
                                 # implements MiningProvider ABC from Spec A §4.4
@@ -353,7 +353,7 @@ mining-pearl-metal = [
 ### 7.3 Capability detection
 
 ```python
-# src/openjarvis/mining/llamacpp_pearl_metal.py
+# src/shield/mining/llamacpp_pearl_metal.py
 class LlamaCppPearlMetalProvider(MiningProvider):
     provider_id = "llamacpp-pearl-metal"
 
@@ -401,10 +401,10 @@ The Pearl `pearl-gateway` process is currently only documented as part of the Do
 ### 7.6 Exit criteria
 
 - [ ] `LlamaCppPearlMetalProvider` registered, detection matrix correct on M1/M2/M3/M4
-- [ ] `jarvis mine init` runs to completion on Apple Silicon
-- [ ] `jarvis mine start` launches subprocess + Pearl gateway on Mac
-- [ ] `jarvis mine status` returns valid `MiningStats` from a real Mac mining session
-- [ ] `jarvis mine doctor` produces honest, actionable output for Mac users
+- [ ] `shield mine init` runs to completion on Apple Silicon
+- [ ] `shield mine start` launches subprocess + Pearl gateway on Mac
+- [ ] `shield mine status` returns valid `MiningStats` from a real Mac mining session
+- [ ] `shield mine doctor` produces honest, actionable output for Mac users
 
 ## 8. Phase 4 — Verification & bringup
 
@@ -420,8 +420,8 @@ The Pearl `pearl-gateway` process is currently only documented as part of the Do
 
 For each chip in the matrix, run:
 
-1. `jarvis mine init` end-to-end
-2. `jarvis mine start` and run for ≥4 h continuous
+1. `shield mine init` end-to-end
+2. `shield mine start` and run for ≥4 h continuous
 3. Capture and publish: shares submitted, shares accepted, block-find time distribution, GPU temp, system load impact on normal use
 4. Run a parallel `lm-eval-harness` on the mining endpoint to assert inference quality is unaffected
 
@@ -446,14 +446,14 @@ Before any mainnet recommendation:
 - [ ] Testnet bringup complete
 - [ ] Documentation merged
 - [ ] Pearl maintainer sign-off obtained
-- [ ] OJ release notes call out Apple Silicon mining as supported
+- [ ] SHIELD release notes call out Apple Silicon mining as supported
 
 ## 9. Risks
 
 | ID | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
 | R1 | Pearl validator rejects non-CUDA-mined blocks despite hardware-neutral validator code | low (validator code reviewed) | catastrophic (whole spec invalid) | Phase 0-A explicit confirmation; Phase 0-B oracle reduces likelihood of math drift |
-| R2 | Pearl ships their own Metal port, conflicts with OJ's | medium (depends on Pearl roadmap) | high (rework or fork) | Phase 0-A coordination; default to upstream contribution |
+| R2 | Pearl ships their own Metal port, conflicts with SHIELD's | medium (depends on Pearl roadmap) | high (rework or fork) | Phase 0-A coordination; default to upstream contribution |
 | R3 | Metal NoisyGEMM is so slow that mining is uneconomical even for hobbyists | medium-high | medium (feature ships but unused) | §4.3 names this as a non-goal; transparency in `mine doctor`; consider M-Ultra-only-by-default in v1 of this spec |
 | R4 | NoisyGEMM correctness bug → invalid blocks → wasted user electricity | low if §6.1.4 testing rigorous | high (trust hit) | Strong parity testing against oracle; testnet bringup before mainnet |
 | R5 | Inference-quality regression — denoised path doesn't fully recover model fidelity | medium | high | §6.2.3 regression tests; eval-harness gate before ship |
@@ -468,13 +468,13 @@ Phase 0 answered most of these from the upstream code (annotations below). The r
 
 1. **(Open — coordination)** Is there a Pearl-blessed "small" model for testing? The reference miner uses a 70B model — too big for fast iteration. A 7B or 13B variant for development would dramatically speed up v2/v3 plugin work. *Less critical for v1, since v1 is decoupled from inference and runs `mine()` directly without a model.*
 2. **(Answered — N/A for v1)** ~~Documented fp16 tolerance budget for denoised matmul output~~ — `miner-base/tests/test_noisy_gemm.py:92` does `torch.equal(result, expected)`: the int7×int7→int32 path is **bit-exact**, no fp16 tolerance budget is needed. (May reappear in v3 Metal kernel work if int↔fp16 conversions are introduced for perf.)
-3. **(Answered — yes)** Does `py-pearl-mining` already expose enough of NoisyGEMM in Python that Phase 0-B becomes a thin wrapper? **Yes.** `pearl_mining.mine` runs the entire mining algorithm in pure Rust. Additionally, `miner-base.NoisyGemm` provides a PyTorch reference of the production NoisyGEMM. Phase 0-B's "build a reference oracle" deliverable is now a *thin OJ-side wrapper* that calls upstream — see §13 and `tools/pearl-reference-oracle/` (created in this session).
+3. **(Answered — yes)** Does `py-pearl-mining` already expose enough of NoisyGEMM in Python that Phase 0-B becomes a thin wrapper? **Yes.** `pearl_mining.mine` runs the entire mining algorithm in pure Rust. Additionally, `miner-base.NoisyGemm` provides a PyTorch reference of the production NoisyGEMM. Phase 0-B's "build a reference oracle" deliverable is now a *thin SHIELD-side wrapper* that calls upstream — see §13 and `tools/pearl-reference-oracle/` (created in this session).
 4. **(Answered — likely yes; empirically verified for `py-pearl-mining`)** Is `pearl-gateway` cross-platform? Its `pyproject.toml` requires Python ≥ 3.10 and depends on `aiohttp`, `bitcoin-utils`, `blake3`, `numpy`, `prometheus-client`, `pybase64`, `pydantic`, `pyyaml`, `torch==2.11.0`, `py-pearl-mining` — all install on macOS arm64. Empirical install of the workspace was not run in this session; **action item for v1 implementation**: `uv sync` the workspace on macOS-15 and capture the build output.
 5. **(Open — coordination)** Does Pearl gate any difficulty / consensus parameters on hardware introspection? Code review found none. Confirm in Phase 0-A discussion.
-6. **(Open — measurement)** Minimum acceptable hashrate floor for `jarvis mine init` on Apple Silicon. The `MiningCapabilities.estimated_hashrate` field in Spec A §4.4 exists for this. v1 will populate from a calibration run during `mine init`. The *floor* is a policy decision, not a technical one — defer to user-research / community feedback once v1 ships.
-7. **(Open — coordination)** Upstream contribution / CLA / LICENSE. Pearl is ISC; OJ is Apache-2.0; both are permissive and combine cleanly. **CLA TBD via Phase 0-A discussion**, but for v1 this is moot — OJ contributes no code into Pearl's tree, only consumes their published Python packages.
-8. **(Answered — yes)** Apple Silicon CI on GitHub Actions: `macos-14` / `macos-15` runners are arm64 and can install `py-pearl-mining` via the wheel build verified in §1.5.4. OJ's CI can run mining unit tests. Mining the *real* network in CI is still out of scope.
-9. **(Answered — `"llamacpp"`)** OJ's llama.cpp engine_id is `"llamacpp"` (single token, no hyphen). Confirmed at `src/openjarvis/engine/openai_compat_engines.py:9` and `src/openjarvis/engine/_discovery.py:18`. Update §7.3 capability detection to use this key. *(For v1 in §13, this only matters if we add an "informational" mining-aware hint to the existing llamacpp engine — v1 does not require any plugin into the engine.)*
+6. **(Open — measurement)** Minimum acceptable hashrate floor for `shield mine init` on Apple Silicon. The `MiningCapabilities.estimated_hashrate` field in Spec A §4.4 exists for this. v1 will populate from a calibration run during `mine init`. The *floor* is a policy decision, not a technical one — defer to user-research / community feedback once v1 ships.
+7. **(Open — coordination)** Upstream contribution / CLA / LICENSE. Pearl is ISC; SHIELD is Apache-2.0; both are permissive and combine cleanly. **CLA TBD via Phase 0-A discussion**, but for v1 this is moot — SHIELD contributes no code into Pearl's tree, only consumes their published Python packages.
+8. **(Answered — yes)** Apple Silicon CI on GitHub Actions: `macos-14` / `macos-15` runners are arm64 and can install `py-pearl-mining` via the wheel build verified in §1.5.4. SHIELD's CI can run mining unit tests. Mining the *real* network in CI is still out of scope.
+9. **(Answered — `"llamacpp"`)** SHIELD's llama.cpp engine_id is `"llamacpp"` (single token, no hyphen). Confirmed at `src/shield/engine/openai_compat_engines.py:9` and `src/shield/engine/_discovery.py:18`. Update §7.3 capability detection to use this key. *(For v1 in §13, this only matters if we add an "informational" mining-aware hint to the existing llamacpp engine — v1 does not require any plugin into the engine.)*
 10. **(Open — measurement, but de-risked)** plonky2 STARK proving latency on Apple Silicon CPU. Spec A §1 already notes proving is seconds-to-minutes of CPU per block (cross-platform, runs unchanged). For v1 the hashrate is so low that block-find latency is dominated by the search, not the proof. Empirical measurement still needed for v2/v3.
 11. **(New — v1 specific)** Does `bitcoin-utils>=0.7.0` (a `pearl-gateway` dependency) have C extensions that need Apple-specific build flags? Likely pure-Python; verify during the v1 install workstream.
 12. **(New — v1 specific)** Will `torch==2.11.0` (the version `miner-base` and `pearl-gateway` pin) install cleanly on macOS arm64? PyTorch generally has arm64 macOS wheels. Verify during v1 install.
@@ -483,7 +483,7 @@ Phase 0 answered most of these from the upstream code (annotations below). The r
 
 - **[Spec A](2026-05-05-vllm-pearl-mining-integration-design.md)** — the v1 integration this extends. Read §4.4 (the `MiningProvider` ABC), §5.3 (sidecar shape), §8.1–8.2 (telemetry adapter contract), §8.5 (v2 fee/pool seams). All apply unchanged.
 - **Pearl coordination thread (P0-A draft):** [`2026-05-05-pearl-coordination-discussion-draft.md`](2026-05-05-pearl-coordination-discussion-draft.md) — content the user posts on `pearl-research-labs/pearl` to confirm protocol acceptance and align on contribution model.
-- **OJ-side Phase 0 deliverables (created this session):**
+- **SHIELD-side Phase 0 deliverables (created this session):**
   - `tools/pearl-reference-oracle/` — thin Python wrapper around upstream Pearl bindings + smoke test, runnable on Apple Silicon
 - **Pearl repo paths read in Phase 0 (in priority order):**
   1. `pearl/zk-pow/src/api/verify.rs` — the validator. Pure Rust, no GPU. **Hardware-neutrality verified.**
@@ -492,7 +492,7 @@ Phase 0 answered most of these from the upstream code (annotations below). The r
   4. `pearl/zk-pow/src/circuit/pearl_noise.rs` — noise generation: `compute_noise_for_indices`, `generate_uniform_random_matrix`, `generate_permutation_matrix`. Hardware-neutral.
   5. `pearl/py-pearl-mining/src/lib.rs` — PyO3 module. Re-exports `mine`, `verify_plain_proof`, `generate_proof`, `verify_proof`, `warmup_prove`. **Builds on macOS arm64, verified §1.5.4.**
   6. `pearl/py-pearl-mining/Cargo.toml` — pure Rust deps: `pearl-blake3`, `zk-pow`, `blake3`, `rayon`, `pyo3`, `lazy_static`, `tikv-jemallocator`. No CUDA in tree.
-  7. `pearl/py-pearl-mining/tests/test_python_api.py` — the canonical end-to-end test. Use as the OJ smoke-test template.
+  7. `pearl/py-pearl-mining/tests/test_python_api.py` — the canonical end-to-end test. Use as the SHIELD smoke-test template.
   8. `pearl/miner/miner-base/src/miner_base/noisy_gemm.py` — PyTorch reference of the production NoisyGEMM. The "reference oracle" §5.2 wanted to build is here.
   9. `pearl/miner/miner-base/src/miner_base/noise_generation.py` — PyTorch noise generation matching `pearl_noise.rs`.
   10. `pearl/miner/miner-base/src/miner_base/inner_hash.py` — PyTorch inner-hash with XOR reduction.
@@ -507,7 +507,7 @@ Phase 0 answered most of these from the upstream code (annotations below). The r
       - `kEBRScaleFactorDenoise = -4` (= -kAxEBLScaleFactor / kIntToFp16ScaleFactor)
       - `kEALScaleFactorDenoise = -1` (= -kEARxBpEBScaleFactor / kIntToFp16ScaleFactor)
   16. `pearl/miner/pearl-gemm/setup.py:88` — `COMPUTE_CAPABILITY = "arch=compute_90a,code=sm_90a"`. Confirms CUDA kernel is Hopper-only.
-  17. `pearl/Taskfile.yml` — `build:miner` task is gated to `platforms: [linux, windows]`. **The miner Python install path Pearl ships today is Linux/Windows-only**; OJ's v1 path uses the components that *do* install on macOS, sidestepping this gate.
+  17. `pearl/Taskfile.yml` — `build:miner` task is gated to `platforms: [linux, windows]`. **The miner Python install path Pearl ships today is Linux/Windows-only**; SHIELD's v1 path uses the components that *do* install on macOS, sidestepping this gate.
 - **Pearl paper:** [Proof-of-Useful-Work via matrix multiplication (arXiv:2504.09971)](https://arxiv.org/abs/2504.09971) — read for the math formalization. Less critical now that the PyTorch reference exists upstream.
 - **Apple references (still relevant for v2/v3):**
   - [Metal Shading Language Specification](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf)
@@ -532,9 +532,9 @@ This section defines the v1 design that ships in weeks rather than months. v1 is
 ### 13.1 Architecture
 
 ```
-                      OpenJarvis user (Apple Silicon)
+                      SHIELD user (Apple Silicon)
                      ┌────────────────────────────────┐
-                     │  jarvis mine start              │
+                     │  shield mine start              │
                      │      ↓                          │
                      │  CpuPearlProvider (this spec)   │
                      │      ↓ subprocess.Popen         │
@@ -563,14 +563,14 @@ The mining loop wraps `pearl_mining.mine()` in a process that:
 
 This is the *same* control flow vllm-miner runs — just without coupling the matmul to vLLM's inference. Pearl's existing `pearl-gateway` already does the orchestration we need; we just need a small mining loop that uses the CPU `mine()` instead of the CUDA path.
 
-### 13.2 Module layout in OJ
+### 13.2 Module layout in SHIELD
 
 ```
-src/openjarvis/mining/
+src/shield/mining/
     cpu_pearl.py             # @MinerRegistry.register("cpu-pearl") — v1 provider
     _pearl_subprocess.py     # PearlSubprocessLauncher — gateway + miner subprocesses
                              # Reused for future Apple-MPS / Metal providers
-src/openjarvis/cli/
+src/shield/cli/
     # mine_cmd.py is unchanged; cpu-pearl participates via the provider ABC
 
 tests/mining/test_cpu_pearl.py
@@ -594,7 +594,7 @@ When Pearl publishes these as PyPI wheels, the install is `uv sync --extra minin
 ### 13.4 Capability detection
 
 ```python
-# src/openjarvis/mining/cpu_pearl.py
+# src/shield/mining/cpu_pearl.py
 class CpuPearlProvider(MiningProvider):
     provider_id = "cpu-pearl"
 
@@ -611,14 +611,14 @@ class CpuPearlProvider(MiningProvider):
         return MiningCapabilities(True, estimated_hashrate=_estimate_cpu_hashrate(hw))
 ```
 
-The `engine_id` parameter is ignored because v1 is decoupled — mining works with **any** OJ engine, including no engine at all. (A future Apple-coupled provider would inspect `engine_id` to require `"llamacpp"` or `"mlx"`.)
+The `engine_id` parameter is ignored because v1 is decoupled — mining works with **any** SHIELD engine, including no engine at all. (A future Apple-coupled provider would inspect `engine_id` to require `"llamacpp"` or `"mlx"`.)
 
 ### 13.5 Lifecycle (from Spec A's `MiningProvider` ABC)
 
 - `start(config)`: spawn (1) `pearl-gateway` and (2) `pearl-mine-loop` subprocesses. Wait for gateway readiness on `:8339/metrics`. Write the standard sidecar JSON (Spec A §5.3) with `provider="cpu-pearl"`, gateway URL, and PIDs of both subprocesses.
 - `stop()`: SIGTERM mining loop, then gateway. Bounded waits, SIGKILL fallback.
 - `is_running()`: check sidecar + both PIDs.
-- `stats()`: read from `pearl-gateway`'s `:8339/metrics` exactly as Spec A §8.1 specifies. **Same metrics adapter contract.** No code changes in OJ's gateway-metrics adapter.
+- `stats()`: read from `pearl-gateway`'s `:8339/metrics` exactly as Spec A §8.1 specifies. **Same metrics adapter contract.** No code changes in SHIELD's gateway-metrics adapter.
 
 ### 13.6 Configuration
 
@@ -650,7 +650,7 @@ The `m / n / k / rank` shape can be tuned per Phase 0-A measurement (or per chip
 ### 13.7 Doctor surface (Apple Silicon)
 
 ```
-$ jarvis mine doctor
+$ shield mine doctor
 Hardware
   GPU vendor          apple                            ✓
   Apple chip          M2 Max                           ✓
@@ -687,8 +687,8 @@ Each row maps to a check function in `mining/_discovery.py`. The "est. share/h" 
 ### 13.9 v1 exit criteria
 
 - [ ] `mining-pearl-cpu` extra installs cleanly on macOS arm64 (M1, M2, M3, M4 — at minimum the chip the spec author owns)
-- [ ] `jarvis mine init` completes successfully on macOS arm64
-- [ ] `jarvis mine start` launches gateway + miner subprocesses; sidecar valid; `mine status` reports live data
+- [ ] `shield mine init` completes successfully on macOS arm64
+- [ ] `shield mine start` launches gateway + miner subprocesses; sidecar valid; `mine status` reports live data
 - [ ] `mine doctor` produces honest, actionable output for Mac users
 - [ ] At least one block found on Pearl testnet from at least one Apple Silicon variant
 - [ ] User-facing doc `docs/user-guide/mining-apple-silicon.md` ships, including the honest hashrate caveat
@@ -705,7 +705,7 @@ Tracking what was actually produced, against the §5 Phase 0 plan and the §1.5 
 | Workstream | Original plan | Status | Deliverable |
 |---|---|---|---|
 | P0-A | Open Pearl GitHub Discussion, get protocol-acceptance confirmation | Draft written; user posts | `docs/design/2026-05-05-pearl-coordination-discussion-draft.md` |
-| P0-B | Build reference oracle from scratch in PyTorch, validate against H100 CUDA | **Reference oracle exists upstream.** Built thin OJ-side wrapper + verified empirically that `pearl_mining.mine` runs on Apple Silicon (78 ms / proof at test difficulty) | `tools/pearl-reference-oracle/` |
+| P0-B | Build reference oracle from scratch in PyTorch, validate against H100 CUDA | **Reference oracle exists upstream.** Built thin SHIELD-side wrapper + verified empirically that `pearl_mining.mine` runs on Apple Silicon (78 ms / proof at test difficulty) | `tools/pearl-reference-oracle/` |
 | P0-C | Decide MLX vs llama.cpp Metal | **Deferred to v2.** v1 doesn't need either. | — |
 | Spec update | Capture findings | Done | This document, §1.5, §10–§14 |
 | v1 implementation plan | Plan written via `superpowers:writing-plans` after Phase 0 | Pending | `2026-05-05-apple-silicon-pearl-mining-plan-v1.md` (next deliverable) |

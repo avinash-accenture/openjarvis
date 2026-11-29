@@ -1,7 +1,7 @@
 # Pearl coordination thread — draft
 
 **For:** Posting on `pearl-research-labs/pearl` GitHub Discussions (Category: General / Q&A).
-**By:** OpenJarvis team (Stanford Hazy Research); contact: [user fills in].
+**By:** SHIELD team (Stanford Hazy Research); contact: [user fills in].
 **Status:** Draft — review and edit before posting.
 
 ---
@@ -12,7 +12,7 @@
 
 ## Suggested body
 
-Hi Pearl team — we're [OpenJarvis](https://github.com/open-jarvis/OpenJarvis), a local-first personal AI agent framework from Stanford Hazy Research. We're working on a `mining` subsystem that lets OJ users mine Pearl through the agent framework. The first integration is the `vllm-miner`-on-H100/H200 path, which is straightforward. The second is Apple Silicon, where the situation is more interesting and we'd like to confirm a few things before we ship.
+Hi Pearl team — we're [SHIELD](https://github.com/avinash-accenture/SHIELD), a local-first personal AI agent framework from Stanford Hazy Research. We're working on a `mining` subsystem that lets SHIELD users mine Pearl through the agent framework. The first integration is the `vllm-miner`-on-H100/H200 path, which is straightforward. The second is Apple Silicon, where the situation is more interesting and we'd like to confirm a few things before we ship.
 
 We have a v1 architecture that ships **today** using only your published Python packages (`py-pearl-mining`, `miner-base`, `pearl-gateway`) without any new code in your tree, plus an aspirational v2/v3 path that does involve potentially upstream contributions. Three asks below, plus a heads-up.
 
@@ -34,7 +34,7 @@ running mine(m=256, n=128, k=1024, rank=32) on Apple Silicon CPU…
   verify_plain_proof: ok=True, msg='Mining solution verified successfully'
 ```
 
-So our v1 plan is: ship a CPU-mining mode for OJ users on Apple Silicon (and potentially other non-CUDA platforms) that wraps `pearl_mining.mine()` and your `pearl-gateway` as a subprocess. **We're not modifying anything in Pearl's tree for v1.** Just consuming what you've already published.
+So our v1 plan is: ship a CPU-mining mode for SHIELD users on Apple Silicon (and potentially other non-CUDA platforms) that wraps `pearl_mining.mine()` and your `pearl-gateway` as a subprocess. **We're not modifying anything in Pearl's tree for v1.** Just consuming what you've already published.
 
 ### Three asks
 
@@ -66,13 +66,13 @@ If you're already building Apple Silicon support internally (or have someone pla
 
 ### Logistics
 
-- License compatibility: Pearl is ISC; OpenJarvis is Apache-2.0. We don't see any conflict for either consumption (v1) or contribution (v3), but please flag if you do.
+- License compatibility: Pearl is ISC; SHIELD is Apache-2.0. We don't see any conflict for either consumption (v1) or contribution (v3), but please flag if you do.
 - CLA: do you require one for upstream contributions? Not blocking v1 — just want to know for v3.
 - Preferred coordination channel: this Discussion thread, a Discord, an email? We're happy to use whatever works for you.
 
 Thanks for building this — Proof-of-Useful-Work via matmul is genuinely interesting and we're excited to bring more (slower!) hardware to the network.
 
-— [user name], on behalf of OpenJarvis
+— [user name], on behalf of SHIELD
 
 ---
 
@@ -81,7 +81,7 @@ Thanks for building this — Proof-of-Useful-Work via matmul is genuinely intere
 - Replace `[user fills in]` with your contact info, `[user name]` with your name.
 - The architecture/perf claims are all backed by code + an actual local build; you can stand behind them.
 - "Heads-up" framing on the `Taskfile.yml` is intentional — we're not asking them to *change* it, just flagging the friction point in case they want to.
-- Don't post until OJ Spec A is at least branch-pushed (which it is, PR #310) — it gives Pearl a way to see the broader integration we're building.
+- Don't post until SHIELD Spec A is at least branch-pushed (which it is, PR #310) — it gives Pearl a way to see the broader integration we're building.
 - When their reply lands, update Spec B §10 (open questions 1, 5, 7) and §11 (cross-references → coordination thread URL).
 
 ## Possible Pearl responses to anticipate

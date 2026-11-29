@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-import openjarvis.agents.opencode as opencode
+import shield.agents.opencode as opencode
 
 # Exercises a cloud feature deliberately; see conftest.cloud_allowed.
 pytestmark = pytest.mark.usefixtures("cloud_allowed")
@@ -30,7 +30,7 @@ def _assistant(number: int, text: str, **changes) -> dict:
         "time": {"created": number, "completed": number + 0.5},
         "type": "assistant",
         "agent": "build",
-        "model": {"providerID": "openjarvis", "id": "local-model"},
+        "model": {"providerID": "shield", "id": "local-model"},
         "content": [{"type": "text", "text": text}],
         "finish": "stop",
         **changes,
@@ -93,7 +93,7 @@ class _ProtocolServer:
             )
         if path == "/api/session" and request.method == "POST":
             assert set(body) == {"title", "agent", "model"}
-            assert body["model"] == {"providerID": "openjarvis", "id": "local-model"}
+            assert body["model"] == {"providerID": "shield", "id": "local-model"}
             self.session_count += 1
             return httpx.Response(
                 200, json={"data": {"id": f"ses_{self.session_count}"}}
@@ -192,7 +192,7 @@ def test_v1_model_payload_and_reply_remain_compatible(protocol_agent):
         if r.method == "POST" and r.url.path.endswith("/message")
     )
     assert json.loads(prompt.content)["model"] == {
-        "providerID": "openjarvis",
+        "providerID": "shield",
         "modelID": "local-model",
     }
     assert not any("/wait" in r.url.path for r in server.calls)

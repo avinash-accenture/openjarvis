@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# Verify the Phase 1 security boundary against a running OpenJarvis server.
+# Verify the Phase 1 security boundary against a running SHIELD server.
 #
-# Usage (from the repository root, with `jarvis serve` running in another
+# Usage (from the repository root, with `shield serve` running in another
 # terminal):
 #
 #     scripts/verify_phase1_security.sh
 #
 # Optional environment:
-#     OJ_URL         server URL               (default http://127.0.0.1:8000)
-#     OJ_MODEL       local model to test with (default from config, else qwen3.5:2b)
+#     SHIELD_URL         server URL               (default http://127.0.0.1:8000)
+#     SHIELD_MODEL       local model to test with (default from config, else qwen3.5:2b)
 #     OLLAMA_PORT    Ollama port              (default 11434)
 #
-# The API key is read from OPENJARVIS_API_KEY or [server.auth] api_key in
-# ~/.openjarvis/config.toml. It is never printed. Compatible with the
+# The API key is read from SHIELD_API_KEY or [server.auth] api_key in
+# ~/.shield/config.toml. It is never printed. Compatible with the
 # bash 3.2 that ships with macOS.
 
 set -u
 
-OJ_URL="${OJ_URL:-http://127.0.0.1:8000}"
+SHIELD_URL="${SHIELD_URL:-http://127.0.0.1:8000}"
 OLLAMA_PORT="${OLLAMA_PORT:-11434}"
-CONFIG="${OPENJARVIS_CONFIG:-$HOME/.openjarvis/config.toml}"
+CONFIG="${SHIELD_CONFIG:-$HOME/.shield/config.toml}"
 PY="${PYTHON:-}"
 if [ -z "$PY" ]; then
   if [ -x ".venv/bin/python" ]; then PY=".venv/bin/python"; else PY="python3"; fi
@@ -51,25 +51,25 @@ EOF
 # Status code of a request. Extra curl args follow the URL path.
 status() {
   local path="$1"; shift
-  curl -s -o /dev/null -w '%{http_code}' --max-time 120 "$@" "$OJ_URL$path"
+  curl -s -o /dev/null -w '%{http_code}' --max-time 120 "$@" "$SHIELD_URL$path"
 }
 
-API_KEY="${OPENJARVIS_API_KEY:-}"
+API_KEY="${SHIELD_API_KEY:-}"
 if [ -z "$API_KEY" ]; then API_KEY="$(toml_get server.auth.api_key)"; fi
-MODEL="${OJ_MODEL:-$(toml_get intelligence.default_model)}"
+MODEL="${SHIELD_MODEL:-$(toml_get intelligence.default_model)}"
 MODEL="${MODEL:-qwen3.5:2b}"
 AUTH=(-H "Authorization: Bearer $API_KEY")
 JSON=(-H "Content-Type: application/json")
 
-echo "OpenJarvis Phase 1 security check"
-echo "  server: $OJ_URL    model: $MODEL    config: $CONFIG"
+echo "SHIELD Phase 1 security check"
+echo "  server: $SHIELD_URL    model: $MODEL    config: $CONFIG"
 echo
 
 echo "1. Configuration"
 if [ -n "$API_KEY" ] && [ "${#API_KEY}" -ge 32 ]; then
   ok "API key configured (${#API_KEY} characters, not shown)"
 else
-  bad "No API key of 32+ characters. Run: jarvis auth create-key"
+  bad "No API key of 32+ characters. Run: shield auth create-key"
 fi
 if [ -f "$CONFIG" ]; then
   # GNU stat first: on Linux, `stat -f` means filesystem status and succeeds.
@@ -99,10 +99,10 @@ done
 echo
 
 echo "2. Listening sockets"
-port="${OJ_URL##*:}"; port="${port%%/*}"
+port="${SHIELD_URL##*:}"; port="${port%%/*}"
 listeners="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN 2>/dev/null | awk 'NR>1 {print $9}' | sort -u)"
 if [ -z "$listeners" ]; then
-  bad "Nothing is listening on port $port. Start the server: jarvis serve"
+  bad "Nothing is listening on port $port. Start the server: shield serve"
 elif echo "$listeners" | grep -qvE '^(127\.0\.0\.1|\[::1\]|localhost):'; then
   bad "Server port $port is listening beyond loopback: $(echo $listeners)"
 else
@@ -122,7 +122,7 @@ echo "3. Authentication"
 s="$(status /health)"; [ "$s" = "200" ] && ok "/health reachable" || bad "/health returned $s"
 s="$(status /v1/models)"
 [ "$s" = "401" ] && ok "No key -> 401 on /v1/models" || bad "No key -> $s on /v1/models (expected 401)"
-s="$(status /v1/models -H 'Authorization: Bearer oj_sk_wrong_key_wrong_key_wrong_key_00')"
+s="$(status /v1/models -H 'Authorization: Bearer shield_sk_wrong_key_wrong_key_wrong_key_00')"
 [ "$s" = "401" ] && ok "Wrong key -> 401" || bad "Wrong key -> $s (expected 401)"
 s="$(status /openapi.json)"
 [ "$s" = "401" ] && ok "API schema hidden without key" || bad "/openapi.json without key -> $s (expected 401)"
@@ -150,14 +150,14 @@ s="$(status /v1/chat/completions "${AUTH[@]}" "${JSON[@]}" -d "$(body "$MODEL" f
 echo
 
 echo "5. Public exposure"
-if command -v jarvis >/dev/null 2>&1; then
-  if jarvis tunnel </dev/null 2>&1 | grep -q "Refusing to start a public tunnel"; then
-    ok "jarvis tunnel refuses to create a public URL"
+if command -v shield >/dev/null 2>&1; then
+  if shield tunnel </dev/null 2>&1 | grep -q "Refusing to start a public tunnel"; then
+    ok "shield tunnel refuses to create a public URL"
   else
-    bad "jarvis tunnel did not refuse"
+    bad "shield tunnel did not refuse"
   fi
 else
-  warn "jarvis command not on PATH; skipped tunnel check (activate .venv)"
+  warn "shield command not on PATH; skipped tunnel check (activate .venv)"
 fi
 echo
 
@@ -165,17 +165,17 @@ echo "6. Remote access (Phase 3)"
 s="$(status /health -H 'Host: evil.example')"
 [ "$s" = "421" ] && ok "Unknown Host header refused (DNS-rebinding guard)" \
   || bad "Host evil.example -> $s (expected 421)"
-cc="$(curl -s -o /dev/null -D - --max-time 30 "${AUTH[@]}" "$OJ_URL/v1/models" \
+cc="$(curl -s -o /dev/null -D - --max-time 30 "${AUTH[@]}" "$SHIELD_URL/v1/models" \
       | tr -d '\r' | awk -F': ' 'tolower($1)=="cache-control"{print $2}')"
 case "$cc" in *no-store*) ok "API responses are not cacheable ($cc)";;
   *) bad "API Cache-Control is '$cc' (expected no-store)";; esac
 if command -v tailscale >/dev/null 2>&1 \
    || [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]; then
-  if command -v jarvis >/dev/null 2>&1; then
-    if jarvis remote check; then ok "jarvis remote check passed"
-    else bad "jarvis remote check failed (see above)"; fi
+  if command -v shield >/dev/null 2>&1; then
+    if shield remote check; then ok "shield remote check passed"
+    else bad "shield remote check failed (see above)"; fi
   else
-    warn "jarvis not on PATH; skipped jarvis remote check"
+    warn "shield not on PATH; skipped shield remote check"
   fi
 else
   warn "Tailscale not installed; remote checks skipped"

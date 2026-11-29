@@ -6,10 +6,10 @@ import httpx
 import pytest
 import respx
 
-from openjarvis.core.registry import EngineRegistry
-from openjarvis.core.types import Message, Role
-from openjarvis.engine._base import EngineConnectionError
-from openjarvis.engine.openai_compat_engines import LMStudioEngine
+from shield.core.registry import EngineRegistry
+from shield.core.types import Message, Role
+from shield.engine._base import EngineConnectionError
+from shield.engine.openai_compat_engines import LMStudioEngine
 
 
 @pytest.fixture()

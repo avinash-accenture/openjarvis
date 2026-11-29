@@ -1,14 +1,14 @@
 
 from typing import Any
 
-from openjarvis.evals.core.types import EvalRecord
-from openjarvis.evals.datasets.livecodebench import (
+from shield.evals.core.types import EvalRecord
+from shield.evals.datasets.livecodebench import (
     LiveCodeBenchDataset,
     _LazyTestCaseSource,
     _extract_prompt_examples,
 )
-from openjarvis.evals.scorers import livecodebench as scorer_module
-from openjarvis.evals.scorers.livecodebench import LiveCodeBenchScorer
+from shield.evals.scorers import livecodebench as scorer_module
+from shield.evals.scorers.livecodebench import LiveCodeBenchScorer
 
 
 class FakeDataset:
@@ -426,7 +426,7 @@ def test_scorer_retains_only_first_five_test_details(
 def test_arrow_backed_source_reads_private_cases_without_materializing_row() -> None:
     import pyarrow as pa
 
-    from openjarvis.evals.datasets.livecodebench import (
+    from shield.evals.datasets.livecodebench import (
         _LazyTestCaseSource,
     )
 
@@ -464,7 +464,7 @@ def test_arrow_backed_source_reads_private_cases_without_materializing_row() -> 
 def test_json_array_parser_handles_escaped_quotes_and_nested_values() -> None:
     import json
 
-    from openjarvis.evals.datasets.livecodebench import _iter_json_array
+    from shield.evals.datasets.livecodebench import _iter_json_array
 
     cases = [
         {
@@ -485,7 +485,7 @@ def test_json_array_parser_handles_escaped_quotes_and_nested_values() -> None:
 
 
 def test_json_array_parser_handles_empty_array() -> None:
-    from openjarvis.evals.datasets.livecodebench import _iter_json_array
+    from shield.evals.datasets.livecodebench import _iter_json_array
 
     assert list(_iter_json_array(b"[]")) == []
 
@@ -493,7 +493,7 @@ def test_json_array_parser_handles_empty_array() -> None:
 def test_json_array_parser_handles_large_item_across_chunks() -> None:
     import json
 
-    from openjarvis.evals.datasets.livecodebench import _iter_json_array
+    from shield.evals.datasets.livecodebench import _iter_json_array
 
     cases = [
         {"input": "x" * 200_000, "output": "y" * 100_000}

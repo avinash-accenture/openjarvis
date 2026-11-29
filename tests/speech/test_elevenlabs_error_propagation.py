@@ -11,8 +11,8 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from openjarvis.speech import elevenlabs_tts
-from openjarvis.speech.elevenlabs_tts import ElevenLabsTTSBackend
+from shield.speech import elevenlabs_tts
+from shield.speech.elevenlabs_tts import ElevenLabsTTSBackend
 
 # Exercises a cloud feature deliberately; see conftest.cloud_allowed.
 pytestmark = pytest.mark.usefixtures("cloud_allowed")
@@ -24,14 +24,14 @@ _KEY = "sk_review_" + "credential_sentinel_" * 3
 def test_tool_events_and_persisted_trace_keep_credentials_private(
     monkeypatch, tmp_path, caplog, error_type
 ):
-    from openjarvis.agents._stubs import AgentResult
-    from openjarvis.core.events import EventBus, EventType
-    from openjarvis.core.registry import TTSRegistry
-    from openjarvis.core.types import StepType, ToolCall
-    from openjarvis.tools._stubs import ToolExecutor
-    from openjarvis.tools.text_to_speech import TextToSpeechTool
-    from openjarvis.traces.collector import TraceCollector
-    from openjarvis.traces.store import TraceStore
+    from shield.agents._stubs import AgentResult
+    from shield.core.events import EventBus, EventType
+    from shield.core.registry import TTSRegistry
+    from shield.core.types import StepType, ToolCall
+    from shield.tools._stubs import ToolExecutor
+    from shield.tools.text_to_speech import TextToSpeechTool
+    from shield.traces.collector import TraceCollector
+    from shield.traces.store import TraceStore
 
     monkeypatch.setenv("ELEVENLABS_API_KEY", _KEY)
     TTSRegistry.register_value("elevenlabs", ElevenLabsTTSBackend)

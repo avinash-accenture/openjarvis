@@ -9,8 +9,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from openjarvis.connectors import apple_calendar_eventkit as ek
-from openjarvis.connectors.apple_calendar import AppleCalendarConnector
+from shield.connectors import apple_calendar_eventkit as ek
+from shield.connectors.apple_calendar import AppleCalendarConnector
 
 TZ = ZoneInfo("America/New_York")
 
@@ -195,7 +195,7 @@ def test_falls_back_to_sqlite_without_eventkit(monkeypatch, tmp_path) -> None:
 def test_calendar_doctor(fake_eventkit) -> None:
     from click.testing import CliRunner
 
-    from openjarvis.cli.calendar_cmd import calendar
+    from shield.cli.calendar_cmd import calendar
 
     fake_eventkit["events"] = [
         _Event(

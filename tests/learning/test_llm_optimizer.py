@@ -1,4 +1,4 @@
-"""Tests for openjarvis.optimize.llm_optimizer module."""
+"""Tests for shield.optimize.llm_optimizer module."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from openjarvis.core.types import StepType, Trace, TraceStep
-from openjarvis.evals.core.backend import InferenceBackend
-from openjarvis.evals.core.types import RunSummary
-from openjarvis.learning.optimize.llm_optimizer import LLMOptimizer
-from openjarvis.learning.optimize.types import (
+from shield.core.types import StepType, Trace, TraceStep
+from shield.evals.core.backend import InferenceBackend
+from shield.evals.core.types import RunSummary
+from shield.learning.optimize.llm_optimizer import LLMOptimizer
+from shield.learning.optimize.types import (
     SampleScore,
     SearchDimension,
     SearchSpace,

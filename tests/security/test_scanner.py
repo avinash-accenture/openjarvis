@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from openjarvis.security.scanner import PIIScanner, SecretScanner
-from openjarvis.security.types import ThreatLevel
+from shield.security.scanner import PIIScanner, SecretScanner
+from shield.security.types import ThreatLevel
 
 # ---------------------------------------------------------------------------
 # SecretScanner tests

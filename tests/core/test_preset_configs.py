@@ -1,7 +1,7 @@
 """Smoke test: every shipped preset config must load cleanly.
 
-Presets are installed via `jarvis init --preset <name>`, which copies
-`configs/openjarvis/examples/<name>.toml` to `~/.openjarvis/config.toml`.
+Presets are installed via `shield init --preset <name>`, which copies
+`configs/shield/examples/<name>.toml` to `~/.shield/config.toml`.
 A preset that fails to parse via `load_config()` would break first-time
 setup, so we validate the whole set on every commit.
 """
@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from openjarvis.core.config import JarvisConfig, load_config
+from shield.core.config import ShieldConfig, load_config
 
 PRESETS_DIR = (
-    Path(__file__).resolve().parents[2] / "configs" / "openjarvis" / "examples"
+    Path(__file__).resolve().parents[2] / "configs" / "shield" / "examples"
 )
 
 
@@ -38,8 +38,8 @@ def test_at_least_one_preset_ships() -> None:
 )
 def test_preset_loads(preset_path: Path) -> None:
     cfg = load_config(path=preset_path)
-    assert isinstance(cfg, JarvisConfig)
+    assert isinstance(cfg, ShieldConfig)
     # A preset must at least name an engine and an agent — those are the two
-    # slots `jarvis init` expects to be populated for a working first run.
+    # slots `shield init` expects to be populated for a working first run.
     assert cfg.engine.default, f"{preset_path.stem}: engine.default is empty"
     assert cfg.agent.default_agent, f"{preset_path.stem}: agent.default_agent is empty"

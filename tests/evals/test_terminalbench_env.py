@@ -16,8 +16,8 @@ from typing import Any, Dict, List
 
 import pytest
 
-from openjarvis.evals.core.environment import TaskEnvironmentError
-from openjarvis.evals.execution.terminalbench_env import TerminalBenchTaskEnv
+from shield.evals.core.environment import TaskEnvironmentError
+from shield.evals.execution.terminalbench_env import TerminalBenchTaskEnv
 
 # ---------------------------------------------------------------------------
 # Fake terminal_bench seam
@@ -148,7 +148,7 @@ class TestEnterExceptionSafety:
         with env:
             assert fake_tb.metadata["terminal"] is fake_tb.terminal
             assert fake_tb.metadata["session"] == "session-agent"
-            assert fake_tb.metadata["container"] == "oj-hello-world"
+            assert fake_tb.metadata["container"] == "shield-hello-world"
             assert "compose_down" not in fake_tb.events
         assert fake_tb.events.count("compose_down") == 1
         assert "terminal" not in fake_tb.metadata

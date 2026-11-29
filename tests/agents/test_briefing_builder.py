@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
-from openjarvis.agents.briefing_builder import (
+from shield.agents.briefing_builder import (
     build_briefing,
     possible_duplicates,
     sender_label,

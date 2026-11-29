@@ -8,8 +8,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from openjarvis.connectors._stubs import Document
-from openjarvis.core.registry import ConnectorRegistry, TTSRegistry
+from shield.connectors._stubs import Document
+from shield.core.registry import ConnectorRegistry, TTSRegistry
 
 # The agent below runs in America/New_York; build the fixture in that zone so
 # "today"/"tomorrow" agree even when UTC is already on the next day.
@@ -158,14 +158,14 @@ class _FakeCalendar:
 
 @pytest.fixture
 def fake_sources(monkeypatch):
-    import openjarvis.connectors  # noqa: F401  (registers real connectors first)
+    import shield.connectors  # noqa: F401  (registers real connectors first)
 
     ConnectorRegistry.register_value("apple_mail", _FakeMail)
     ConnectorRegistry.register_value("apple_calendar", _FakeCalendar)
 
 
 def test_collector_selects_top_mail_across_accounts(fake_sources) -> None:
-    from openjarvis.tools.digest_collect import DigestCollectTool
+    from shield.tools.digest_collect import DigestCollectTool
 
     result = DigestCollectTool().execute(
         sources=["apple_mail", "apple_calendar"], mail_limit=15
@@ -200,17 +200,17 @@ def test_collector_selects_top_mail_across_accounts(fake_sources) -> None:
 
 
 def test_agent_produces_briefing_report_and_audio(fake_sources, tmp_path, monkeypatch):
-    from openjarvis.agents.morning_digest import MorningDigestAgent
-    from openjarvis.core.config import load_config
-    from openjarvis.tools.digest_collect import DigestCollectTool
-    from openjarvis.tools.text_to_speech import TextToSpeechTool
+    from shield.agents.morning_digest import MorningDigestAgent
+    from shield.core.config import load_config
+    from shield.tools.digest_collect import DigestCollectTool
+    from shield.tools.text_to_speech import TextToSpeechTool
 
-    monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path))
+    monkeypatch.setenv("SHIELD_HOME", str(tmp_path))
     cfg = tmp_path / "config.toml"
     cfg.write_text("")
     load_config(cfg)  # installs local-only and the tool allowlist
 
-    from openjarvis.speech.tts import TTSResult
+    from shield.speech.tts import TTSResult
 
     class _FakeSay:
         backend_id = "macos_say"
@@ -239,10 +239,10 @@ def test_agent_produces_briefing_report_and_audio(fake_sources, tmp_path, monkey
         "contains",
         classmethod(lambda cls, key: True if key == "macos_say" else False),
     )
-    import openjarvis.agents.morning_digest as md
+    import shield.agents.morning_digest as md
 
     monkeypatch.setattr(md, "get_config_dir", lambda: tmp_path)
-    import openjarvis.agents.digest_store as store_mod
+    import shield.agents.digest_store as store_mod
 
     monkeypatch.setattr(store_mod, "get_config_dir", lambda: tmp_path, raising=False)
 

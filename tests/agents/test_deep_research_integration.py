@@ -16,12 +16,12 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from openjarvis.agents.deep_research import DeepResearchAgent
-from openjarvis.connectors._stubs import Document
-from openjarvis.connectors.pipeline import IngestionPipeline
-from openjarvis.connectors.retriever import TwoStageRetriever
-from openjarvis.connectors.store import KnowledgeStore
-from openjarvis.tools.knowledge_search import KnowledgeSearchTool
+from shield.agents.deep_research import DeepResearchAgent
+from shield.connectors._stubs import Document
+from shield.connectors.pipeline import IngestionPipeline
+from shield.connectors.retriever import TwoStageRetriever
+from shield.connectors.store import KnowledgeStore
+from shield.tools.knowledge_search import KnowledgeSearchTool
 
 # ---------------------------------------------------------------------------
 # Helpers

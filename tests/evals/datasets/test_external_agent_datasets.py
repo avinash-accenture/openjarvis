@@ -29,9 +29,9 @@ import pytest
 pytestmark = pytest.mark.hub
 
 PROVIDERS = [
-    ("openjarvis.evals.datasets.adp", "ADPDataset"),
-    ("openjarvis.evals.datasets.toolorchestra", "ToolOrchestraDataset"),
-    ("openjarvis.evals.datasets.generalthoughts", "GeneralThoughtsDataset"),
+    ("shield.evals.datasets.adp", "ADPDataset"),
+    ("shield.evals.datasets.toolorchestra", "ToolOrchestraDataset"),
+    ("shield.evals.datasets.generalthoughts", "GeneralThoughtsDataset"),
 ]
 
 

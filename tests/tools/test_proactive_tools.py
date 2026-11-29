@@ -6,13 +6,13 @@ import json
 
 import pytest
 
-from openjarvis.tools.approval_store import (
+from shield.tools.approval_store import (
     STATUS_APPROVED,
     STATUS_EXECUTED,
     TIER_LOW,
     ApprovalStore,
 )
-from openjarvis.tools.proactive_tools import ExecutePendingActionsTool, QueueActionTool
+from shield.tools.proactive_tools import ExecutePendingActionsTool, QueueActionTool
 
 
 def _approved_sms_draft(store: ApprovalStore, payload: dict[str, str]):

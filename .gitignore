@@ -9,7 +9,7 @@ cloud-keys.env
 *.key
 *.p12
 .vault_key
-.openjarvis/
+.shield/
 
 # --- Python ------------------------------------------------------------------
 __pycache__/

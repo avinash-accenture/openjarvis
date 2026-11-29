@@ -1,27 +1,27 @@
 # Personal deployment: security baseline (Phase 1)
 
-This fork runs OpenJarvis as a private, local-only assistant on one Mac. The
+This fork runs SHIELD as a private, local-only assistant on one Mac. The
 controls below are enforced in code and are **on by default**; relaxing any of
-them requires an explicit setting in `~/.openjarvis/config.toml` and a restart.
+them requires an explicit setting in `~/.shield/config.toml` and a restart.
 
-Run `scripts/verify_phase1_security.sh` (with `jarvis serve` running) to check
+Run `scripts/verify_phase1_security.sh` (with `shield serve` running) to check
 all of it against the live server.
 
 ## What is enforced
 
 | Control | Default | Where it is enforced | Setting to relax it |
 | --- | --- | --- | --- |
-| No cloud AI inference | on | engine factory, cloud engine constructors, `jarvis serve` engine pool, `/v1/chat/completions`, direct cloud router, `/v1/cloud/reload` | `[security] local_only_inference = false` |
+| No cloud AI inference | on | engine factory, cloud engine constructors, `shield serve` engine pool, `/v1/chat/completions`, direct cloud router, `/v1/cloud/reload` | `[security] local_only_inference = false` |
 | No cloud speech (OpenAI, ElevenLabs, Cartesia, Deepgram) | on | backend constructors | same as above |
 | No cloud/code-running agents (`claude_code`, hybrid, remote `opencode`) | on | agent constructors | same as above |
 | No external usage analytics (PostHog) | on | analytics client | same as above |
-| API key required, 32+ characters | on | `jarvis serve` start-up | `[server] require_api_key = false` (loopback only) |
-| Listen on loopback only | on | `jarvis serve` start-up | `[server] allow_non_loopback_bind = true` |
-| No public tunnel (`jarvis tunnel`) | on | `jarvis tunnel` | `[server] allow_public_tunnel = true` |
+| API key required, 32+ characters | on | `shield serve` start-up | `[server] require_api_key = false` (loopback only) |
+| Listen on loopback only | on | `shield serve` start-up | `[server] allow_non_loopback_bind = true` |
+| No public tunnel (`shield tunnel`) | on | `shield tunnel` | `[server] allow_public_tunnel = true` |
 | Tool allowlist | on | every `ToolExecutor` call | `[security] allowed_tools = [...]` or `tool_allowlist_enabled = false` |
 
 API keys for cloud providers in the shell environment are ignored while
-local-only inference is on; `jarvis serve` prints that it detected and ignored
+local-only inference is on; `shield serve` prints that it detected and ignored
 them.
 
 ### Local means
@@ -57,9 +57,9 @@ cannot run a blocked tool under an allowed name.
   by design; they contain no personal data.
 * WebSocket: the key is checked before the connection is accepted.
 * The key lives in `[server.auth] api_key` in `config.toml` (mode 600), or in
-  `OPENJARVIS_API_KEY`. `jarvis auth create-key` writes only that entry.
+  `SHIELD_API_KEY`. `shield auth create-key` writes only that entry.
 * Browser clients store the key in `localStorage`. Treat a compromised browser
-  or UI as a compromised key and rotate it with `jarvis auth create-key`.
+  or UI as a compromised key and rotate it with `shield auth create-key`.
 
 ### Remote access (Phase 3)
 
@@ -99,5 +99,5 @@ uvx pip-audit --no-deps --disable-pip -r /tmp/req.txt
   only the user can trigger.
 * Telemetry (local SQLite metrics) and traces are stored locally and include
   prompts; they never leave the machine but are personal data at rest.
-* The rate limiter needs the native `openjarvis_rust` extension; without it,
+* The rate limiter needs the native `shield_rust` extension; without it,
   start-up logs a warning and API rate limiting is off.

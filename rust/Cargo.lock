@@ -1098,278 +1098,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "openjarvis-a2a"
-version = "0.1.0"
-dependencies = [
- "openjarvis-core",
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
-name = "openjarvis-agents"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "once_cell",
- "openjarvis-core",
- "openjarvis-engine",
- "openjarvis-tools",
- "parking_lot",
- "regex",
- "rig-core",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "openjarvis-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "once_cell",
- "parking_lot",
- "regex",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "toml",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "openjarvis-engine"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "futures",
- "once_cell",
- "openjarvis-core",
- "reqwest 0.12.28",
- "rig-core",
- "schemars",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tokio-stream",
- "tracing",
-]
-
-[[package]]
-name = "openjarvis-learning"
-version = "0.1.0"
-dependencies = [
- "once_cell",
- "openjarvis-core",
- "openjarvis-traces",
- "parking_lot",
- "rand 0.10.3",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "openjarvis-mcp"
-version = "0.1.0"
-dependencies = [
- "openjarvis-core",
- "openjarvis-tools",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "openjarvis-python"
-version = "0.1.0"
-dependencies = [
- "once_cell",
- "openjarvis-a2a",
- "openjarvis-agents",
- "openjarvis-core",
- "openjarvis-engine",
- "openjarvis-learning",
- "openjarvis-mcp",
- "openjarvis-recipes",
- "openjarvis-scheduler",
- "openjarvis-security",
- "openjarvis-sessions",
- "openjarvis-skills",
- "openjarvis-telemetry",
- "openjarvis-templates",
- "openjarvis-tools",
- "openjarvis-traces",
- "openjarvis-workflow",
- "parking_lot",
- "pyo3",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "openjarvis-recipes"
-version = "0.1.0"
-dependencies = [
- "openjarvis-core",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "openjarvis-scheduler"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "openjarvis-core",
- "rusqlite",
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
-name = "openjarvis-security"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "chrono",
- "futures",
- "once_cell",
- "openjarvis-core",
- "openjarvis-engine",
- "parking_lot",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "tokio-stream",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "openjarvis-sessions"
-version = "0.1.0"
-dependencies = [
- "openjarvis-core",
- "rusqlite",
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
-name = "openjarvis-skills"
-version = "0.1.0"
-dependencies = [
- "ed25519-dalek",
- "openjarvis-core",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "openjarvis-telemetry"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "chrono",
- "futures",
- "openjarvis-core",
- "openjarvis-engine",
- "parking_lot",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio-stream",
- "tracing",
-]
-
-[[package]]
-name = "openjarvis-templates"
-version = "0.1.0"
-dependencies = [
- "openjarvis-core",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "openjarvis-tools"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "meval",
- "once_cell",
- "openjarvis-core",
- "openjarvis-engine",
- "openjarvis-security",
- "parking_lot",
- "regex",
- "reqwest 0.12.28",
- "rig-core",
- "rusqlite",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "openjarvis-traces"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "openjarvis-core",
- "parking_lot",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "openjarvis-workflow"
-version = "0.1.0"
-dependencies = [
- "openjarvis-core",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
 name = "openssl-probe"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2197,6 +1925,278 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "digest",
+]
+
+[[package]]
+name = "shield-a2a"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "shield-core",
+ "uuid",
+]
+
+[[package]]
+name = "shield-agents"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "once_cell",
+ "parking_lot",
+ "regex",
+ "rig-core",
+ "serde",
+ "serde_json",
+ "sha2",
+ "shield-core",
+ "shield-engine",
+ "shield-tools",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "shield-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "once_cell",
+ "parking_lot",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "shield-engine"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "once_cell",
+ "reqwest 0.12.28",
+ "rig-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "shield-core",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+]
+
+[[package]]
+name = "shield-learning"
+version = "0.1.0"
+dependencies = [
+ "once_cell",
+ "parking_lot",
+ "rand 0.10.3",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "shield-core",
+ "shield-traces",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "shield-mcp"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "shield-core",
+ "shield-tools",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "shield-python"
+version = "0.1.0"
+dependencies = [
+ "once_cell",
+ "parking_lot",
+ "pyo3",
+ "serde",
+ "serde_json",
+ "shield-a2a",
+ "shield-agents",
+ "shield-core",
+ "shield-engine",
+ "shield-learning",
+ "shield-mcp",
+ "shield-recipes",
+ "shield-scheduler",
+ "shield-security",
+ "shield-sessions",
+ "shield-skills",
+ "shield-telemetry",
+ "shield-templates",
+ "shield-tools",
+ "shield-traces",
+ "shield-workflow",
+ "tokio",
+]
+
+[[package]]
+name = "shield-recipes"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "shield-core",
+ "toml",
+]
+
+[[package]]
+name = "shield-scheduler"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "shield-core",
+ "uuid",
+]
+
+[[package]]
+name = "shield-security"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures",
+ "once_cell",
+ "parking_lot",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "shield-core",
+ "shield-engine",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio-stream",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "shield-sessions"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "shield-core",
+ "uuid",
+]
+
+[[package]]
+name = "shield-skills"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
+ "shield-core",
+ "toml",
+]
+
+[[package]]
+name = "shield-telemetry"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures",
+ "parking_lot",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "shield-core",
+ "shield-engine",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio-stream",
+ "tracing",
+]
+
+[[package]]
+name = "shield-templates"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "shield-core",
+ "toml",
+]
+
+[[package]]
+name = "shield-tools"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "meval",
+ "once_cell",
+ "parking_lot",
+ "regex",
+ "reqwest 0.12.28",
+ "rig-core",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "shield-core",
+ "shield-engine",
+ "shield-security",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "shield-traces"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "parking_lot",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "shield-core",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "shield-workflow"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "shield-core",
+ "toml",
 ]
 
 [[package]]

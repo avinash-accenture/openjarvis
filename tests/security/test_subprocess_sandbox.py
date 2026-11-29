@@ -6,8 +6,8 @@ import os
 import shlex
 import tempfile
 
-from openjarvis.core import get_python_executable
-from openjarvis.security.subprocess_sandbox import (
+from shield.core import get_python_executable
+from shield.security.subprocess_sandbox import (
     build_safe_env,
     kill_process_tree,
     run_sandboxed,

@@ -1,4 +1,4 @@
-"""`jarvis remote`: Tailscale Serve configuration checks."""
+"""`shield remote`: Tailscale Serve configuration checks."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import stat
 import pytest
 from click.testing import CliRunner
 
-from openjarvis.cli import remote_cmd
-from openjarvis.cli.remote_cmd import evaluate_serve_config
+from shield.cli import remote_cmd
+from shield.cli.remote_cmd import evaluate_serve_config
 
 NAME = "macbook.tail1234.ts.net"
 
@@ -59,7 +59,7 @@ def test_missing_serve_and_plain_http() -> None:
 
 
 # ---------------------------------------------------------------------------
-# `jarvis remote check` against a fake tailscale binary
+# `shield remote check` against a fake tailscale binary
 # ---------------------------------------------------------------------------
 
 
@@ -79,9 +79,9 @@ def _fake_tailscale(tmp_path, *, state="Running", serve=None):
 @pytest.fixture
 def configured(tmp_path, monkeypatch):
     cfg = tmp_path / "config.toml"
-    cfg.write_text(f'[server.auth]\napi_key = "oj_sk_{"k" * 40}"\n')
-    monkeypatch.setenv("OPENJARVIS_CONFIG", str(cfg))
-    monkeypatch.delenv("OPENJARVIS_API_KEY", raising=False)
+    cfg.write_text(f'[server.auth]\napi_key = "shield_sk_{"k" * 40}"\n')
+    monkeypatch.setenv("SHIELD_CONFIG", str(cfg))
+    monkeypatch.delenv("SHIELD_API_KEY", raising=False)
     return tmp_path
 
 
@@ -113,8 +113,8 @@ def test_check_fails_when_tailscale_is_down(configured, monkeypatch) -> None:
 def test_check_fails_without_tailscale_or_key(tmp_path, monkeypatch) -> None:
     cfg = tmp_path / "config.toml"
     cfg.write_text("")
-    monkeypatch.setenv("OPENJARVIS_CONFIG", str(cfg))
-    monkeypatch.delenv("OPENJARVIS_API_KEY", raising=False)
+    monkeypatch.setenv("SHIELD_CONFIG", str(cfg))
+    monkeypatch.delenv("SHIELD_API_KEY", raising=False)
     result = _check(monkeypatch, None)
     assert result.exit_code == 1
     assert "not installed" in result.output
@@ -138,11 +138,11 @@ def test_server_launch_agent_plist() -> None:
 
     data = plistlib.loads(
         remote_cmd.build_server_plist(
-            jarvis_path="/repo/.venv/bin/jarvis", working_dir="/repo", log_dir="/l"
+            shield_path="/repo/.venv/bin/shield", working_dir="/repo", log_dir="/l"
         )
     )
-    assert data["Label"] == "com.openjarvis.server"
-    assert data["ProgramArguments"] == ["/repo/.venv/bin/jarvis", "serve"]
+    assert data["Label"] == "com.shield.server"
+    assert data["ProgramArguments"] == ["/repo/.venv/bin/shield", "serve"]
     assert data["RunAtLoad"] is True
     assert data["KeepAlive"] == {"SuccessfulExit": False}
     assert data["ThrottleInterval"] == 30
@@ -158,7 +158,7 @@ def test_setup_apply_waits_for_slow_tailscale(configured, monkeypatch) -> None:
     monkeypatch.setattr(remote_cmd, "tailscale_binary", lambda: str(script))
     result = CliRunner().invoke(remote_cmd.remote, ["setup", "--apply"])
     assert result.exit_code == 0, result.output
-    assert "Now run `jarvis remote check`" in result.output
+    assert "Now run `shield remote check`" in result.output
 
 
 @pytest.mark.skipif(os.name != "posix", reason="shell script fake")

@@ -2,17 +2,17 @@
 
 from unittest.mock import MagicMock, call, patch
 
-from openjarvis.core.config import JarvisConfig
+from shield.core.config import ShieldConfig
 
 
 def test_get_speech_backend_explicit():
     """Explicit backend selection works."""
-    from openjarvis.speech._discovery import get_speech_backend
+    from shield.speech._discovery import get_speech_backend
 
-    config = JarvisConfig()
+    config = ShieldConfig()
     config.speech.backend = "faster-whisper"
 
-    with patch("openjarvis.speech._discovery._create_backend") as mock_create:
+    with patch("shield.speech._discovery._create_backend") as mock_create:
         mock_backend = type(
             "MockBackend",
             (),
@@ -30,9 +30,9 @@ def test_get_speech_backend_explicit():
 
 def test_get_speech_backend_returns_none_if_nothing_available():
     """Returns None when no backend can be created."""
-    from openjarvis.speech._discovery import get_speech_backend
+    from shield.speech._discovery import get_speech_backend
 
-    config = JarvisConfig()
+    config = ShieldConfig()
     config.speech.backend = "nonexistent"
 
     result = get_speech_backend(config)
@@ -41,7 +41,7 @@ def test_get_speech_backend_returns_none_if_nothing_available():
 
 def test_auto_discovery_priority():
     """Auto mode tries backends in priority order."""
-    from openjarvis.speech._discovery import DISCOVERY_ORDER
+    from shield.speech._discovery import DISCOVERY_ORDER
 
     assert DISCOVERY_ORDER[0] == "faster-whisper"
     assert "openai" in DISCOVERY_ORDER
@@ -50,9 +50,9 @@ def test_auto_discovery_priority():
 
 def test_auto_discovery_skips_unhealthy_backend() -> None:
     """Do not open the microphone for a backend that cannot transcribe."""
-    from openjarvis.speech._discovery import get_speech_backend
+    from shield.speech._discovery import get_speech_backend
 
-    config = JarvisConfig()
+    config = ShieldConfig()
     config.speech.backend = "auto"
     unhealthy = MagicMock(backend_id="faster-whisper")
     unhealthy.health.return_value = False
@@ -62,7 +62,7 @@ def test_auto_discovery_skips_unhealthy_backend() -> None:
     healthy.health.return_value = True
 
     with patch(
-        "openjarvis.speech._discovery._create_backend",
+        "shield.speech._discovery._create_backend",
         side_effect=[unhealthy, unhealthy_cpp, healthy],
     ) as create:
         result = get_speech_backend(config)
@@ -76,9 +76,9 @@ def test_auto_discovery_skips_unhealthy_backend() -> None:
 
 
 def test_auto_discovery_continues_when_health_check_raises() -> None:
-    from openjarvis.speech._discovery import get_speech_backend
+    from shield.speech._discovery import get_speech_backend
 
-    config = JarvisConfig()
+    config = ShieldConfig()
     config.speech.backend = "auto"
     broken = MagicMock(backend_id="faster-whisper")
     broken.health.side_effect = RuntimeError("model cannot load")
@@ -86,22 +86,22 @@ def test_auto_discovery_continues_when_health_check_raises() -> None:
     healthy.health.return_value = True
 
     with patch(
-        "openjarvis.speech._discovery._create_backend",
+        "shield.speech._discovery._create_backend",
         side_effect=[broken, healthy],
     ):
         assert get_speech_backend(config) is healthy
 
 
 def test_explicit_unhealthy_backend_is_unavailable() -> None:
-    from openjarvis.speech._discovery import get_speech_backend
+    from shield.speech._discovery import get_speech_backend
 
-    config = JarvisConfig()
+    config = ShieldConfig()
     config.speech.backend = "faster-whisper"
     backend = MagicMock()
     backend.health.return_value = False
 
     with patch(
-        "openjarvis.speech._discovery._create_backend",
+        "shield.speech._discovery._create_backend",
         return_value=backend,
     ):
         assert get_speech_backend(config) is None

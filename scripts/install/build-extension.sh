@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 # build-extension.sh — build the Rust maturin extension into the venv.
 #
-# State files under $OPENJARVIS_HOME/.state/:
+# State files under $SHIELD_HOME/.state/:
 #   extension-built   — atomic marker written on success
 #   extension-failed  — written on failure with stderr tail
 #   extension-build.log — captured stderr/stdout
 
 set -euo pipefail
 
-OPENJARVIS_HOME="${OPENJARVIS_HOME:-$HOME/.openjarvis}"
+SHIELD_HOME="${SHIELD_HOME:-$HOME/.shield}"
 # Self-heal PATH for cargo: install-rust.sh installs to ~/.cargo/bin, but
 # its export doesn't propagate to subsequent subprocess invocations.
 export PATH="$HOME/.cargo/bin:$PATH"
-SRC_DIR="$OPENJARVIS_HOME/src"
-STATE_DIR="$OPENJARVIS_HOME/.state"
+SRC_DIR="$SHIELD_HOME/src"
+STATE_DIR="$SHIELD_HOME/.state"
 LOG="$STATE_DIR/extension-build.log"
 BUILT="$STATE_DIR/extension-built"
 FAILED="$STATE_DIR/extension-failed"
-MANIFEST="$SRC_DIR/rust/crates/openjarvis-python/Cargo.toml"
+MANIFEST="$SRC_DIR/rust/crates/shield-python/Cargo.toml"
 
 mkdir -p "$STATE_DIR"
 
@@ -33,10 +33,10 @@ if uv run maturin develop -m "$MANIFEST" >>"$LOG" 2>&1; then
     # into a different venv than the one that runs the server, which leaves
     # memory silently broken at runtime (#502). Only the import check below
     # proves the serving venv can load it.
-    if ! uv run python -c "import openjarvis_rust" >>"$LOG" 2>&1; then
+    if ! uv run python -c "import shield_rust" >>"$LOG" 2>&1; then
         rc=$?
         {
-            echo "build-extension.sh: maturin succeeded but 'import openjarvis_rust'"
+            echo "build-extension.sh: maturin succeeded but 'import shield_rust'"
             echo "failed in the serving venv ($SRC_DIR/.venv) — the extension was"
             echo "not installed where the server runs. (exit=$rc)"
             tail -n 50 "$LOG" 2>/dev/null || true

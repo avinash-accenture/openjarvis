@@ -1,4 +1,4 @@
-"""Tests for the tool allowlist (openjarvis.security.tool_policy)."""
+"""Tests for the tool allowlist (shield.security.tool_policy)."""
 
 from __future__ import annotations
 
@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from openjarvis.core.config import JarvisConfig, load_config
-from openjarvis.core.types import ToolCall
-from openjarvis.security import tool_policy
-from openjarvis.tools._stubs import BaseTool, ToolExecutor, ToolResult, ToolSpec
+from shield.core.config import ShieldConfig, load_config
+from shield.core.types import ToolCall
+from shield.security import tool_policy
+from shield.tools._stubs import BaseTool, ToolExecutor, ToolResult, ToolSpec
 
 pytestmark = pytest.mark.usefixtures("real_tool_policy")
 
@@ -38,7 +38,7 @@ def _call(executor: ToolExecutor, name: str) -> ToolResult:
 
 
 def test_config_defaults() -> None:
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     assert cfg.security.tool_allowlist_enabled is True
     assert cfg.security.allowed_tools is None  # => built-in default list
 
@@ -156,7 +156,7 @@ def test_comma_separated_string_is_accepted() -> None:
 def test_renamed_wrapper_cannot_smuggle_a_blocked_tool() -> None:
     """A managed agent can advertise a tool under another name; the real tool
     behind the wrapper must still be checked."""
-    from openjarvis.agents.tool_resolver import _SpecOverrideTool
+    from shield.agents.tool_resolver import _SpecOverrideTool
 
     tool_policy.configure(True)
     shell = _Tool("shell_exec")
@@ -175,14 +175,14 @@ def test_renamed_wrapper_cannot_smuggle_a_blocked_tool() -> None:
 
 
 def test_rlm_repl_is_blocked() -> None:
-    from openjarvis.agents.rlm import _RLMReplTool
+    from shield.agents.rlm import _RLMReplTool
 
     tool_policy.configure(True)
     assert not tool_policy.is_allowed(_RLMReplTool(repl=None))
 
 
 def test_real_shell_tool_is_blocked() -> None:
-    from openjarvis.tools.shell_exec import ShellExecTool
+    from shield.tools.shell_exec import ShellExecTool
 
     tool_policy.configure(True)
     assert not tool_policy.is_allowed(ShellExecTool())
@@ -198,8 +198,8 @@ def test_agent_cannot_run_shell_after_load_config(tmp_path) -> None:
     handed shell_exec still cannot run it."""
     from unittest.mock import MagicMock
 
-    from openjarvis.agents.native_react import NativeReActAgent
-    from openjarvis.tools.shell_exec import ShellExecTool
+    from shield.agents.native_react import NativeReActAgent
+    from shield.tools.shell_exec import ShellExecTool
 
     path = tmp_path / "config.toml"
     path.write_text("")

@@ -1,0 +1,13 @@
+SHIELD
+Copyright 2026 SHIELD contributors
+
+This product is derived from OpenJarvis
+(https://github.com/open-jarvis/OpenJarvis),
+Copyright 2025 The OpenJarvis Authors, licensed under the Apache License,
+Version 2.0 (see LICENSE).
+
+SHIELD renames the project and adds, among other changes: hardened local-only
+defaults (inference, tool allowlist, loopback-only server, Tailscale-only
+remote access), a deterministic morning briefing, a read-only personal agent
+for Apple Mail and Calendar with direct answers for common questions, and
+on-device voice.

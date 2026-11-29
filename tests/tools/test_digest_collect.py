@@ -8,12 +8,12 @@ import pytest
 
 from unittest.mock import MagicMock, patch
 
-from openjarvis.connectors._stubs import Document
+from shield.connectors._stubs import Document
 
-from openjarvis.core.registry import ConnectorRegistry, ToolRegistry
+from shield.core.registry import ConnectorRegistry, ToolRegistry
 
 def test_digest_collect_registered():
-    from openjarvis.tools.digest_collect import DigestCollectTool
+    from shield.tools.digest_collect import DigestCollectTool
 
     if not ToolRegistry.contains("digest_collect"):
         ToolRegistry.register_value("digest_collect", DigestCollectTool)
@@ -22,7 +22,7 @@ def test_digest_collect_registered():
     assert ToolRegistry.get("digest_collect") is DigestCollectTool
 
 def test_digest_collect_executes():
-    from openjarvis.tools.digest_collect import DigestCollectTool
+    from shield.tools.digest_collect import DigestCollectTool
 
     tool = DigestCollectTool()
 
@@ -56,7 +56,7 @@ def test_digest_collect_executes():
     assert result.metadata["errors"] == []
 
 def test_apple_mail_classifies_before_per_source_limit():
-    from openjarvis.tools.digest_collect import DigestCollectTool
+    from shield.tools.digest_collect import DigestCollectTool
 
     mock_docs = [
         Document(
@@ -111,7 +111,7 @@ def test_apple_mail_classifies_before_per_source_limit():
     assert stats["excluded_marketing"] == 15
 
 def test_apple_mail_briefing_includes_unclassified_email_context():
-    from openjarvis.tools.digest_collect import DigestCollectTool
+    from shield.tools.digest_collect import DigestCollectTool
 
     mock_docs = [
         Document(
@@ -145,7 +145,7 @@ def test_apple_mail_briefing_includes_unclassified_email_context():
     assert "An email needs review" in result.content
 
 def test_digest_collect_missing_connector():
-    from openjarvis.tools.digest_collect import DigestCollectTool
+    from shield.tools.digest_collect import DigestCollectTool
 
     tool = DigestCollectTool()
 
@@ -160,7 +160,7 @@ def test_digest_collect_missing_connector():
     assert "not available" in result.metadata["errors"][0]
 
 def test_apple_mail_collector_keeps_newest_shipment_status():
-    from openjarvis.tools.digest_collect import DigestCollectTool
+    from shield.tools.digest_collect import DigestCollectTool
 
     older = Document(
         doc_id="shipment-older",
@@ -211,7 +211,7 @@ def test_apple_mail_collector_keeps_newest_shipment_status():
     assert result.metadata["total_items"] == 1
 
 def test_apple_mail_classification_failure_does_not_fail_connector():
-    from openjarvis.tools.digest_collect import DigestCollectTool
+    from shield.tools.digest_collect import DigestCollectTool
 
     mock_docs = [
         Document(
@@ -234,7 +234,7 @@ def test_apple_mail_classification_failure_does_not_fail_connector():
             ConnectorRegistry, "get", return_value=mock_connector
         ):
             with patch(
-                "openjarvis.tools.digest_collect.classify_mail_document",
+                "shield.tools.digest_collect.classify_mail_document",
                 side_effect=RuntimeError("Classification failed"),
             ):
                 result = DigestCollectTool().execute(
@@ -253,7 +253,7 @@ def test_apple_mail_classification_failure_does_not_fail_connector():
     assert result.metadata["total_items"] == 1
 
 def test_apple_mail_overdue_payment_survives_digest_collection():
-    from openjarvis.tools.digest_collect import DigestCollectTool
+    from shield.tools.digest_collect import DigestCollectTool
 
     mock_docs = [
         Document(
@@ -295,7 +295,7 @@ def test_apple_mail_overdue_payment_survives_digest_collection():
     assert result.metadata["total_items"] == 1
 
 def test_apple_mail_groups_unclassified_messages_by_sender_domain():
-    from openjarvis.tools.digest_collect import DigestCollectTool
+    from shield.tools.digest_collect import DigestCollectTool
 
     mock_docs = [
         Document(
@@ -355,7 +355,7 @@ def test_apple_mail_groups_unclassified_messages_by_sender_domain():
     assert result.metadata["total_items"] == 3
 
 def test_email_preview_redacts_verification_codes():
-    from openjarvis.tools.digest_collect import _sanitize_email_preview
+    from shield.tools.digest_collect import _sanitize_email_preview
 
     content = (
         "Your verification code is 123456. "
@@ -370,7 +370,7 @@ def test_email_preview_redacts_verification_codes():
 
 
 def test_email_preview_preserves_ordinary_numbers():
-    from openjarvis.tools.digest_collect import _sanitize_email_preview
+    from shield.tools.digest_collect import _sanitize_email_preview
 
     content = "Your appointment is at 3pm on November 25, 2026."
 
@@ -380,7 +380,7 @@ def test_email_preview_preserves_ordinary_numbers():
 
 
 def test_email_preview_removes_authentication_urls():
-    from openjarvis.tools.digest_collect import _sanitize_email_preview
+    from shield.tools.digest_collect import _sanitize_email_preview
 
     content = "Please verify your account at https://example.com/token/abc123"
 
@@ -391,7 +391,7 @@ def test_email_preview_removes_authentication_urls():
 
 
 def test_apple_calendar_formats_ongoing_all_day_event():
-    from openjarvis.tools.digest_collect import _format_apple_calendar
+    from shield.tools.digest_collect import _format_apple_calendar
 
     today = datetime.now().date()
     start = today - timedelta(days=4)
@@ -419,7 +419,7 @@ def test_apple_calendar_formats_ongoing_all_day_event():
 
 
 def test_apple_calendar_keeps_future_event_date():
-    from openjarvis.tools.digest_collect import _format_apple_calendar
+    from shield.tools.digest_collect import _format_apple_calendar
 
     tomorrow = datetime.now().date() + timedelta(days=1)
     doc = Document(
@@ -465,6 +465,6 @@ def test_apple_calendar_keeps_future_event_date():
     ],
 )
 def test_remove_email_css(content, expected):
-    from openjarvis.tools.digest_collect import _remove_email_css
+    from shield.tools.digest_collect import _remove_email_css
 
     assert _remove_email_css(content) == expected

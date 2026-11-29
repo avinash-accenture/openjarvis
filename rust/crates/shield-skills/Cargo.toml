@@ -1,0 +1,11 @@
+[package]
+name = "shield-skills"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+shield-core = { path = "../shield-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+ed25519-dalek = { workspace = true }

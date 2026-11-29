@@ -11,29 +11,29 @@ from unittest.mock import MagicMock
 
 import pytest
 
-# Set BEFORE importing openjarvis.core.config: DEFAULT_CONFIG_DIR /
+# Set BEFORE importing shield.core.config: DEFAULT_CONFIG_DIR /
 # DEFAULT_CONFIG_PATH are resolved once at import time (the install-script
-# model, where OPENJARVIS_HOME is set before the process starts). Without
-# this, the very first import of openjarvis.core.config in the session --
+# model, where SHIELD_HOME is set before the process starts). Without
+# this, the very first import of shield.core.config in the session --
 # this file imports it below, and it's transitively imported by nearly
 # everything -- permanently binds those constants (and the ~45 modules that
-# reference them) to the developer's real ~/.openjarvis for the rest of the
+# reference them) to the developer's real ~/.shield for the rest of the
 # run, so tests touching e.g. AgentConfigEvolver or LearningOrchestrator
 # read/write real files under the developer's home directory (#787).
 _MISSING = object()
-_ORIGINAL_OPENJARVIS_HOME = os.environ.get("OPENJARVIS_HOME", _MISSING)
-_ORIGINAL_OPENJARVIS_CONFIG = os.environ.get("OPENJARVIS_CONFIG", _MISSING)
-_TEST_HOME = Path(tempfile.mkdtemp(prefix="openjarvis-test-home-"))
+_ORIGINAL_SHIELD_HOME = os.environ.get("SHIELD_HOME", _MISSING)
+_ORIGINAL_SHIELD_CONFIG = os.environ.get("SHIELD_CONFIG", _MISSING)
+_TEST_HOME = Path(tempfile.mkdtemp(prefix="shield-test-home-"))
 _TEST_HOME_CLEANED = False
-os.environ["OPENJARVIS_HOME"] = str(_TEST_HOME)
+os.environ["SHIELD_HOME"] = str(_TEST_HOME)
 # An explicit config path takes precedence inside load_config(). It may point
-# at a developer's real file even when OPENJARVIS_HOME is isolated, so remove
+# at a developer's real file even when SHIELD_HOME is isolated, so remove
 # it before config.py and its import-time constants are initialized.
-os.environ.pop("OPENJARVIS_CONFIG", None)
+os.environ.pop("SHIELD_CONFIG", None)
 
-from openjarvis.core.config import GpuInfo, HardwareInfo, load_config  # noqa: E402
-from openjarvis.core.events import EventBus, reset_event_bus  # noqa: E402
-from openjarvis.core.registry import (  # noqa: E402
+from shield.core.config import GpuInfo, HardwareInfo, load_config  # noqa: E402
+from shield.core.events import EventBus, reset_event_bus  # noqa: E402
+from shield.core.registry import (  # noqa: E402
     AgentRegistry,
     BenchmarkRegistry,
     ChannelRegistry,
@@ -69,14 +69,14 @@ def _cleanup_test_home() -> None:
     load_config.cache_clear()
     shutil.rmtree(_TEST_HOME, ignore_errors=True)
 
-    if _ORIGINAL_OPENJARVIS_HOME is _MISSING:
-        os.environ.pop("OPENJARVIS_HOME", None)
+    if _ORIGINAL_SHIELD_HOME is _MISSING:
+        os.environ.pop("SHIELD_HOME", None)
     else:
-        os.environ["OPENJARVIS_HOME"] = str(_ORIGINAL_OPENJARVIS_HOME)
-    if _ORIGINAL_OPENJARVIS_CONFIG is _MISSING:
-        os.environ.pop("OPENJARVIS_CONFIG", None)
+        os.environ["SHIELD_HOME"] = str(_ORIGINAL_SHIELD_HOME)
+    if _ORIGINAL_SHIELD_CONFIG is _MISSING:
+        os.environ.pop("SHIELD_CONFIG", None)
     else:
-        os.environ["OPENJARVIS_CONFIG"] = str(_ORIGINAL_OPENJARVIS_CONFIG)
+        os.environ["SHIELD_CONFIG"] = str(_ORIGINAL_SHIELD_CONFIG)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
@@ -101,22 +101,22 @@ def _no_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
     set, but that only helps in CI; locally (e.g. a dev with a stale
     version-check cache and network access) it fires for real.
     """
-    monkeypatch.setenv("OPENJARVIS_NO_UPDATE_CHECK", "1")
+    monkeypatch.setenv("SHIELD_NO_UPDATE_CHECK", "1")
 
 
 @pytest.fixture(autouse=True)
-def _isolated_openjarvis_home(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Re-assert OPENJARVIS_HOME and clear load_config()'s cache per test.
+def _isolated_shield_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Re-assert SHIELD_HOME and clear load_config()'s cache per test.
 
-    Two related leaks (#787): (1) something changing OPENJARVIS_HOME
+    Two related leaks (#787): (1) something changing SHIELD_HOME
     without going through monkeypatch, so it never gets reverted for later
     tests -- re-asserting it here every test is a cheap defense regardless
     of cause; (2) load_config()'s functools.lru_cache(maxsize=1) serving a
     config computed under a *different* test's environment/monkeypatched
     values instead of the current test's.
     """
-    monkeypatch.setenv("OPENJARVIS_HOME", str(_TEST_HOME))
-    monkeypatch.delenv("OPENJARVIS_CONFIG", raising=False)
+    monkeypatch.setenv("SHIELD_HOME", str(_TEST_HOME))
+    monkeypatch.delenv("SHIELD_CONFIG", raising=False)
     load_config.cache_clear()
     yield
     load_config.cache_clear()
@@ -129,9 +129,9 @@ def _reset_local_only_policy(monkeypatch: pytest.MonkeyPatch):
     ``load_config()`` latches the policy for the rest of the process, which
     in a test run would leak from one test into every later one.
     """
-    from openjarvis.security import local_only, tool_policy
+    from shield.security import local_only, tool_policy
 
-    monkeypatch.delenv("OPENJARVIS_LOCAL_ONLY", raising=False)
+    monkeypatch.delenv("SHIELD_LOCAL_ONLY", raising=False)
     local_only._reset_for_tests()
     tool_policy._reset_for_tests()
     yield
@@ -152,7 +152,7 @@ def _tool_policy_inert_unless_requested(
     """
     if "real_tool_policy" in request.fixturenames:
         return
-    from openjarvis.security import tool_policy
+    from shield.security import tool_policy
 
     monkeypatch.setattr(tool_policy, "configure", lambda *a, **k: None)
 
@@ -171,7 +171,7 @@ def _allow_testclient_host():
     call ``monkeypatch.undo()``, which would drop it mid-test.
     """
     try:
-        from openjarvis.server import remote_access
+        from shield.server import remote_access
     except ImportError:
         yield
         return
@@ -187,7 +187,7 @@ def _allow_testclient_host():
 def cloud_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Switch the local-only policy off for a test that exercises a cloud
     feature on purpose (even if the test calls ``load_config``)."""
-    from openjarvis.security import local_only
+    from shield.security import local_only
 
     monkeypatch.setattr(local_only, "is_enabled", lambda config=None: False)
 
@@ -202,7 +202,7 @@ def _clean_registries() -> None:
     import sys
 
     engine_modules = (
-        ("openjarvis.engine.nim", ("nim", "NIMEngine")),
+        ("shield.engine.nim", ("nim", "NIMEngine")),
     )
 
     for module_name, (key, class_name) in engine_modules:

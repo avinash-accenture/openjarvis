@@ -1,15 +1,15 @@
-diff --git a/src/openjarvis/evals/scorers/livecodebench.py b/src/openjarvis/evals/scorers/livecodebench.py
+diff --git a/src/shield/evals/scorers/livecodebench.py b/src/shield/evals/scorers/livecodebench.py
 index 5f42ec86..74bf3e3d 100644
---- a/src/openjarvis/evals/scorers/livecodebench.py
-+++ b/src/openjarvis/evals/scorers/livecodebench.py
+--- a/src/shield/evals/scorers/livecodebench.py
++++ b/src/shield/evals/scorers/livecodebench.py
 @@ -15,6 +15,7 @@ import re
  import subprocess
  import tempfile
  from typing import Any, Dict, List, Optional, Tuple
 +from itertools import chain
  
- from openjarvis.core import get_python_executable
- from openjarvis.evals.core.scorer import Scorer
+ from shield.core import get_python_executable
+ from shield.evals.core.scorer import Scorer
 @@ -181,57 +182,82 @@ class LiveCodeBenchScorer(Scorer):
          if not model_answer or not model_answer.strip():
              return False, {"reason": "empty_response"}

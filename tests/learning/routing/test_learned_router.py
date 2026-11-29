@@ -5,11 +5,11 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from openjarvis.core.types import StepType, Trace, TraceStep
-from openjarvis.learning._stubs import RoutingContext
-from openjarvis.learning.routing.learned_router import LearnedRouterPolicy
-from openjarvis.traces.analyzer import TraceAnalyzer
-from openjarvis.traces.store import TraceStore
+from shield.core.types import StepType, Trace, TraceStep
+from shield.learning._stubs import RoutingContext
+from shield.learning.routing.learned_router import LearnedRouterPolicy
+from shield.traces.analyzer import TraceAnalyzer
+from shield.traces.store import TraceStore
 
 
 def _make_trace(
@@ -44,8 +44,8 @@ def _make_trace(
 
 class TestLearnedRouterPolicy:
     def test_registered_as_learned(self) -> None:
-        from openjarvis.core.registry import RouterPolicyRegistry
-        from openjarvis.learning.routing.learned_router import ensure_registered
+        from shield.core.registry import RouterPolicyRegistry
+        from shield.learning.routing.learned_router import ensure_registered
 
         ensure_registered()
         assert RouterPolicyRegistry.contains("learned")

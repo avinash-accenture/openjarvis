@@ -16,18 +16,18 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from openjarvis.core.config import JarvisConfig
-from openjarvis.system.builder import SystemBuilder
+from shield.core.config import ShieldConfig
+from shield.system.builder import SystemBuilder
 
 
 @pytest.fixture
 def _mock_mcp_stack():
     """Patch MCPClient / transports / MCPToolProvider so no real I/O happens."""
     with (
-        patch("openjarvis.mcp.client.MCPClient") as MockClient,
-        patch("openjarvis.mcp.transport.StreamableHTTPTransport") as MockHttp,
-        patch("openjarvis.mcp.transport.StdioTransport") as MockStdio,
-        patch("openjarvis.tools.mcp_adapter.MCPToolProvider") as MockProvider,
+        patch("shield.mcp.client.MCPClient") as MockClient,
+        patch("shield.mcp.transport.StreamableHTTPTransport") as MockHttp,
+        patch("shield.mcp.transport.StdioTransport") as MockStdio,
+        patch("shield.tools.mcp_adapter.MCPToolProvider") as MockProvider,
     ):
         MockProvider.return_value.discover.return_value = []
         MockClient.return_value.initialize.return_value = None
@@ -40,7 +40,7 @@ def _mock_mcp_stack():
 
 
 def test_failed_initialize_closes_the_client(_mock_mcp_stack, caplog):
-    builder = SystemBuilder(config=JarvisConfig())
+    builder = SystemBuilder(config=ShieldConfig())
 
     bad_client = MagicMock()
     bad_client.initialize.side_effect = RuntimeError("handshake failed")

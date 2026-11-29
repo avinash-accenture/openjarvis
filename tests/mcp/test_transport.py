@@ -10,16 +10,16 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from openjarvis.mcp.protocol import MCPRequest
-from openjarvis.mcp.server import MCPServer
-from openjarvis.mcp.transport import (
+from shield.mcp.protocol import MCPRequest
+from shield.mcp.server import MCPServer
+from shield.mcp.transport import (
     InProcessTransport,
     SSETransport,
     StdioTransport,
     StreamableHTTPTransport,
 )
-from openjarvis.tools.calculator import CalculatorTool
-from openjarvis.tools.think import ThinkTool
+from shield.tools.calculator import CalculatorTool
+from shield.tools.think import ThinkTool
 
 
 @pytest.fixture

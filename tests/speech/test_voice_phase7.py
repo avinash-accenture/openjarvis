@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from openjarvis.speech import macos_say, whisper_cpp
-from openjarvis.speech.whisper_cpp import WhisperCppBackend, sniff_format
+from shield.speech import macos_say, whisper_cpp
+from shield.speech.whisper_cpp import WhisperCppBackend, sniff_format
 
 
 def _script(path: Path, body: str) -> str:
@@ -73,10 +73,10 @@ def test_unknown_format_is_refused(fake_macos) -> None:
 
 
 def test_samantha_is_the_default_server_voice() -> None:
-    from openjarvis.core.config import JarvisConfig
-    from openjarvis.speech._tts_discovery import TTS_BACKEND_ORDER, default_voice_for
+    from shield.core.config import ShieldConfig
+    from shield.speech._tts_discovery import TTS_BACKEND_ORDER, default_voice_for
 
-    speech = JarvisConfig().speech
+    speech = ShieldConfig().speech
     assert (speech.tts_backend, speech.voice_id, speech.voice_speed) == (
         "macos_say",
         "Samantha",
@@ -155,13 +155,13 @@ def test_missing_binary_or_model_is_unhealthy(tmp_path, monkeypatch) -> None:
 
 
 def test_discovery_offers_whisper_cpp(fake_whisper, monkeypatch) -> None:
-    from openjarvis.core.config import JarvisConfig
-    from openjarvis.speech import _discovery
+    from shield.core.config import ShieldConfig
+    from shield.speech import _discovery
 
     _, model = fake_whisper
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.speech.whisper_cpp_model = str(model)
-    from openjarvis.core.registry import SpeechRegistry
+    from shield.core.registry import SpeechRegistry
 
     if not SpeechRegistry.contains("whisper_cpp"):
         SpeechRegistry.register_value("whisper_cpp", WhisperCppBackend)
@@ -177,7 +177,7 @@ def test_discovery_offers_whisper_cpp(fake_whisper, monkeypatch) -> None:
 
 
 def test_spoken_text_strips_citations_markdown_and_links() -> None:
-    from openjarvis.server.assistant_routes import spoken_text
+    from shield.server.assistant_routes import spoken_text
 
     answer = (
         "**Tomorrow** you have:\n- Dentist at 2:00 PM [e1a2b3c4]\n"
@@ -190,18 +190,18 @@ def test_spoken_text_strips_citations_markdown_and_links() -> None:
     assert "[m12345]" not in spoken_text(answer)
 
 
-def _app(agent=None, key="oj_sk_" + "k" * 40):
+def _app(agent=None, key="shield_sk_" + "k" * 40):
     pytest.importorskip("fastapi")
     from unittest.mock import MagicMock
 
     from fastapi.testclient import TestClient
 
-    from openjarvis.core.config import JarvisConfig
-    from openjarvis.server.app import create_app
+    from shield.core.config import ShieldConfig
+    from shield.server.app import create_app
 
     engine = MagicMock()
     engine.list_models.return_value = ["m"]
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.analytics.enabled = False
     cfg.traces.enabled = False
     cfg.security.enabled = False

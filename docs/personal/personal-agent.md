@@ -54,7 +54,7 @@ remove it (or list the new tools instead), otherwise it overrides the new
 defaults. Restart the server after changing config:
 
 ```bash
-jarvis remote install-server
+shield remote install-server
 ```
 
 ## Checking it on your data

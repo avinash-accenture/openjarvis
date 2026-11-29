@@ -26,12 +26,12 @@ report you can check.
 6. **Fit** the listening budget (5 minutes ≈ 630 words at Samantha 0.72): shorten
    previews, then trim low-priority detail, then move the lowest-ranked emails to
    the written report, saying how many.
-7. **Speak and save**: audio plus `~/.openjarvis/digests/briefing-YYYY-MM-DD-HHMM.md`
+7. **Speak and save**: audio plus `~/.shield/digests/briefing-YYYY-MM-DD-HHMM.md`
    (mode 600) with coverage per account, every selected email with its
    category, evidence and Summary/Preview label, the calendar, and validation
    results.
 
-## Configuration (`~/.openjarvis/config.toml`)
+## Configuration (`~/.shield/config.toml`)
 
 ```toml
 [digest]
@@ -61,7 +61,7 @@ Note `max_items = 15`: the earlier config had 10.
 Run it by hand first, several mornings in a row:
 
 ```bash
-jarvis briefing run --play
+shield briefing run --play
 ```
 
 Then open the report it prints and check:
@@ -79,33 +79,33 @@ Then open the report it prints and check:
 - **Length**: under five minutes.
 - **Validation**: no ⚠️ lines, or ones you understand.
 
-`jarvis briefing status` shows the last run at any time.
+`shield briefing status` shows the last run at any time.
 
 ## Scheduling
 
 Once manual runs are consistently right:
 
 ```bash
-cd ~/Documents/OpenJarvis && jarvis briefing install-schedule
+cd ~/Documents/SHIELD && shield briefing install-schedule
 ```
 
 This installs two LaunchAgents:
 
-- `com.openjarvis.morning-briefing`: daily at 9:10 (the Mac's local time). If
+- `com.shield.morning-briefing`: daily at 9:10 (the Mac's local time). If
   the Mac is asleep then, macOS runs it on wake.
-- `com.openjarvis.morning-briefing.catch-up`: at login, runs the briefing if the
+- `com.shield.morning-briefing.catch-up`: at login, runs the briefing if the
   Mac was off at 9:10, today's briefing has not succeeded, and it is before noon.
 
 Each run waits up to three minutes for Ollama, writes
-`~/.openjarvis/digests/last_run.json`, posts a macOS notification (generic text
+`~/.shield/digests/last_run.json`, posts a macOS notification (generic text
 only, never mail content) on success or failure, and logs to
-`~/.openjarvis/logs/briefing.log`. A lock stops overlapping runs. Remove with
-`jarvis briefing uninstall-schedule`.
+`~/.shield/logs/briefing.log`. A lock stops overlapping runs. Remove with
+`shield briefing uninstall-schedule`.
 
 Test it: schedule a time a few minutes ahead with `--time HH:MM`, confirm it
 runs; put the Mac to sleep across the time and confirm it runs on wake; shut
 down across the time and confirm the login catch-up; stop Ollama and confirm a
-failure notification and a clear entry in `jarvis briefing status`.
+failure notification and a clear entry in `shield briefing status`.
 
 ## Known limits
 

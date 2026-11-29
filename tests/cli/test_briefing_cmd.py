@@ -1,4 +1,4 @@
-"""`jarvis briefing`: run, status, and LaunchAgent definitions."""
+"""`shield briefing`: run, status, and LaunchAgent definitions."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from click.testing import CliRunner
 
-from openjarvis.cli import briefing_cmd
+from shield.cli import briefing_cmd
 
 TZ = ZoneInfo("America/New_York")
 
@@ -21,7 +21,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(briefing_cmd, "_ollama_ready", lambda host, timeout: True)
     cfg = tmp_path / "config.toml"
     cfg.write_text("")
-    monkeypatch.setenv("OPENJARVIS_CONFIG", str(cfg))
+    monkeypatch.setenv("SHIELD_CONFIG", str(cfg))
     return tmp_path
 
 
@@ -147,17 +147,17 @@ def test_concurrent_run_is_skipped(home, monkeypatch) -> None:
 def test_launch_agent_plists() -> None:
     main = plistlib.loads(
         briefing_cmd.build_plist(
-            jarvis_path="/repo/.venv/bin/jarvis",
+            shield_path="/repo/.venv/bin/shield",
             working_dir="/repo",
             hour=9,
             minute=10,
-            log_dir="/home/.openjarvis/logs",
+            log_dir="/home/.shield/logs",
         )
     )
-    assert main["Label"] == "com.openjarvis.morning-briefing"
+    assert main["Label"] == "com.shield.morning-briefing"
     assert main["StartCalendarInterval"] == {"Hour": 9, "Minute": 10}
     assert main["ProgramArguments"] == [
-        "/repo/.venv/bin/jarvis",
+        "/repo/.venv/bin/shield",
         "briefing",
         "run",
         "--notify",
@@ -169,7 +169,7 @@ def test_launch_agent_plists() -> None:
 
     catch_up = plistlib.loads(
         briefing_cmd.build_catch_up_plist(
-            jarvis_path="/repo/.venv/bin/jarvis", working_dir="/repo", log_dir="/l"
+            shield_path="/repo/.venv/bin/shield", working_dir="/repo", log_dir="/l"
         )
     )
     assert catch_up["RunAtLoad"] is True

@@ -9,14 +9,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from openjarvis.agents._stubs import AgentContext
-from openjarvis.agents.personal import (
+from shield.agents._stubs import AgentContext
+from shield.agents.personal import (
     PERSONAL_RULES,
     PersonalAssistantAgent,
     date_context,
 )
-from openjarvis.core.types import Message, Role, ToolResult
-from openjarvis.tools._stubs import BaseTool, ToolSpec
+from shield.core.types import Message, Role, ToolResult
+from shield.tools._stubs import BaseTool, ToolSpec
 
 NOW = datetime(2026, 11, 25, 8, 30, tzinfo=ZoneInfo("America/New_York"))
 
@@ -133,8 +133,8 @@ def test_injected_instructions_cannot_reach_any_write_or_shell_capability(
 ) -> None:
     """Even if the model obeys an injected instruction, nothing can act on it:
     the agent only holds read-only tools, and the allowlist blocks the rest."""
-    from openjarvis.core.config import load_config
-    from openjarvis.tools.shell_exec import ShellExecTool
+    from shield.core.config import load_config
+    from shield.tools.shell_exec import ShellExecTool
 
     cfg = tmp_path / "config.toml"
     cfg.write_text("")
@@ -168,9 +168,9 @@ def test_injected_instructions_cannot_reach_any_write_or_shell_capability(
 
 
 def test_default_server_tools_are_all_allowlisted_and_read_only() -> None:
-    from openjarvis.cli.serve import _DEFAULT_TOOLS
-    from openjarvis.security.tool_policy import DEFAULT_ALLOWED_TOOLS
-    from openjarvis.tools.personal_data import PERSONAL_DATA_TOOLS
+    from shield.cli.serve import _DEFAULT_TOOLS
+    from shield.security.tool_policy import DEFAULT_ALLOWED_TOOLS
+    from shield.tools.personal_data import PERSONAL_DATA_TOOLS
 
     assert _DEFAULT_TOOLS <= DEFAULT_ALLOWED_TOOLS
     assert set(PERSONAL_DATA_TOOLS) <= _DEFAULT_TOOLS
@@ -181,9 +181,9 @@ def test_default_server_tools_are_all_allowlisted_and_read_only() -> None:
 
 
 def test_server_default_agent_is_personal() -> None:
-    from openjarvis.core.config import JarvisConfig
+    from shield.core.config import ShieldConfig
 
-    assert JarvisConfig().server.agent == "personal"
+    assert ShieldConfig().server.agent == "personal"
 
 
 def test_rules_say_when_not_to_use_tools() -> None:
@@ -210,9 +210,9 @@ def test_long_history_is_trimmed_to_recent_turns() -> None:
 
 
 def test_memory_context_injection_is_off_by_default() -> None:
-    from openjarvis.core.config import JarvisConfig
+    from shield.core.config import ShieldConfig
 
-    assert JarvisConfig().agent.context_from_memory is False
+    assert ShieldConfig().agent.context_from_memory is False
 
 
 ALL_TOOLS = {
@@ -241,7 +241,7 @@ ALL_TOOLS = {
     ],
 )
 def test_only_relevant_tool_schemas_are_sent(question, has_mail, has_calendar) -> None:
-    from openjarvis.agents.personal import relevant_tool_names
+    from shield.agents.personal import relevant_tool_names
 
     names = relevant_tool_names(question, ALL_TOOLS)
     assert {"think", "calculator"} <= names

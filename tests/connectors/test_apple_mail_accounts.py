@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-import openjarvis.connectors.apple_mail as apple_mail
-from openjarvis.connectors.apple_mail_accounts import (
+import shield.connectors.apple_mail as apple_mail
+from shield.connectors.apple_mail_accounts import (
     MailAccount,
     discover_accounts,
     gmail_inbox_sql,
@@ -122,7 +122,7 @@ def test_connector_uses_discovered_accounts(tmp_path, monkeypatch) -> None:
 
 
 def test_mail_doctor_reports_accounts(tmp_path, monkeypatch) -> None:
-    from openjarvis.cli.mail_cmd import mail
+    from shield.cli.mail_cmd import mail
 
     db = tmp_path / "Envelope Index"
     conn = _db(db)

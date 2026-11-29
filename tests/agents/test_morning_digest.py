@@ -4,20 +4,20 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from openjarvis.agents._stubs import AgentResult
-from openjarvis.core.registry import AgentRegistry
-from openjarvis.core.types import ToolResult
+from shield.agents._stubs import AgentResult
+from shield.core.registry import AgentRegistry
+from shield.core.types import ToolResult
 
 
 def test_morning_digest_registered():
-    from openjarvis.agents.morning_digest import MorningDigestAgent
+    from shield.agents.morning_digest import MorningDigestAgent
 
     AgentRegistry.register_value("morning_digest", MorningDigestAgent)
     assert AgentRegistry.contains("morning_digest")
 
 
 def test_morning_digest_run(tmp_path):
-    from openjarvis.agents.morning_digest import MorningDigestAgent
+    from shield.agents.morning_digest import MorningDigestAgent
 
     mock_engine = MagicMock()
     mock_engine.generate.return_value = {
@@ -46,7 +46,7 @@ def test_morning_digest_run(tmp_path):
         mock_engine,
         "test-model",
         tools=[],
-        persona="jarvis",
+        persona="shield",
         sections=["world"],
         section_sources={"world": ["hackernews", "news_rss"]},
         digest_store_path=str(tmp_path / "digest.db"),
@@ -76,7 +76,7 @@ def test_morning_digest_run(tmp_path):
 
 
 def test_messages_calendar_digest_uses_deterministic_formatting(tmp_path):
-    from openjarvis.agents.morning_digest import MorningDigestAgent
+    from shield.agents.morning_digest import MorningDigestAgent
 
     mock_engine = MagicMock()
 
@@ -107,7 +107,7 @@ def test_messages_calendar_digest_uses_deterministic_formatting(tmp_path):
         mock_engine,
         "test-model",
         tools=[],
-        persona="jarvis",
+        persona="shield",
         sections=["messages", "calendar"],
         section_sources={
             "messages": ["apple_mail"],
@@ -133,7 +133,7 @@ def test_messages_calendar_digest_uses_deterministic_formatting(tmp_path):
 
 
 def test_partial_collection_failure_preserves_successful_calendar(tmp_path):
-    from openjarvis.agents.morning_digest import MorningDigestAgent
+    from shield.agents.morning_digest import MorningDigestAgent
 
     mock_engine = MagicMock()
 
@@ -163,7 +163,7 @@ def test_partial_collection_failure_preserves_successful_calendar(tmp_path):
         mock_engine,
         "test-model",
         tools=[],
-        persona="jarvis",
+        persona="shield",
         sections=["messages", "calendar"],
         section_sources={
             "messages": ["apple_mail"],
@@ -188,7 +188,7 @@ def test_partial_collection_failure_preserves_successful_calendar(tmp_path):
 
 
 def test_collection_failure_does_not_call_llm(tmp_path):
-    from openjarvis.agents.morning_digest import MorningDigestAgent
+    from shield.agents.morning_digest import MorningDigestAgent
 
     mock_engine = MagicMock()
 
@@ -210,7 +210,7 @@ def test_collection_failure_does_not_call_llm(tmp_path):
         mock_engine,
         "test-model",
         tools=[],
-        persona="jarvis",
+        persona="shield",
         sections=["messages", "calendar"],
         digest_store_path=str(tmp_path / "digest.db"),
     )
@@ -227,7 +227,7 @@ def test_collection_failure_does_not_call_llm(tmp_path):
 
 
 def test_load_persona():
-    from openjarvis.agents.morning_digest import _load_persona
+    from shield.agents.morning_digest import _load_persona
 
     # Nonexistent persona returns empty string
     result = _load_persona("nonexistent_persona_xyz")

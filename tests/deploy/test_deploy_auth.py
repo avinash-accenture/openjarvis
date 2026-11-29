@@ -24,26 +24,26 @@ def test_docker_compose_requires_api_key():
     text = _read("docker/docker-compose.yml")
     # The container binds 0.0.0.0, so the key must be a *required* variable
     # (compose's ${VAR:?...} fails fast when unset).
-    assert "OPENJARVIS_API_KEY" in text
-    assert "OPENJARVIS_API_KEY:?" in text
+    assert "SHIELD_API_KEY" in text
+    assert "SHIELD_API_KEY:?" in text
 
 
 def test_docker_env_example_present():
     assert (DEPLOY / "docker" / ".env.example").is_file()
-    assert "OPENJARVIS_API_KEY" in _read("docker/.env.example")
+    assert "SHIELD_API_KEY" in _read("docker/.env.example")
 
 
 def test_systemd_unit_binds_public_and_requires_env_file():
-    text = _read("systemd/openjarvis.service")
+    text = _read("systemd/shield.service")
     # Public bind -> must pull in an EnvironmentFile (no leading '-', so the
     # unit fails to start if it's missing).
     assert "--host 0.0.0.0" in text
-    assert "EnvironmentFile=/etc/openjarvis/env" in text
+    assert "EnvironmentFile=/etc/shield/env" in text
     assert "\n-EnvironmentFile" not in text and "=-/etc" not in text
 
 
 def test_launchd_plist_binds_loopback():
-    text = _read("launchd/com.openjarvis.plist")
+    text = _read("launchd/com.shield.plist")
     # Personal-device default: loopback, not the network.
     assert "<string>127.0.0.1</string>" in text
     assert "<string>0.0.0.0</string>" not in text
@@ -54,13 +54,13 @@ def test_launchd_plist_binds_loopback():
     [
         ("127.0.0.1", "", False),
         ("localhost", "", False),
-        ("0.0.0.0", "oj_sk_x", False),
+        ("0.0.0.0", "shield_sk_x", False),
         ("0.0.0.0", "", True),
         ("192.168.1.10", "", True),
     ],
 )
 def test_check_bind_safety(host, api_key, should_exit):
-    from openjarvis.server.auth_middleware import check_bind_safety
+    from shield.server.auth_middleware import check_bind_safety
 
     if should_exit:
         with pytest.raises(SystemExit):

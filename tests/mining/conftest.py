@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from openjarvis.core.config import GpuInfo, HardwareInfo
+from shield.core.config import GpuInfo, HardwareInfo
 
 
 @pytest.fixture

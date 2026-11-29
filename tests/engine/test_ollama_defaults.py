@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from openjarvis.engine import ollama
+from shield.engine import ollama
 
 
 @pytest.fixture(autouse=True)
 def _restore_defaults(monkeypatch):
     monkeypatch.setattr(ollama, "_DEFAULTS", dict(ollama._DEFAULTS))
-    monkeypatch.delenv("JARVIS_NUM_CTX", raising=False)
+    monkeypatch.delenv("SHIELD_NUM_CTX", raising=False)
 
 
 def _options(**kwargs):
@@ -29,7 +29,7 @@ def test_config_sets_context_threads_and_keep_alive() -> None:
 def test_explicit_and_env_values_win(monkeypatch) -> None:
     ollama.configure_defaults(num_ctx=8192)
     assert _options(num_ctx=4096)["num_ctx"] == 4096
-    monkeypatch.setenv("JARVIS_NUM_CTX", "12288")
+    monkeypatch.setenv("SHIELD_NUM_CTX", "12288")
     assert _options()["num_ctx"] == 12288
 
 
@@ -40,7 +40,7 @@ def test_zero_threads_and_empty_keep_alive_are_left_out() -> None:
 
 
 def test_load_config_installs_the_defaults(tmp_path) -> None:
-    from openjarvis.core.config import load_config
+    from shield.core.config import load_config
 
     cfg = tmp_path / "config.toml"
     cfg.write_text('[engine.ollama]\nnum_ctx = 12000\nkeep_alive = "45m"\n')
@@ -66,7 +66,7 @@ def test_generate_sends_keep_alive() -> None:
     engine._client = httpx.Client(
         base_url="http://localhost:11434", transport=httpx.MockTransport(handler)
     )
-    from openjarvis.core.types import Message, Role
+    from shield.core.types import Message, Role
 
     engine.generate([Message(role=Role.USER, content="hi")], model="m")
     assert seen["keep_alive"] == "30m" and seen["options"]["num_ctx"] == 16384

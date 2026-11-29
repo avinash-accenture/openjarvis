@@ -5,9 +5,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest import mock
 
-from openjarvis.core.registry import EngineRegistry
-from openjarvis.core.types import Message, Role
-from openjarvis.engine.litellm import LiteLLMEngine
+from shield.core.registry import EngineRegistry
+from shield.core.types import Message, Role
+from shield.engine.litellm import LiteLLMEngine
 
 
 class TestLiteLLMEngineHealth:

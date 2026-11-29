@@ -1,4 +1,4 @@
-"""Tests for the local-only inference policy (openjarvis.security.local_only).
+"""Tests for the local-only inference policy (shield.security.local_only).
 
 These prove the policy is enforced in code: cloud engines cannot be created,
 discovered or selected, cloud models are rejected by the server, and API keys
@@ -11,10 +11,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from openjarvis.core.config import JarvisConfig, load_config
-from openjarvis.core.registry import EngineRegistry
-from openjarvis.security import local_only
-from openjarvis.security.local_only import CloudInferenceBlocked
+from shield.core.config import ShieldConfig, load_config
+from shield.core.registry import EngineRegistry
+from shield.security import local_only
+from shield.security.local_only import CloudInferenceBlocked
 
 CLOUD_KEYS = (
     "OPENAI_API_KEY",
@@ -39,12 +39,12 @@ def cloud_keys(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_policy_is_on_by_default_in_config() -> None:
-    assert JarvisConfig().security.local_only_inference is True
-    assert local_only.is_enabled(JarvisConfig()) is True
+    assert ShieldConfig().security.local_only_inference is True
+    assert local_only.is_enabled(ShieldConfig()) is True
 
 
 def test_policy_can_only_be_turned_off_explicitly() -> None:
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.security.local_only_inference = False
     assert local_only.is_enabled(cfg) is False
 
@@ -52,14 +52,14 @@ def test_policy_can_only_be_turned_off_explicitly() -> None:
 def test_env_var_turns_policy_on_even_if_config_says_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.security.local_only_inference = False
-    monkeypatch.setenv("OPENJARVIS_LOCAL_ONLY", "1")
+    monkeypatch.setenv("SHIELD_LOCAL_ONLY", "1")
     assert local_only.is_enabled(cfg) is True
 
 
 def test_enable_is_a_one_way_latch() -> None:
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.security.local_only_inference = False
     local_only.enable()
     assert local_only.is_enabled() is True
@@ -128,29 +128,29 @@ def test_remote_urls_are_not_local(url) -> None:
 
 def test_local_ollama_engine_is_accepted() -> None:
     engine = SimpleNamespace(is_cloud=False, _host="http://localhost:11434")
-    local_only.check_engine("ollama", engine, JarvisConfig())
+    local_only.check_engine("ollama", engine, ShieldConfig())
 
 
 def test_remote_ollama_host_is_rejected() -> None:
     engine = SimpleNamespace(is_cloud=False, _host="http://10.0.0.7:11434")
     with pytest.raises(CloudInferenceBlocked, match="non-local host"):
-        local_only.check_engine("ollama", engine, JarvisConfig())
+        local_only.check_engine("ollama", engine, ShieldConfig())
 
 
 @pytest.mark.parametrize("key", ["cloud", "litellm", "nim", "brand-new-engine"])
 def test_non_allowlisted_engine_keys_are_rejected(key: str) -> None:
     with pytest.raises(CloudInferenceBlocked):
-        local_only.check_engine_key(key, JarvisConfig())
+        local_only.check_engine_key(key, ShieldConfig())
 
 
 def test_engine_flagged_cloud_is_rejected_even_with_local_key() -> None:
     engine = SimpleNamespace(is_cloud=True, _host="http://localhost:11434")
     with pytest.raises(CloudInferenceBlocked, match="cloud engine"):
-        local_only.check_engine("ollama", engine, JarvisConfig())
+        local_only.check_engine("ollama", engine, ShieldConfig())
 
 
 def test_checks_are_noops_when_policy_is_off() -> None:
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.security.local_only_inference = False
     local_only.check_engine_key("cloud", cfg)
     local_only.check_engine("cloud", SimpleNamespace(is_cloud=True), cfg)
@@ -163,7 +163,7 @@ def test_checks_are_noops_when_policy_is_off() -> None:
 
 
 def test_cloud_engine_cannot_be_constructed(cloud_keys) -> None:
-    from openjarvis.engine.cloud import CloudEngine
+    from shield.engine.cloud import CloudEngine
 
     local_only.enable()
     with pytest.raises(CloudInferenceBlocked):
@@ -171,14 +171,14 @@ def test_cloud_engine_cannot_be_constructed(cloud_keys) -> None:
 
 
 def test_litellm_engine_cannot_be_constructed(cloud_keys) -> None:
-    litellm_mod = pytest.importorskip("openjarvis.engine.litellm")
+    litellm_mod = pytest.importorskip("shield.engine.litellm")
     local_only.enable()
     with pytest.raises(CloudInferenceBlocked):
         litellm_mod.LiteLLMEngine(default_model="gpt-4o")
 
 
 def test_nim_cloud_host_cannot_be_constructed(cloud_keys) -> None:
-    from openjarvis.engine.nim import NIMEngine
+    from shield.engine.nim import NIMEngine
 
     local_only.enable()
     with pytest.raises(CloudInferenceBlocked):
@@ -186,7 +186,7 @@ def test_nim_cloud_host_cannot_be_constructed(cloud_keys) -> None:
 
 
 def test_nim_on_localhost_is_still_constructible() -> None:
-    from openjarvis.engine.nim import NIMEngine
+    from shield.engine.nim import NIMEngine
 
     local_only.enable()
     NIMEngine(host="http://localhost:8000")
@@ -234,32 +234,32 @@ def _register_fakes() -> None:
 
 
 def test_discovery_never_returns_cloud_engines(cloud_keys) -> None:
-    from openjarvis.engine._discovery import discover_engines
+    from shield.engine._discovery import discover_engines
 
     _register_fakes()
-    keys = [key for key, _ in discover_engines(JarvisConfig())]
+    keys = [key for key, _ in discover_engines(ShieldConfig())]
     assert keys == ["ollama"]
 
 
 def test_discovery_still_includes_cloud_when_policy_is_off(cloud_keys) -> None:
-    from openjarvis.engine._discovery import discover_engines
+    from shield.engine._discovery import discover_engines
 
     _register_fakes()
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.security.local_only_inference = False
     keys = {key for key, _ in discover_engines(cfg)}
     assert {"ollama", "cloud", "litellm"} <= keys
 
 
 def test_explicit_cloud_engine_request_is_refused(cloud_keys) -> None:
-    from openjarvis.engine._discovery import get_engine
+    from shield.engine._discovery import get_engine
 
     _register_fakes()
-    assert get_engine(JarvisConfig(), "cloud") is None
+    assert get_engine(ShieldConfig(), "cloud") is None
 
 
 def test_fallback_never_crosses_to_cloud_when_ollama_is_down(cloud_keys) -> None:
-    from openjarvis.engine._discovery import get_engine
+    from shield.engine._discovery import get_engine
 
     class _DownLocal(_HealthyLocal):
         def health(self) -> bool:
@@ -267,16 +267,16 @@ def test_fallback_never_crosses_to_cloud_when_ollama_is_down(cloud_keys) -> None
 
     EngineRegistry.register_value("ollama", _DownLocal)
     EngineRegistry.register_value("cloud", _HealthyRemote)
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.engine.default = "ollama"
     assert get_engine(cfg, model="gpt-4o") is None
 
 
 def test_ollama_pointed_at_remote_host_is_not_discovered() -> None:
-    from openjarvis.engine._discovery import discover_engines
+    from shield.engine._discovery import discover_engines
 
     EngineRegistry.register_value("ollama", _HealthyLocal)
-    cfg = JarvisConfig()
+    cfg = ShieldConfig()
     cfg.engine.ollama_host = "http://192.168.1.50:11434"
     assert discover_engines(cfg) == []
 
@@ -288,8 +288,8 @@ def test_ollama_pointed_at_remote_host_is_not_discovered() -> None:
 
 @pytest.mark.asyncio
 async def test_stream_cloud_is_blocked(cloud_keys) -> None:
-    from openjarvis.core.types import Message, Role
-    from openjarvis.server.cloud_router import stream_cloud
+    from shield.core.types import Message, Role
+    from shield.server.cloud_router import stream_cloud
 
     local_only.enable()
     with pytest.raises(CloudInferenceBlocked):
@@ -297,13 +297,13 @@ async def test_stream_cloud_is_blocked(cloud_keys) -> None:
             pass
 
 
-def _client(config: JarvisConfig):
+def _client(config: ShieldConfig):
     pytest.importorskip("fastapi")
     from unittest.mock import MagicMock
 
     from fastapi.testclient import TestClient
 
-    from openjarvis.server.app import create_app
+    from shield.server.app import create_app
 
     engine = MagicMock()
     engine.engine_id = "ollama"
@@ -322,7 +322,7 @@ def _client(config: JarvisConfig):
 )
 @pytest.mark.parametrize("stream", [False, True])
 def test_chat_endpoint_rejects_cloud_models(cloud_keys, model: str, stream) -> None:
-    client, engine = _client(JarvisConfig())
+    client, engine = _client(ShieldConfig())
     resp = client.post(
         "/v1/chat/completions",
         json={
@@ -337,7 +337,7 @@ def test_chat_endpoint_rejects_cloud_models(cloud_keys, model: str, stream) -> N
 
 
 def test_chat_endpoint_still_serves_local_model() -> None:
-    client, engine = _client(JarvisConfig())
+    client, engine = _client(ShieldConfig())
     resp = client.post(
         "/v1/chat/completions",
         json={
@@ -349,7 +349,7 @@ def test_chat_endpoint_still_serves_local_model() -> None:
 
 
 def test_cloud_reload_endpoint_is_refused(cloud_keys) -> None:
-    client, _ = _client(JarvisConfig())
+    client, _ = _client(ShieldConfig())
     resp = client.post("/v1/cloud/reload", json={"keys": {"OPENAI_API_KEY": "x"}})
     assert resp.status_code == 403
 
@@ -362,11 +362,11 @@ def test_cloud_reload_endpoint_is_refused(cloud_keys) -> None:
 @pytest.mark.parametrize(
     ("module", "cls"),
     [
-        ("openjarvis.speech.openai_tts", "OpenAITTSBackend"),
-        ("openjarvis.speech.elevenlabs_tts", "ElevenLabsTTSBackend"),
-        ("openjarvis.speech.cartesia_tts", "CartesiaTTSBackend"),
-        ("openjarvis.speech.openai_whisper", "OpenAIWhisperBackend"),
-        ("openjarvis.speech.deepgram", "DeepgramSpeechBackend"),
+        ("shield.speech.openai_tts", "OpenAITTSBackend"),
+        ("shield.speech.elevenlabs_tts", "ElevenLabsTTSBackend"),
+        ("shield.speech.cartesia_tts", "CartesiaTTSBackend"),
+        ("shield.speech.openai_whisper", "OpenAIWhisperBackend"),
+        ("shield.speech.deepgram", "DeepgramSpeechBackend"),
     ],
 )
 def test_cloud_speech_backends_are_blocked(cloud_keys, module: str, cls: str) -> None:
@@ -379,10 +379,10 @@ def test_cloud_speech_backends_are_blocked(cloud_keys, module: str, cls: str) ->
 
 
 def test_tts_discovery_skips_blocked_cloud_backends(cloud_keys) -> None:
-    import openjarvis.speech  # noqa: F401  (registers backends)
-    from openjarvis.core.registry import TTSRegistry
-    from openjarvis.speech._tts_discovery import get_tts_backend
-    from openjarvis.speech.openai_tts import OpenAITTSBackend
+    import shield.speech  # noqa: F401  (registers backends)
+    from shield.core.registry import TTSRegistry
+    from shield.speech._tts_discovery import get_tts_backend
+    from shield.speech.openai_tts import OpenAITTSBackend
 
     TTSRegistry.register_value("openai_tts", OpenAITTSBackend)
     local_only.enable()
@@ -393,7 +393,7 @@ def test_tts_discovery_skips_blocked_cloud_backends(cloud_keys) -> None:
 def test_claude_code_agent_is_blocked() -> None:
     from unittest.mock import MagicMock
 
-    from openjarvis.agents.claude_code import ClaudeCodeAgent
+    from shield.agents.claude_code import ClaudeCodeAgent
 
     local_only.enable()
     with pytest.raises(CloudInferenceBlocked):
@@ -403,7 +403,7 @@ def test_claude_code_agent_is_blocked() -> None:
 def test_hybrid_local_cloud_agent_is_blocked() -> None:
     from unittest.mock import MagicMock
 
-    from openjarvis.agents.hybrid._base import LocalCloudAgent
+    from shield.agents.hybrid._base import LocalCloudAgent
 
     class _Concrete(LocalCloudAgent):
         def _run_paradigm(self, *a, **k):  # pragma: no cover
@@ -415,8 +415,8 @@ def test_hybrid_local_cloud_agent_is_blocked() -> None:
 
 
 def test_external_analytics_is_off_under_local_only() -> None:
-    from openjarvis.analytics.identity import is_analytics_enabled
-    from openjarvis.core.config import AnalyticsConfig
+    from shield.analytics.identity import is_analytics_enabled
+    from shield.core.config import AnalyticsConfig
 
     cfg = AnalyticsConfig(enabled=True)
     assert is_analytics_enabled(cfg) is True
