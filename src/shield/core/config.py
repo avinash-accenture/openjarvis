@@ -1815,8 +1815,10 @@ class DigestConfig:
     """Configuration for the morning digest feature."""
 
     enabled: bool = False
-    schedule: str = "0 6 * * *"
-    timezone: str = "America/Los_Angeles"
+    # Cron "minute hour * * *": 9:10 every day. `shield briefing
+    # install-schedule` turns it into a LaunchAgent in the Mac's local time.
+    schedule: str = "10 9 * * *"
+    timezone: str = "America/New_York"
     persona: str = "shield"
     sections: List[str] = field(
         default_factory=lambda: ["messages", "calendar", "health", "world"]

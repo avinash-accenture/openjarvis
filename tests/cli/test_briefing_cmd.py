@@ -187,3 +187,12 @@ def test_install_requires_macos(home, monkeypatch) -> None:
     result = _invoke("install-schedule")
     assert result.exit_code != 0
     assert "only available on macOS" in result.output
+
+
+def test_default_schedule_is_9_10_eastern() -> None:
+    from shield.cli.briefing_cmd import _scheduled_time
+    from shield.core.config import ShieldConfig
+
+    config = ShieldConfig()
+    assert _scheduled_time(config) == (9, 10)
+    assert config.digest.timezone == "America/New_York"
