@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from unittest.mock import MagicMock
 
 import pytest
@@ -10,7 +11,9 @@ import pytest
 from openjarvis.connectors._stubs import Document
 from openjarvis.core.registry import ConnectorRegistry, TTSRegistry
 
-NOW = datetime.now().astimezone()
+# The agent below runs in America/New_York; build the fixture in that zone so
+# "today"/"tomorrow" agree even when UTC is already on the next day.
+NOW = datetime.now(ZoneInfo("America/New_York"))
 
 pytestmark = pytest.mark.usefixtures("real_tool_policy")
 

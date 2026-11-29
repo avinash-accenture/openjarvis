@@ -58,9 +58,11 @@ def _reply(content="", calls=()):
     }
 
 
-def _agent(engine, tools, **kwargs):
+def _agent(engine, tools, *, fast_path=False, **kwargs):
     agent = PersonalAssistantAgent(engine, "qwen3.5:2b", tools=tools, **kwargs)
     agent._now = lambda: NOW
+    # These tests exercise the model's tool loop; the fast path has its own.
+    agent._fast_path_enabled = lambda: fast_path
     return agent
 
 

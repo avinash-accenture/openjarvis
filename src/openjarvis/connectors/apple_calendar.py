@@ -129,6 +129,15 @@ FROM ZRECURRENCEEXCEPTION
 """
 
 
+def _configured_backend() -> str:
+    try:
+        from openjarvis.core.config import load_config
+
+        return load_config().calendar.backend or "auto"
+    except Exception:  # noqa: BLE001
+        return "auto"
+
+
 @ConnectorRegistry.register("apple_calendar")
 class AppleCalendarConnector(BaseConnector):
     """Read events from the local macOS Calendar Cache database."""
@@ -143,8 +152,12 @@ class AppleCalendarConnector(BaseConnector):
         days_ahead: int = _DEFAULT_DAYS_AHEAD,
         days_behind: int = _DEFAULT_DAYS_BEHIND,
         timezone_name: str = _DEFAULT_TIMEZONE,
+        backend: str = "",
     ) -> None:
         self._db_path = Path(db_path) if db_path else _CAL_DB
+        # "auto" uses EventKit on macOS 14+, where the Calendar Cache
+        # database no longer holds events; "eventkit" or "sqlite" force one.
+        self._backend = backend or _configured_backend()
         self._days_ahead = max(0, int(days_ahead))
         self._days_behind = max(0, int(days_behind))
         self._timezone_name = timezone_name
@@ -152,7 +165,14 @@ class AppleCalendarConnector(BaseConnector):
         self._items_total = 0
         self._last_sync: Optional[datetime] = None
 
+    def _uses_eventkit(self) -> bool:
+        from openjarvis.connectors import apple_calendar_eventkit as ek
+
+        return ek.should_use(self._backend)
+
     def is_connected(self) -> bool:
+        if self._uses_eventkit():
+            return True
         return self._db_path.is_file()
 
     def disconnect(self) -> None:
@@ -367,10 +387,6 @@ class AppleCalendarConnector(BaseConnector):
     ) -> Iterator[Document]:
         # Intentionally do not use `since`: a future event created months ago
         # still belongs in an upcoming-events briefing.
-        conn = _open_db(self._db_path)
-        if conn is None:
-            return
-
         tz = _zone(self._timezone_name)
         now = datetime.now(tz)
         window_start = datetime.combine(
@@ -383,6 +399,19 @@ class AppleCalendarConnector(BaseConnector):
             time.min,
             tzinfo=tz,
         )
+
+        if self._uses_eventkit():
+            from openjarvis.connectors import apple_calendar_eventkit as ek
+
+            documents = ek.fetch_events(window_start, window_end, tz)
+            self._items_total = self._items_synced = len(documents)
+            self._last_sync = datetime.now(timezone.utc)
+            yield from documents
+            return
+
+        conn = _open_db(self._db_path)
+        if conn is None:
+            return
 
         try:
             rows = conn.execute(_EVENTS_QUERY).fetchall()

@@ -158,6 +158,53 @@ def _error(name: str, message: str) -> ToolResult:
 
 
 # ---------------------------------------------------------------------------
+# Lookups shared by the tools and the fast path
+# ---------------------------------------------------------------------------
+
+
+def events_between(start: date, end: date) -> List[Any]:
+    """Calendar occurrences whose start date falls in [start, end]."""
+    return _events_between(start, end)
+
+
+def find_special_events(name: str = "", days_ahead: int = 14) -> List[Any]:
+    """Birthdays/anniversaries; with a name, its next occurrences in a year."""
+    from openjarvis.tools.digest_collect import is_special_event
+
+    name = (name or "").strip()
+    days = 366 if name else min(max(0, int(days_ahead)), MAX_RANGE_DAYS)
+    today = today_local()
+    words = [_name_word(w) for w in name.split() if w.strip()]
+    docs = [
+        doc
+        for doc in _events_between(today, today + timedelta(days=days))
+        if is_special_event(doc)
+        and all(w in (doc.title or "").casefold() for w in words if w)
+    ]
+    return docs[:3] if name else docs
+
+
+def _name_word(word: str) -> str:
+    """'Priya's' -> 'priya'; 'James' stays 'james'."""
+    word = word.casefold().strip(" ?.!,")
+    for suffix in ("'s", "’s", "'", "’"):
+        if word.endswith(suffix):
+            return word[: -len(suffix)]
+    return word
+
+
+def latest_email(sender: str = "", query: str = "", days_back: int = 180) -> Any:
+    """The newest matching email with its body, or None."""
+    from openjarvis.connectors.apple_mail_search import get_message, search_messages
+
+    refs = search_messages(query, sender=sender, days_back=days_back, limit=1)
+    if not refs and sender and not query:
+        # The sender's name may only appear in the subject or body.
+        refs = search_messages(sender, days_back=days_back, limit=1, search_bodies=True)
+    return get_message(refs[0].message_id) if refs else None
+
+
+# ---------------------------------------------------------------------------
 # Calendar
 # ---------------------------------------------------------------------------
 
@@ -192,7 +239,7 @@ class GetCalendarEventsTool(BaseTool):
         try:
             start, end = _date_range(params)
             docs = _events_between(start, end)
-        except (ValueError, RuntimeError) as exc:
+        except (ValueError, RuntimeError, PermissionError) as exc:
             return _error(self.tool_id, str(exc))
         header = f"Calendar events from {start.isoformat()} to {end.isoformat()}:"
         if not docs:
@@ -244,7 +291,7 @@ class SearchCalendarTool(BaseTool):
             docs = _events_between(
                 today - timedelta(days=back), today + timedelta(days=ahead)
             )
-        except RuntimeError as exc:
+        except (RuntimeError, PermissionError) as exc:
             return _error(self.tool_id, str(exc))
         words = [w.casefold() for w in query.split()]
         matches = [
@@ -291,26 +338,15 @@ class UpcomingSpecialDatesTool(BaseTool):
         )
 
     def execute(self, **params: Any) -> ToolResult:
-        from openjarvis.tools.digest_collect import is_special_event
 
         name = str(params.get("name", "") or "").strip()
-        if name:
-            days = 366  # every yearly date occurs once within a year
-        else:
-            days = min(max(0, int(params.get("days_ahead", 14) or 0)), MAX_RANGE_DAYS)
-        today = today_local()
-        words = [w.casefold().strip("'’s") for w in name.split() if w.strip()]
+        days = 366 if name else int(params.get("days_ahead", 14) or 0)
         try:
-            docs = [
-                doc
-                for doc in _events_between(today, today + timedelta(days=days))
-                if is_special_event(doc)
-                and all(w in (doc.title or "").casefold() for w in words)
-            ]
-        except RuntimeError as exc:
+            docs = find_special_events(name, days)
+        except (RuntimeError, PermissionError) as exc:
             return _error(self.tool_id, str(exc))
-        if name:
-            docs = docs[:3]  # the next occurrences only
+        if not name:
+            days = min(max(0, days), MAX_RANGE_DAYS)
         if not docs:
             where = (
                 f"for {name!r} in the next year" if name else f"in the next {days} days"
@@ -458,21 +494,13 @@ class ReadLatestEmailTool(BaseTool):
         )
 
     def execute(self, **params: Any) -> ToolResult:
-        from openjarvis.connectors.apple_mail_search import get_message, search_messages
-
         sender = str(params.get("sender", "") or "").strip()
         query = str(params.get("query", "") or "").strip()
         if not sender and not query:
             return _error(self.tool_id, "Give a sender or a query.")
         days_back = int(params.get("days_back", 180) or 180)
         try:
-            refs = search_messages(query, sender=sender, days_back=days_back, limit=1)
-            if not refs and sender and not query:
-                # The sender's name may only appear in the subject or body.
-                refs = search_messages(
-                    sender, days_back=days_back, limit=1, search_bodies=True
-                )
-            ref = get_message(refs[0].message_id) if refs else None
+            ref = latest_email(sender, query, days_back)
         except (RuntimeError, sqlite_errors()) as exc:
             return _error(self.tool_id, f"Mail search failed: {exc}")
         if ref is None:

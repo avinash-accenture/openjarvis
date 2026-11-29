@@ -1134,6 +1134,8 @@ class AgentConfig:
 
     default_agent: str = "simple"
     max_turns: int = 10
+    # Answer common mail/calendar questions directly, without the model.
+    fast_path: bool = True
     tools: str = ""  # comma-separated tool names
     objective: str = ""  # concise purpose for routing/learning/docs
     system_prompt: str = ""  # inline system prompt (takes precedence if set)
@@ -1760,6 +1762,34 @@ class SkillsConfig:
 
 
 @dataclass
+class MailConfig:
+    """Local Apple Mail access. Accounts are discovered automatically."""
+
+    # Apple Mail data folder, e.g. "~/Library/Mail/V10". Empty = the newest
+    # V<n> folder that has a MailData/Envelope Index.
+    data_dir: str = ""
+    # Display names by account id (the UUID in Mail's folder names), used
+    # when the macOS account list cannot be read, e.g. {"5E1A...": "Gmail"}.
+    account_names: Dict[str, str] = field(default_factory=dict)
+    # Account names or ids to leave out.
+    exclude_accounts: List[str] = field(default_factory=list)
+    # How Gmail Inbox membership is read from Gmail's "All Mail":
+    # "auto" (Inbox label, else everything), "inbox_label", "exclude_label"
+    # (with gmail_exclude_label), or "all_mail".
+    gmail_inbox_mode: str = "auto"
+    gmail_exclude_label: int = 0
+
+
+@dataclass
+class CalendarConfig:
+    """Local Calendar access."""
+
+    # "auto": EventKit on macOS 14+ (Calendar's old database is gone there),
+    # the Calendar Cache SQLite file on older macOS. Or "eventkit"/"sqlite".
+    backend: str = "auto"
+
+
+@dataclass
 class DigestSectionConfig:
     """Configuration for a single digest section."""
 
@@ -1841,6 +1871,8 @@ class JarvisConfig:
     compression: CompressionConfig = field(default_factory=CompressionConfig)
     skills: SkillsConfig = field(default_factory=SkillsConfig)
     digest: DigestConfig = field(default_factory=DigestConfig)
+    mail: MailConfig = field(default_factory=MailConfig)
+    calendar: CalendarConfig = field(default_factory=CalendarConfig)
     proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
     mining: Optional["MiningConfig"] = None
 
@@ -2167,6 +2199,8 @@ def load_config(path: Optional[Path] = None) -> JarvisConfig:
             "optimize",
             "agent_manager",
             "digest",
+            "mail",
+            "calendar",
             "proactive",
             "memory_files",
             "system_prompt",

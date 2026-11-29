@@ -47,3 +47,7 @@ def scenario_harness(tmp_path):
         system=system,
         db_path=db_path,
     )
+
+
+# Mail and calendar fixtures shared with the personal-data tool tests.
+from tests.tools.test_personal_data import calendar, mailbox  # noqa: E402, F401

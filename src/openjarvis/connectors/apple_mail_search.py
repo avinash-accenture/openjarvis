@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from openjarvis.connectors import apple_mail as _mail
+from openjarvis.connectors.apple_mail_accounts import gmail_inbox_sql
 
 MAX_LIMIT = 25
 BODY_SCAN_LIMIT = 300  # most recent messages read when searching bodies
@@ -49,20 +50,24 @@ def parse_message_id(message_id: str) -> Optional[int]:
 
 
 def _scope() -> tuple[str, list]:
-    """SQL fragment limiting rows to the briefing's mailboxes."""
-    inbox_urls = [url for name, _, url in _mail._ACCOUNTS if name != "Gmail"]
+    """SQL fragment limiting rows to each account's mail.
+
+    Ordinary accounts: their Inbox. Gmail: all of "All Mail" (so archived
+    mail is searchable too), unless an exclusion label is configured.
+    """
     clauses = []
     params: list = []
-    if inbox_urls:
-        clauses.append(f"b.url IN ({','.join('?' for _ in inbox_urls)})")
-        params += inbox_urls
-    if any(name == "Gmail" for name, _, _ in _mail._ACCOUNTS):
-        clauses.append(
-            "(m.mailbox = ? AND NOT EXISTS (SELECT 1 FROM server_messages sm "
-            "JOIN server_labels sl ON sl.server_message = sm.ROWID "
-            "WHERE sm.message = m.ROWID AND sl.label = ?))"
-        )
-        params += [_mail.GMAIL_ALL_MAIL_MAILBOX, _mail.GMAIL_NOT_INBOX_LABEL]
+    for account in _mail.accounts():
+        if account.gmail and account.all_mail_mailbox is not None:
+            if account.exclude_label is not None:
+                sql, extra = gmail_inbox_sql(account)
+            else:
+                sql, extra = "m.mailbox = ?", [account.all_mail_mailbox]
+            clauses.append(f"({sql})")
+            params += extra
+        else:
+            clauses.append("b.url = ?")
+            params.append(account.inbox_url)
     if not clauses:
         return "0", []
     return "(" + " OR ".join(clauses) + ")", params
@@ -89,13 +94,11 @@ JOIN mailboxes b ON b.ROWID = m.mailbox
 
 def _account_for(row: sqlite3.Row) -> tuple[str, str]:
     """(account name, account id) for a row."""
-    if row["mailbox_id"] == _mail.GMAIL_ALL_MAIL_MAILBOX:
-        for name, account_id, _ in _mail._ACCOUNTS:
-            if name == "Gmail":
-                return name, account_id
-    for name, account_id, url in _mail._ACCOUNTS:
-        if row["mailbox_url"] == url:
-            return name, account_id
+    for account in _mail.accounts():
+        if account.gmail and row["mailbox_id"] == account.all_mail_mailbox:
+            return account.name, account.account_id
+        if row["mailbox_url"] == account.inbox_url:
+            return account.name, account.account_id
     return "Unknown", ""
 
 
@@ -259,11 +262,18 @@ _index: Dict[str, tuple[float, Dict[str, Path]]] = {}
 
 
 def _account_root(account_name: str) -> Optional[Path]:
-    for name, account_id, _ in _mail._ACCOUNTS:
-        if name == account_name:
-            if name == "Gmail":
-                return _mail._MAIL_ROOT / account_id / "[Gmail].mbox" / "All Mail.mbox"
-            return _mail._MAIL_ROOT / account_id
+    root = _mail.mail_root()
+    if root is None:
+        return None
+    for account in _mail.accounts():
+        if account.name != account_name:
+            continue
+        if account.gmail:
+            for candidate in sorted(
+                (root / account.account_id).glob("*.mbox/All Mail.mbox")
+            ):
+                return candidate
+        return root / account.account_id
     return None
 
 

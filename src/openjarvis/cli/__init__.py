@@ -211,6 +211,14 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
 
     cli.add_command(remote, "remote")
 
+    from openjarvis.cli.mail_cmd import mail
+
+    cli.add_command(mail, "mail")
+
+    from openjarvis.cli.calendar_cmd import calendar
+
+    cli.add_command(calendar, "calendar")
+
 
 def main() -> None:
     """Entry point registered as ``jarvis`` console script."""

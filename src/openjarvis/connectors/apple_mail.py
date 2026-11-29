@@ -4,41 +4,101 @@ from __future__ import annotations
 
 import html
 import sqlite3
-import subprocess
 from datetime import datetime, timedelta, timezone
 from email import policy
 from email.parser import BytesParser
 from email.utils import parseaddr
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Any, Iterator, List, Optional
 from zoneinfo import ZoneInfo
 
 from openjarvis.connectors._stubs import BaseConnector, Document, SyncStatus
+from openjarvis.connectors.apple_mail_accounts import (
+    MailAccount,
+    account_display_names,
+    discover_accounts,
+    gmail_inbox_sql,
+    newest_mail_dir,
+)
 from openjarvis.core.registry import ConnectorRegistry
 
-
-_MAIL_DB = Path.home() / "Library/Mail/V9/MailData/Envelope Index"
-_MAIL_ROOT = Path.home() / "Library/Mail/V9"
-
-_ACCOUNTS = (
-    ("iCloud", "0215DEC8-BEA3-46CA-A1E7-53BDA887E9B2",
-     "imap://0215DEC8-BEA3-46CA-A1E7-53BDA887E9B2/INBOX"),
-    ("Gmail", "8F4B893C-6CB4-4BB4-A24F-0BD083DDFEA4",
-     "imap://8F4B893C-6CB4-4BB4-A24F-0BD083DDFEA4/INBOX"),
-    ("Yahoo Avi", "7E7AA7B5-C367-48B2-A2D1-5A6A5ACFA1AF",
-     "imap://7E7AA7B5-C367-48B2-A2D1-5A6A5ACFA1AF/INBOX"),
-    ("Yahoo Pavi", "B5548858-E285-437C-8BAF-3167AA50E1AF",
-     "imap://B5548858-E285-437C-8BAF-3167AA50E1AF/INBOX"),
-    ("Outlook", "9F267112-858D-4F70-A69C-4D6969C038AA",
-     "ews://9F267112-858D-4F70-A69C-4D6969C038AA/Inbox"),
-)
+# Overrides, mainly for tests. Left empty, the Mail data folder, database and
+# accounts are discovered on this Mac (see apple_mail_accounts).
+_MAIL_DB: Optional[Path] = None
+_MAIL_ROOT: Optional[Path] = None
+_ACCOUNTS: tuple = ()
 _LOCAL_TZ = ZoneInfo("America/New_York")
-# This Mac's Envelope Index: Gmail's "All Mail" mailbox row, and the server
-# label that marks messages which are not in the Gmail Inbox.
+# Legacy defaults for (name, id, url) overrides naming an account "Gmail".
 GMAIL_ALL_MAIL_MAILBOX = 50
 GMAIL_NOT_INBOX_LABEL = 72
 _MAX_BODY_CHARS = 3000
+
+
+def _mail_config() -> Any:
+    try:
+        from openjarvis.core.config import load_config
+
+        return load_config().mail
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def mail_root() -> Optional[Path]:
+    """Apple Mail's data folder (``~/Library/Mail/V<n>``)."""
+    if _MAIL_ROOT is not None:
+        return _MAIL_ROOT
+    cfg = _mail_config()
+    if cfg is not None and cfg.data_dir:
+        return Path(cfg.data_dir).expanduser()
+    return newest_mail_dir()
+
+
+def mail_db() -> Optional[Path]:
+    if _MAIL_DB is not None:
+        return _MAIL_DB
+    root = mail_root()
+    return root / "MailData" / "Envelope Index" if root else None
+
+
+def accounts() -> List[MailAccount]:
+    """Accounts to read: the override if set, else discovered on this Mac."""
+    if _ACCOUNTS:
+        return [_legacy_account(entry) for entry in _ACCOUNTS]
+    conn = _open_mail_db()
+    if conn is None:
+        return []
+    cfg = _mail_config()
+    names = account_display_names()
+    if cfg is not None:
+        names.update({str(k): str(v) for k, v in (cfg.account_names or {}).items()})
+    try:
+        return discover_accounts(
+            conn,
+            names=names,
+            exclude=list(getattr(cfg, "exclude_accounts", []) or []),
+            gmail_mode=str(getattr(cfg, "gmail_inbox_mode", "auto") or "auto"),
+            gmail_exclude_label=int(getattr(cfg, "gmail_exclude_label", 0) or 0),
+        )
+    except sqlite3.Error:
+        return []
+    finally:
+        conn.close()
+
+
+def _legacy_account(entry: Any) -> MailAccount:
+    if isinstance(entry, MailAccount):
+        return entry
+    name, account_id, inbox_url = entry
+    gmail = name == "Gmail"
+    return MailAccount(
+        name=name,
+        account_id=account_id,
+        inbox_url=inbox_url,
+        gmail=gmail,
+        all_mail_mailbox=GMAIL_ALL_MAIL_MAILBOX if gmail else None,
+        exclude_label=GMAIL_NOT_INBOX_LABEL if gmail else None,
+    )
 
 
 class _HTMLTextParser(HTMLParser):
@@ -103,99 +163,91 @@ def _message_body(message) -> str:
     return result[:_MAX_BODY_CHARS]
 
 
+def _gmail_all_mail_root(account: MailAccount) -> Path:
+    root = mail_root()
+    if root is None:
+        raise RuntimeError("Apple Mail data folder not found.")
+    for candidate in sorted((root / account.account_id).glob("*.mbox/All Mail.mbox")):
+        return candidate
+    raise RuntimeError(f"Gmail All Mail folder not found for {account.name}.")
+
+
+_GMAIL_SELECT = """
+    SELECT
+        m.ROWID AS row_id,
+        m.message_id AS rfc_message_id,
+        m.date_received AS date_received,
+        m.read AS read_value,
+        m.flagged AS flagged_value,
+        s.subject AS subject,
+        a.address AS sender
+    FROM messages m
+    JOIN subjects s ON s.ROWID = m.subject
+    LEFT JOIN addresses a ON a.ROWID = m.sender
+    WHERE {condition}
+      AND m.deleted = 0
+      AND m.date_received >= ?
+    ORDER BY m.date_received DESC
+    LIMIT ?
+"""
+
+
 def _read_gmail_inbox(
     since: datetime,
     max_messages: int,
+    account: Optional[MailAccount] = None,
+    notes: Optional[list] = None,
 ) -> list[Document]:
-    """Read recent incoming Gmail messages from local All Mail and emlx files."""
+    """Recent Gmail Inbox messages from local All Mail and its emlx files.
+
+    Gmail stores every message once in "All Mail" and marks Inbox membership
+    with a label. If the Inbox label matches nothing while All Mail has mail
+    in the window ("auto" mode), all of All Mail is used and a note is added.
+    """
+    if account is None:
+        account = next((a for a in accounts() if a.gmail), None)
+        if account is None:
+            raise RuntimeError("No Gmail account found in Apple Mail.")
+    if account.all_mail_mailbox is None:
+        raise RuntimeError(f"Gmail All Mail mailbox not found for {account.name}.")
 
     total_limit = max(1, int(max_messages))
     documents: list[Document] = []
-
-    gmail_account_id = next(
-        account_id
-        for account_name, account_id, _ in _ACCOUNTS
-        if account_name == "Gmail"
-    )
-
-    gmail_root = (
-        _MAIL_ROOT
-        / gmail_account_id
-        / "[Gmail].mbox"
-        / "All Mail.mbox"
-    )
-
-    if not gmail_root.is_dir():
-        raise RuntimeError(
-            f"Gmail All Mail directory not found: {gmail_root}"
-        )
-
-    data_roots = list(gmail_root.glob("*/Data"))
-
-    if len(data_roots) != 1:
-        raise RuntimeError(
-            "Expected exactly one Gmail message Data directory; "
-            f"found {len(data_roots)}."
-        )
-
-    data_root = data_roots[0]
+    gmail_root = _gmail_all_mail_root(account)
 
     # Index local message files once. Prefer complete files over partial files.
     emlx_by_id: dict[str, Path] = {}
-
-    for path in data_root.rglob("*.partial.emlx"):
-        mail_id = path.name.removesuffix(".partial.emlx")
-        emlx_by_id.setdefault(mail_id, path)
-
-    for path in data_root.rglob("*.emlx"):
-        if path.name.endswith(".partial.emlx"):
-            continue
-        mail_id = path.name.removesuffix(".emlx")
-        emlx_by_id[mail_id] = path
+    for path in gmail_root.rglob("*.partial.emlx"):
+        emlx_by_id.setdefault(path.name.removesuffix(".partial.emlx"), path)
+    for path in gmail_root.rglob("*.emlx"):
+        if not path.name.endswith(".partial.emlx"):
+            emlx_by_id[path.name.removesuffix(".emlx")] = path
 
     conn = _open_mail_db()
     if conn is None:
         raise RuntimeError("Could not open the local Apple Mail database.")
 
+    fallback = False
     try:
+        condition, params = gmail_inbox_sql(account)
         rows = conn.execute(
-            """
-            SELECT
-                m.ROWID AS row_id,
-                m.message_id AS rfc_message_id,
-                m.date_received AS date_received,
-                m.read AS read_value,
-                m.flagged AS flagged_value,
-                s.subject AS subject,
-                a.address AS sender
-            FROM messages m
-            JOIN subjects s ON s.ROWID = m.subject
-            LEFT JOIN addresses a ON a.ROWID = m.sender
-            WHERE m.mailbox = ?
-              AND m.deleted = 0
-              AND m.date_received >= ?
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM server_messages sm
-                  JOIN server_labels sl
-                    ON sl.server_message = sm.ROWID
-                  WHERE sm.message = m.ROWID
-                    AND sl.label = ?
-              )
-            ORDER BY m.date_received DESC
-            LIMIT ?
-            """,
-            (
-                GMAIL_ALL_MAIL_MAILBOX,
-                since.timestamp(),
-                GMAIL_NOT_INBOX_LABEL,
-                total_limit,
-            ),
+            _GMAIL_SELECT.format(condition=condition),
+            [*params, since.timestamp(), total_limit],
         ).fetchall()
+        if not rows and account.inbox_label is not None:
+            all_rows = conn.execute(
+                _GMAIL_SELECT.format(condition="m.mailbox = ?"),
+                [account.all_mail_mailbox, since.timestamp(), total_limit],
+            ).fetchall()
+            if all_rows:
+                rows, fallback = all_rows, True
+                if notes is not None:
+                    notes.append(
+                        f"{account.name}: Inbox label matched nothing; using all "
+                        "of All Mail. Check with `jarvis mail doctor`."
+                    )
     except sqlite3.Error as exc:
-        raise RuntimeError(
-            f"Gmail All Mail query failed: {exc}"
-        ) from exc
+        raise RuntimeError(f"Gmail All Mail query failed: {exc}") from exc
     finally:
         conn.close()
 
@@ -239,13 +291,13 @@ def _read_gmail_inbox(
                 timestamp=timestamp,
                 thread_id=rfc_message_id,
                 metadata={
-                    "account": "Gmail",
+                    "account": account.name,
                     "unread": not bool(row["read_value"]),
                     "flagged": bool(row["flagged_value"]),
                     "body_available": body_available,
                     "sender_name": headers.get("from_name", "") or sender_name,
                     "mail_headers": headers,
-                    "mailbox": "All Mail",
+                    "mailbox": "All Mail" if not fallback else "All Mail (unfiltered)",
                     "message_id": rfc_message_id,
                     "mail_id": mail_id,
                 },
@@ -253,9 +305,6 @@ def _read_gmail_inbox(
         )
 
     return documents
-
-
-
 
 
 def _header_signals(message) -> dict:
@@ -334,8 +383,11 @@ def _stats(documents: list, error: str = "") -> dict:
 
 
 def _open_mail_db() -> Optional[sqlite3.Connection]:
+    db = mail_db()
+    if db is None:
+        return None
     try:
-        uri = _MAIL_DB.resolve().as_uri() + "?mode=ro"
+        uri = db.resolve().as_uri() + "?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=5)
         conn.row_factory = sqlite3.Row
         return conn
@@ -370,15 +422,14 @@ class AppleMailConnector(BaseConnector):
         self._error: Optional[str] = None
 
     def is_connected(self) -> bool:
-        if not _MAIL_DB.is_file():
+        db = mail_db()
+        root = mail_root()
+        if db is None or root is None or not db.is_file():
             return False
 
         # One missing account must not disable mail entirely; sync() reports
         # missing accounts in ``account_stats``.
-        if not any(
-            (_MAIL_ROOT / account_id).is_dir()
-            for _, account_id, _ in _ACCOUNTS
-        ):
+        if not any((root / a.account_id).is_dir() for a in accounts()):
             return False
 
         conn = _open_mail_db()
@@ -451,15 +502,22 @@ class AppleMailConnector(BaseConnector):
         """
 
         account_documents: list[list[Document]] = []
+        self.notes: list[str] = []
+        root = mail_root()
+        mail_accounts = accounts()
+        if root is None or not mail_accounts:
+            self._error = "No Apple Mail accounts found on this Mac."
+            conn.close()
+            return
 
         try:
             # Fetch a bounded set from each account. The final selection
             # is round-robin so high-volume accounts cannot monopolize it.
-            for account_name, account_id, inbox_url in _ACCOUNTS:
+            for account in mail_accounts:
+                account_name, account_id, inbox_url = account
 
-                # Gmail Inbox membership is not correctly represented
-                # in the local SQLite database, so use AppleScript.
-                if account_name == "Gmail":
+                # Gmail keeps messages in All Mail; Inbox is a label.
+                if account.gmail:
                     try:
                         gmail_documents = _read_gmail_inbox(
                             datetime.fromtimestamp(
@@ -467,6 +525,8 @@ class AppleMailConnector(BaseConnector):
                                 timezone.utc,
                             ),
                             self.max_per_account,
+                            account,
+                            self.notes,
                         )
                     except RuntimeError as exc:
                         self._error = str(exc)
@@ -478,7 +538,7 @@ class AppleMailConnector(BaseConnector):
                     account_documents.append(gmail_documents)
                     continue
 
-                account_root = _MAIL_ROOT / account_id
+                account_root = root / account_id
                 if not account_root.is_dir():
                     self.account_stats[account_name] = _stats(
                         [], "Account folder not found in Apple Mail."
