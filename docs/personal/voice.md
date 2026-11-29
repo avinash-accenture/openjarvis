@@ -1,19 +1,36 @@
 # Voice, iPhone app, and the 9:10 briefing
 
 Everything here stays on your Mac and your devices. Speech is synthesised by
-macOS (`say`, Samantha) or by the iPhone itself; speech-to-text runs on the Mac
+macOS (`say`, Serena: British English, female) or by the iPhone itself; speech-to-text runs on the Mac
 with whisper.cpp. Nothing goes to a cloud speech service (local-only mode
 blocks them).
 
-## 1. Samantha everywhere
+## 1. A British English female voice
 
-Samantha at 0.72 is now the default voice for chat replies and the briefing.
-To change it, in `~/.shield/config.toml`:
+Serena (British English, female) at 0.72 is the default voice for chat
+replies and the briefing. macOS doesn't install her by default, so download
+her once on the Mac:
+
+System Settings → Accessibility → Spoken Content → System voice → **Manage
+Voices…** → English (United Kingdom) → **Serena** (Premium sounds best;
+Enhanced is smaller).
+
+Then check what SHIELD will use and hear it:
+
+```bash
+shield voice check --say "Good morning. Here is your briefing."
+```
+
+The best installed edition is chosen automatically (Premium, then Enhanced,
+then standard). If Serena isn't installed, SHIELD uses another British female
+voice (Kate, Stephanie, Martha), then Samantha, and logs which. It never
+picks a male voice by mistake. To choose another voice, in
+`~/.shield/config.toml`:
 
 ```toml
 [speech]
 tts_backend = "macos_say"
-voice_id = "Samantha"
+voice_id = "Serena"      # or "Kate", "Stephanie", "Martha", "Kate (Enhanced)"
 voice_speed = 0.72
 ```
 
@@ -23,7 +40,7 @@ which plays on the Mac, on iPhone and in Shortcuts.
 ## 2. Spoken replies in the app
 
 In the app: **Settings → Voice output** on, then **Autoplay** on. Every answer
-is then read aloud in Samantha's voice (citations, links and formatting are
+is then read aloud in Serena's voice (citations, links and formatting are
 not spoken). Each reply also has a speaker button to replay it.
 
 On iPhone, audio can only start after you have tapped something on the page;
@@ -100,9 +117,11 @@ Immediately**. Add these actions:
 2. **Get Contents of URL** (the Text): Method **GET**, Headers:
    `Authorization` = `Bearer <your API key>`
 3. **Get Dictionary Value**: key `text` from *Contents of URL*
-4. **Speak Text**: *Dictionary Value*, Voice **Samantha**, Rate to taste
+4. **Speak Text**: *Dictionary Value*, Voice **Serena** (under English (UK);
+   download it in Settings → Accessibility → Spoken Content → Voices →
+   English → Serena), Rate to taste
 
-The iPhone speaks the briefing text with its own Samantha voice. If no briefing
+The iPhone speaks the briefing text with its own British voice. If no briefing
 exists yet the request returns an error; run it again later or check
 `shield briefing status` on the Mac.
 
@@ -115,7 +134,7 @@ New Shortcut named **Ask SHIELD**:
    Method **POST**, Headers `Authorization` = `Bearer <your API key>`,
    Request Body **JSON** with field `question` = *Dictated Text*
 3. **Get Dictionary Value**: key `spoken` from *Contents of URL*
-4. **Speak Text**: *Dictionary Value*, Voice **Samantha**
+4. **Speak Text**: *Dictionary Value*, Voice **Serena**
 
 Say "Hey Siri, Ask SHIELD", then your question. Answers take a while on the
 Mac's CPU; if Shortcuts gives up waiting, ask shorter questions or use the app.

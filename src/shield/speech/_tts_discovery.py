@@ -16,15 +16,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Priority order: local first, then cloud.
-# Local voices first: macOS `say` (Samantha) needs no model download.
+# Local voices first: macOS `say` needs no model download.
 TTS_BACKEND_ORDER = ("macos_say", "kokoro", "openai_tts", "cartesia", "elevenlabs")
 
 # Voice IDs are backend-specific and NOT portable. ``speech.voice_id`` applies
 # only to ``speech.tts_backend``; if synthesis falls back to another backend we
 # use that backend's own default rather than passing an unrecognized ID through.
 BACKEND_DEFAULT_VOICE = {
-    "macos_say": "Samantha",
-    "kokoro": "bm_george",  # British male
+    "macos_say": "Serena",  # British female
+    "kokoro": "bf_emma",  # British female
     "openai_tts": "onyx",  # deepest OpenAI preset
     "cartesia": "",  # no safe static default; let Cartesia choose
     "elevenlabs": "JBFqnCBsd6RMkjVDRZzb",  # "George", British male

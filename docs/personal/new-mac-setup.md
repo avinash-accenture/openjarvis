@@ -119,7 +119,10 @@ uv run shield briefing install-schedule   # every day at 9:10
 uv run shield briefing run                # try it now
 ```
 
-The voice is Samantha (macOS `say`). For speaking to SHIELD, whisper.cpp is
+The voice is Serena, British English female (macOS `say`). Download her once
+(System Settings → Accessibility → Spoken Content → System voice → Manage
+Voices → English (United Kingdom) → Serena), then run
+`uv run shield voice check --say "Hello"`. For speaking to SHIELD, whisper.cpp is
 the dependable speech-to-text on an Intel Mac; the steps are in
 [voice.md](voice.md).
 

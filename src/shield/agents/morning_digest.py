@@ -177,7 +177,7 @@ class MorningDigestAgent(ToolUsingAgent):
         )
         self._section_sources = kwargs.pop("section_sources", {})
         self._timezone = kwargs.pop("timezone", "America/New_York")
-        self._voice_id = kwargs.pop("voice_id", "Samantha")
+        self._voice_id = kwargs.pop("voice_id", "Serena")
         self._voice_speed = kwargs.pop("voice_speed", 0.72)
         self._tts_backend = kwargs.pop("tts_backend", "macos_say")
         self._digest_store_path = kwargs.pop("digest_store_path", "")

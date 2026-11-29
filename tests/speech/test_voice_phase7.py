@@ -1,4 +1,4 @@
-"""Voice: Samantha output formats, whisper.cpp speech-to-text, /api/ask."""
+"""Voice: macOS say output formats, whisper.cpp speech-to-text, /api/ask."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def _script(path: Path, body: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# macOS say (Samantha): AIFF, WAV and M4A
+# macOS say: AIFF, WAV and M4A
 # ---------------------------------------------------------------------------
 
 
@@ -31,6 +31,11 @@ def fake_macos(tmp_path, monkeypatch):
     # say -v VOICE -r RATE -o OUT TEXT  -> write an AIFF-looking file
     _script(
         bindir / "say",
+        'if [ "$1" = "-v" ] && [ "$2" = "?" ]; then\n'
+        '  printf "Daniel              en_GB    # Hello\\n'
+        "Samantha            en_US    # Hello\\n"
+        "Serena (Premium)    en_GB    # Hello\\n"
+        'Serena              en_GB    # Hello\\n"; exit 0; fi\n'
         f'echo "say $@" >> {log}\n'
         'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; esac; shift; done\n'
         'printf "FORM....AIFF" > "$out"\n',
@@ -59,11 +64,11 @@ def test_aiff_is_default(fake_macos) -> None:
 )
 def test_wav_and_m4a_are_converted(fake_macos, fmt, args) -> None:
     result = macos_say.MacOSSayBackend().synthesize(
-        "Hello", voice_id="Samantha", speed=0.72, output_format=fmt
+        "Hello", voice_id="Serena", speed=0.72, output_format=fmt
     )
     assert result.audio == b"CONVERTED"
     log = fake_macos.read_text()
-    assert "-v Samantha -r 126" in log  # 175 wpm x 0.72
+    assert "-v Serena (Premium) -r 126" in log  # best edition; 175 wpm x 0.72
     assert args in log
 
 
@@ -72,18 +77,84 @@ def test_unknown_format_is_refused(fake_macos) -> None:
         macos_say.MacOSSayBackend().synthesize("Hello", output_format="flac")
 
 
-def test_samantha_is_the_default_server_voice() -> None:
+def test_british_female_is_the_default_server_voice() -> None:
     from shield.core.config import ShieldConfig
     from shield.speech._tts_discovery import TTS_BACKEND_ORDER, default_voice_for
 
     speech = ShieldConfig().speech
     assert (speech.tts_backend, speech.voice_id, speech.voice_speed) == (
         "macos_say",
-        "Samantha",
+        "Serena",
         0.72,
     )
     assert TTS_BACKEND_ORDER[0] == "macos_say"
-    assert default_voice_for("macos_say") == "Samantha"
+    assert default_voice_for("macos_say") == "Serena"
+
+
+def _voices(*names_and_locales):
+    return dict(names_and_locales)
+
+
+@pytest.mark.parametrize(
+    ("requested", "installed", "expected"),
+    [
+        # The best installed edition of the requested voice.
+        (
+            "Serena",
+            [("Serena", "en_GB"), ("Serena (Premium)", "en_GB")],
+            "Serena (Premium)",
+        ),
+        (
+            "Serena",
+            [("Serena (Enhanced)", "en_GB"), ("Serena", "en_GB")],
+            "Serena (Enhanced)",
+        ),
+        # An exact installed name is kept.
+        ("Serena", [("Serena", "en_GB")], "Serena"),
+        ("Kate (Enhanced)", [("Kate (Enhanced)", "en_GB")], "Kate (Enhanced)"),
+        # Not installed: another British female voice, never Daniel (male).
+        (
+            "Serena",
+            [("Daniel", "en_GB"), ("Kate", "en_GB"), ("Samantha", "en_US")],
+            "Kate",
+        ),
+        (
+            "Serena",
+            [("Daniel", "en_GB"), ("Martha (Premium)", "en_GB")],
+            "Martha (Premium)",
+        ),
+        # No British female voice: Samantha, then nothing (system voice).
+        ("Serena", [("Daniel", "en_GB"), ("Samantha", "en_US")], "Samantha"),
+        ("Serena", [("Daniel", "en_GB"), ("Alex", "en_US")], None),
+        # An unknown British voice that is not on the male list.
+        ("Serena", [("Daniel", "en_GB"), ("Fiona", "en_GB")], "Fiona"),
+    ],
+)
+def test_voice_resolution(requested, installed, expected) -> None:
+    assert macos_say.resolve_voice(requested, _voices(*installed)) == expected
+
+
+def test_say_listing_is_parsed() -> None:
+    listing = (
+        "Daniel              en_GB    # Hello! My name is Daniel.\n"
+        "Serena (Premium)    en_GB    # Hello! My name is Serena.\n"
+        "Eddy (English (UK)) en_GB    # Hello! My name is Eddy.\n"
+        "Samantha            en_US    # Hello! My name is Samantha.\n"
+    )
+    import subprocess
+    from unittest.mock import patch
+
+    done = subprocess.CompletedProcess([], 0, stdout=listing, stderr="")
+    with patch.object(macos_say.subprocess, "run", return_value=done):
+        voices = macos_say.installed_voices("/usr/bin/say")
+    assert voices["Serena (Premium)"] == "en_GB"
+    assert voices["Samantha"] == "en_US"
+    assert voices["Eddy (English (UK))"] == "en_GB"
+
+
+def test_missing_voice_falls_back_without_failing(fake_macos) -> None:
+    result = macos_say.MacOSSayBackend().synthesize("Hello", voice_id="Stephanie")
+    assert result.voice_id == "Serena (Premium)"
 
 
 # ---------------------------------------------------------------------------

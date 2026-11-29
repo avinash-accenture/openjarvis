@@ -1679,10 +1679,12 @@ class SpeechConfig:
     # back to a different backend that backend's own default voice is used.
     # Kokoro IDs: bm_george / bm_lewis (British male), bf_emma / bf_isabella
     # (British female), af_* / am_* (American).
-    # macOS `say` with Samantha, matching the morning briefing; cloud voices
-    # are blocked by local-only mode. Other local option: "kokoro".
+    # macOS `say` with Serena (British English, female), matching the morning
+    # briefing. If Serena is not downloaded, the best installed British
+    # female voice is used (Kate, Stephanie, Martha), then Samantha. Cloud
+    # voices are blocked by local-only mode. Other local option: "kokoro".
     tts_backend: str = "macos_say"
-    voice_id: str = "Samantha"
+    voice_id: str = "Serena"
     voice_speed: float = 0.72
 
 

@@ -1,7 +1,7 @@
 # Morning briefing (Phase 2)
 
 A daily, fully local briefing of the last 24 hours of mail and the next few
-days of calendar, spoken by macOS `say` (Samantha) and saved with a written
+days of calendar, spoken by macOS `say` (Serena, British English female) and saved with a written
 report you can check.
 
 ## How it works
@@ -23,7 +23,7 @@ report you can check.
    time, subject, then a *Summary*, a *Preview*, or the classification note.
    Lower-priority mail is named compactly by sender. Possible duplicate calendar
    entries are pointed out, never merged.
-6. **Fit** the listening budget (5 minutes ≈ 630 words at Samantha 0.72): shorten
+6. **Fit** the listening budget (5 minutes ≈ 630 words at speed 0.72): shorten
    previews, then trim low-priority detail, then move the lowest-ranked emails to
    the written report, saying how many.
 7. **Speak and save**: audio plus `~/.shield/digests/briefing-YYYY-MM-DD-HHMM.md`
@@ -39,7 +39,7 @@ schedule = "10 9 * * *"
 timezone = "America/New_York"
 sections = ["messages", "calendar"]
 honorific = "sir"
-voice_id = "Samantha"
+voice_id = "Serena"
 voice_speed = 0.72
 tts_backend = "macos_say"
 max_minutes = 5.0          # spoken-length budget

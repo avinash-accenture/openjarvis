@@ -25,7 +25,7 @@ architecture, not by good intentions:
 
 | | |
 |---|---|
-| **Morning briefing** | Calendar, birthdays and important mail at 9:10, spoken in the Samantha voice. Built from your data, not invented by the model. |
+| **Morning briefing** | Calendar, birthdays and important mail at 9:10, spoken in a British English female voice (Serena). Built from your data, not invented by the model. |
 | **Ask anything** | "What are my events tomorrow?", "When is Priya's birthday?", "Read my latest email from Walgreens". Common questions are answered straight from your data in about a second; the rest go to the local model. |
 | **iPhone and iPad** | A home-screen web app over your tailnet, plus a Shortcut for Siri. |
 | **Voice** | macOS `say` for speech, whisper.cpp or faster-whisper for listening, all on the Mac. |

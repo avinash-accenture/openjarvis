@@ -219,6 +219,10 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
 
     cli.add_command(calendar, "calendar")
 
+    from shield.cli.voice_cmd import voice
+
+    cli.add_command(voice, "voice")
+
 
 def main() -> None:
     """Entry point registered as ``shield`` console script."""

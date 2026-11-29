@@ -2,18 +2,36 @@
 
 from __future__ import annotations
 
+import logging
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import List
+from typing import Dict, List, Optional, Tuple
 
 from shield.core.registry import TTSRegistry
 from shield.speech.tts import TTSBackend, TTSResult
 
-_DEFAULT_VOICE = "Samantha"
+logger = logging.getLogger(__name__)
+
+#: British English female. macOS ships it as a free download (System Settings
+#: > Accessibility > Spoken Content > System voice > Manage Voices > English
+#: (United Kingdom)); the Premium and Enhanced editions sound most natural.
+_DEFAULT_VOICE = "Serena"
 _DEFAULT_RATE = 175
+
+#: Used, in order, when the requested voice is not installed: British female
+#: voices first, then Samantha (US, installed on every Mac).
+BRITISH_FEMALE_VOICES = ("Serena", "Kate", "Stephanie", "Martha")
+_FALLBACK_VOICES = (*BRITISH_FEMALE_VOICES, "Samantha")
+#: British voices that are male, so never chosen as a British-female stand-in.
+_BRITISH_MALE_VOICES = {"daniel", "arthur", "oliver", "jamie", "malcolm", "eddy"}
+_QUALITY_RANK = {"premium": 0, "enhanced": 1, "": 2}
+_VOICE_LINE = re.compile(
+    r"^(?P<name>.+?)\s+(?P<locale>[a-z]{2,3}[_-][A-Za-z0-9]+)\s+#"
+)
 
 #: Output formats. ``say`` writes AIFF; others are converted with macOS's
 #: built-in ``afconvert``. WAV plays in every browser; M4A (AAC) is small and
@@ -43,6 +61,77 @@ def _convert(source: Path, output_format: str) -> Path:
             f"Audio conversion to {output_format} failed: {completed.stderr.strip()}"
         )
     return target
+
+
+def installed_voices(say_path: Optional[str] = None) -> Dict[str, str]:
+    """Installed ``say`` voices: full name (e.g. "Serena (Premium)") -> locale."""
+    say_path = say_path or shutil.which("say")
+    if not say_path:
+        return {}
+    try:
+        listing = subprocess.run(
+            [say_path, "-v", "?"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        ).stdout
+    except (subprocess.SubprocessError, OSError):
+        return {}
+    voices: Dict[str, str] = {}
+    for line in listing.splitlines():
+        match = _VOICE_LINE.match(line)
+        if match:
+            voices[match["name"].strip()] = match["locale"].replace("-", "_")
+    return voices
+
+
+def _split(name: str) -> Tuple[str, str]:
+    """ "Serena (Premium)" -> ("serena", "premium")."""
+    match = re.search(r"\((premium|enhanced)\)\s*$", name, re.IGNORECASE)
+    quality = match[1].lower() if match else ""
+    # "Eddy (English (UK))" -> "eddy": drop any parenthesised qualifier.
+    return name.split(" (")[0].strip().lower(), quality
+
+
+def _best_edition(base: str, voices: Dict[str, str]) -> Optional[str]:
+    """The highest-quality installed edition of voice *base*."""
+    editions = [name for name in voices if _split(name)[0] == base.lower()]
+    if not editions:
+        return None
+    return min(editions, key=lambda name: _QUALITY_RANK[_split(name)[1]])
+
+
+def resolve_voice(requested: str, voices: Dict[str, str]) -> Optional[str]:
+    """The installed voice to use for *requested*, or None for the system voice.
+
+    A specific installed edition is kept ("Kate (Enhanced)"); a plain name
+    picks that voice's best installed edition (Premium, Enhanced, standard). Otherwise the first installed
+    British female voice, then any other British voice that is not male,
+    then Samantha.
+    """
+    if not voices:
+        return requested or _DEFAULT_VOICE  # cannot list; let say decide
+    if requested in voices and _split(requested)[1]:
+        return requested  # a specific edition, e.g. "Kate (Enhanced)"
+    for candidate in (_split(requested)[0] if requested else "", *_FALLBACK_VOICES):
+        if candidate:
+            found = _best_edition(candidate, voices)
+            if found:
+                return found
+            if candidate.lower() == "samantha":
+                break
+    british = sorted(
+        (
+            name
+            for name, locale in voices.items()
+            if locale == "en_GB" and _split(name)[0] not in _BRITISH_MALE_VOICES
+        ),
+        key=lambda name: _QUALITY_RANK[_split(name)[1]],
+    )
+    if british:
+        return british[0]
+    return None
 
 
 @TTSRegistry.register("macos_say")
@@ -79,7 +168,16 @@ class MacOSSayBackend(TTSBackend):
                 f"macos_say supports {', '.join(sorted(_FORMATS))} output."
             )
 
-        voice = voice_id or _DEFAULT_VOICE
+        requested = voice_id or _DEFAULT_VOICE
+        voice = resolve_voice(requested, installed_voices(say_path))
+        if voice is not None and _split(voice)[0] != _split(requested)[0]:
+            logger.warning(
+                "Voice %r is not installed; using %r. Download it in System "
+                "Settings > Accessibility > Spoken Content > System voice > "
+                "Manage Voices.",
+                requested,
+                voice,
+            )
         rate = round(_DEFAULT_RATE * speed)
 
         with tempfile.TemporaryDirectory(prefix="shield-say-") as temp_dir:
@@ -88,9 +186,11 @@ class MacOSSayBackend(TTSBackend):
             completed = subprocess.run(
                 [
                     say_path,
-                    "-v", voice,
-                    "-r", str(rate),
-                    "-o", str(audio_path),
+                    *(["-v", voice] if voice else []),
+                    "-r",
+                    str(rate),
+                    "-o",
+                    str(audio_path),
                     text,
                 ],
                 capture_output=True,
@@ -101,8 +201,7 @@ class MacOSSayBackend(TTSBackend):
 
             if completed.returncode != 0:
                 raise RuntimeError(
-                    f"macOS speech synthesis failed: "
-                    f"{completed.stderr.strip()}"
+                    f"macOS speech synthesis failed: {completed.stderr.strip()}"
                 )
 
             if not audio_path.exists() or audio_path.stat().st_size == 0:
@@ -113,15 +212,13 @@ class MacOSSayBackend(TTSBackend):
 
             audio = audio_path.read_bytes()
 
-        estimated_duration = (
-            len(text.split()) * 60.0 / rate
-        )
+        estimated_duration = len(text.split()) * 60.0 / rate
 
         return TTSResult(
             audio=audio,
             format=output_format,
             duration_seconds=estimated_duration,
-            voice_id=voice,
+            voice_id=voice or "system default",
             metadata={
                 "backend": "macos_say",
                 "local": True,
@@ -130,25 +227,7 @@ class MacOSSayBackend(TTSBackend):
         )
 
     def available_voices(self) -> List[str]:
-        say_path = shutil.which("say")
-        if not say_path:
-            return []
-
-        try:
-            result = subprocess.run(
-                [say_path, "-v", "?"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=True,
-            )
-            return [
-                line.split()[0]
-                for line in result.stdout.splitlines()
-                if line.strip()
-            ]
-        except (subprocess.SubprocessError, OSError):
-            return []
+        return list(installed_voices())
 
     def health(self) -> bool:
         return sys.platform == "darwin" and shutil.which("say") is not None
