@@ -369,6 +369,16 @@ class OllamaEngineConfig:
     """Per-engine config for Ollama."""
 
     host: str = ""
+    # Context window in tokens: the most a request may hold. It reserves KV
+    # cache memory (about 1-2 GB for a 4B model at 16384, fine on 16 GB); speed
+    # depends on the tokens actually sent. Use 8192 on 8 GB Macs.
+    # JARVIS_NUM_CTX still overrides it.
+    num_ctx: int = 16384
+    # How long Ollama keeps the model loaded after a request ("30m", "2h",
+    # "-1" = forever). Reloading a 4B model from disk takes several seconds.
+    keep_alive: str = "30m"
+    # CPU threads for generation; 0 lets Ollama choose (physical cores).
+    num_thread: int = 0
 
 
 @dataclass(slots=True)
@@ -2247,6 +2257,15 @@ def load_config(path: Optional[Path] = None) -> JarvisConfig:
 
         local_only.enable()
 
+    # Ollama request defaults (context window, keep-alive, threads).
+    from openjarvis.engine import ollama as _ollama
+
+    _ollama.configure_defaults(
+        num_ctx=cfg.engine.ollama.num_ctx,
+        keep_alive=cfg.engine.ollama.keep_alive,
+        num_thread=cfg.engine.ollama.num_thread,
+    )
+
     # Install the tool allowlist for every ToolExecutor in this process.
     from openjarvis.security import tool_policy
 
@@ -2325,6 +2344,9 @@ default = "{engine}"
 
 [engine.ollama]
 host = "http://localhost:11434"
+num_ctx = 16384       # 8192 on 8 GB Macs
+keep_alive = "30m"    # keep the model loaded between questions
+num_thread = 0        # 0 = Ollama picks (physical cores)
 
 [engine.vllm]
 host = "http://localhost:8000"

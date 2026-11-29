@@ -342,6 +342,10 @@ class OrchestratorAgent(ToolUsingAgent):
     # Function-calling mode (original behaviour)
     # ------------------------------------------------------------------
 
+    def _tool_definitions(self, input: str) -> list[dict[str, Any]]:
+        """Tool schemas sent to the model for *input* (subclasses may narrow)."""
+        return self._executor.get_openai_tools() if self._tools else []
+
     def _run_function_calling(
         self,
         input: str,
@@ -358,7 +362,7 @@ class OrchestratorAgent(ToolUsingAgent):
         )
 
         # Get OpenAI-format tool definitions
-        openai_tools = self._executor.get_openai_tools() if self._tools else []
+        openai_tools = self._tool_definitions(input)
 
         all_tool_results: list[ToolResult] = []
         turns = 0

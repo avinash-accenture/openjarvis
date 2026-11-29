@@ -6,7 +6,7 @@ import json
 import logging
 import os
 from collections.abc import AsyncIterator, Sequence
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -70,17 +70,30 @@ def _is_control_token_only_args(raw_args: Any) -> bool:
     return saw_token
 
 
-def _default_num_ctx() -> int:
-    """Default context window (tokens). Override with ``JARVIS_NUM_CTX``.
+_DEFAULTS: Dict[str, Any] = {"num_ctx": 16384, "keep_alive": "30m", "num_thread": 0}
 
-    Raised above Ollama's 4k default so an image (which costs many tokens)
-    plus a real conversation fit. 16k is comfortable for small models on a
-    typical consumer GPU.
-    """
+
+def configure_defaults(
+    *,
+    num_ctx: Optional[int] = None,
+    keep_alive: Optional[str] = None,
+    num_thread: Optional[int] = None,
+) -> None:
+    """Install request defaults from ``[engine.ollama]`` (called by load_config)."""
+    if num_ctx is not None and int(num_ctx) > 0:
+        _DEFAULTS["num_ctx"] = int(num_ctx)
+    if keep_alive is not None:
+        _DEFAULTS["keep_alive"] = str(keep_alive).strip()
+    if num_thread is not None and int(num_thread) >= 0:
+        _DEFAULTS["num_thread"] = int(num_thread)
+
+
+def _default_num_ctx() -> int:
+    """Default context window: ``JARVIS_NUM_CTX``, else ``[engine.ollama] num_ctx``."""
     try:
-        return int(os.environ.get("JARVIS_NUM_CTX", "16384"))
+        return int(os.environ.get("JARVIS_NUM_CTX", "") or _DEFAULTS["num_ctx"])
     except ValueError:
-        return 16384
+        return int(_DEFAULTS["num_ctx"])
 
 
 def _ollama_request_options(
@@ -100,7 +113,18 @@ def _ollama_request_options(
         options["num_ctx"] = _default_num_ctx()
     if kwargs.get("num_gpu") is not None:
         options["num_gpu"] = int(kwargs["num_gpu"])
+    if _DEFAULTS["num_thread"]:
+        options["num_thread"] = int(_DEFAULTS["num_thread"])
     return options
+
+
+def _with_keep_alive(payload: Dict[str, Any]) -> Dict[str, Any]:
+    keep_alive = _DEFAULTS["keep_alive"]
+    if keep_alive:
+        payload["keep_alive"] = (
+            int(keep_alive) if keep_alive.lstrip("-").isdigit() else keep_alive
+        )
+    return payload
 
 
 @EngineRegistry.register("ollama")
@@ -168,6 +192,7 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
                 kwargs=kwargs,
             ),
         }
+        _with_keep_alive(payload)
         # Disable extended thinking by default (Qwen3.5 etc.).
         # When enabled, thinking tokens consume the entire budget and
         # the visible content comes back empty.
@@ -297,6 +322,7 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
                 kwargs=kwargs,
             ),
         }
+        _with_keep_alive(payload)
         # Mirror generate()'s default: disable extended thinking unless the
         # caller opted in. Qwen3/etc. with thinking on can stall the visible
         # stream for 60+ seconds before any tokens reach the client, which
@@ -396,6 +422,7 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
                 kwargs=kwargs,
             ),
         }
+        _with_keep_alive(payload)
         if "think" not in kwargs:
             payload["think"] = False
         elif kwargs["think"] is not None:

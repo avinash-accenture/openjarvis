@@ -9,6 +9,7 @@ claiming to send or change anything.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 from typing import Any, List, Optional
 from zoneinfo import ZoneInfo
@@ -17,6 +18,47 @@ from openjarvis.agents._stubs import AgentContext, AgentResult
 from openjarvis.agents.orchestrator import OrchestratorAgent
 from openjarvis.core.registry import AgentRegistry
 from openjarvis.core.types import Message, Role, ToolResult
+
+_MAIL_TOOLS = frozenset(
+    {"search_email", "read_latest_email", "get_email", "get_email_thread"}
+)
+_CALENDAR_TOOLS = frozenset(
+    {"get_calendar_events", "search_calendar", "get_upcoming_special_dates"}
+)
+_MAIL_WORDS = re.compile(
+    r"\b(e-?mails?|mails?|inbox|messages?|sent|wrote|newsletter|receipt|"
+    r"order|invoice|reply|thread|unread)\b",
+    re.IGNORECASE,
+)
+_CALENDAR_WORDS = re.compile(
+    r"\b(calendar|schedule|events?|meetings?|appointments?|plans?|busy|free|"
+    r"birthdays?|bday|anniversar(y|ies)|today|tonight|tomorrow|yesterday|days?|"
+    r"week(end)?|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+    re.IGNORECASE,
+)
+_FIRST_PERSON = re.compile(r"\b(i|me|my|mine|we|our|us)\b", re.IGNORECASE)
+
+
+def relevant_tool_names(question: str, available: set[str]) -> set[str]:
+    """Personal-data tools worth describing to the model for *question*.
+
+    Every tool schema costs prompt tokens on each turn, which is most of the
+    latency on a CPU-only Mac. General questions get no personal-data tools;
+    mail or calendar questions get only that family; personal questions that
+    match neither get all of them.
+    """
+    personal = available & (_MAIL_TOOLS | _CALENDAR_TOOLS)
+    keep = available - personal
+    mail = bool(_MAIL_WORDS.search(question))
+    calendar = bool(_CALENDAR_WORDS.search(question))
+    if mail:
+        keep |= personal & _MAIL_TOOLS
+    if calendar:
+        keep |= personal & _CALENDAR_TOOLS
+    if not mail and not calendar and _FIRST_PERSON.search(question):
+        keep |= personal
+    return keep
+
 
 PERSONAL_RULES = """\
 You are Jarvis, a private assistant running entirely on the user's own Mac.
@@ -94,10 +136,20 @@ class PersonalAssistantAgent(OrchestratorAgent):
     #: Earlier chat messages kept (besides system and the new question). A
     #: small model anchors on long histories and keeps answering old questions.
     MAX_HISTORY_MESSAGES = 6
+    #: Look up, maybe look up once more, answer. More turns on a CPU-only
+    #: Mac mean minutes of waiting for little gain.
+    MAX_TURNS = 4
 
     def __init__(self, *args: Any, timezone: str = "", **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._timezone = timezone
+        self._max_turns = min(int(self._max_turns or self.MAX_TURNS), self.MAX_TURNS)
+
+    def _tool_definitions(self, input: str) -> list[dict[str, Any]]:
+        definitions = super()._tool_definitions(input)
+        names = {d.get("function", {}).get("name", "") for d in definitions} - {""}
+        wanted = relevant_tool_names(input, names)
+        return [d for d in definitions if d.get("function", {}).get("name") in wanted]
 
     def run(
         self,

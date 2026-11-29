@@ -213,3 +213,50 @@ def test_memory_context_injection_is_off_by_default() -> None:
     from openjarvis.core.config import JarvisConfig
 
     assert JarvisConfig().agent.context_from_memory is False
+
+
+ALL_TOOLS = {
+    "think",
+    "calculator",
+    "get_calendar_events",
+    "search_calendar",
+    "get_upcoming_special_dates",
+    "search_email",
+    "read_latest_email",
+    "get_email",
+    "get_email_thread",
+}
+
+
+@pytest.mark.parametrize(
+    ("question", "has_mail", "has_calendar"),
+    [
+        ("What is 17 times 23?", False, False),
+        ("Write a haiku about autumn", False, False),
+        ("Did the landlord email about the lease?", True, False),
+        ("Am I free on Friday afternoon?", False, True),
+        ("When is Priya's birthday?", False, True),
+        ("Did anyone reply about Friday's meeting?", True, True),
+        ("What did I promise Sam?", True, True),  # personal, no family words
+    ],
+)
+def test_only_relevant_tool_schemas_are_sent(question, has_mail, has_calendar) -> None:
+    from openjarvis.agents.personal import relevant_tool_names
+
+    names = relevant_tool_names(question, ALL_TOOLS)
+    assert {"think", "calculator"} <= names
+    assert ("search_email" in names) is has_mail
+    assert ("get_calendar_events" in names) is has_calendar
+
+
+def test_general_question_is_sent_without_personal_tools() -> None:
+    calendar = _Recorder("get_calendar_events", "none")
+    engine = MagicMock()
+    engine.generate.return_value = _reply("391.")
+    _agent(engine, [calendar]).run("What is 17 times 23?")
+    assert "tools" not in engine.generate.call_args.kwargs
+
+
+def test_turns_are_capped() -> None:
+    agent = _agent(MagicMock(), [], max_turns=10)
+    assert agent._max_turns == PersonalAssistantAgent.MAX_TURNS

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -23,7 +24,7 @@ def store(tmp_path):
             audio_path=tmp_path / "digest.mp3",
             sections={"messages": "3 emails"},
             sources_used=["gmail"],
-            generated_at=datetime.now(timezone.utc),
+            generated_at=datetime.now(ZoneInfo("America/New_York")),
             model_used="test",
             voice_used="jarvis",
         )

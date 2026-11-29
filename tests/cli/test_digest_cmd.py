@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from click.testing import CliRunner
 
@@ -31,7 +32,7 @@ def test_digest_displays_cached(tmp_path):
             audio_path=Path("/nonexistent/audio.mp3"),
             sections={},
             sources_used=["gmail"],
-            generated_at=datetime.now(tz=__import__("datetime").timezone.utc),
+            generated_at=datetime.now(ZoneInfo("America/New_York")),
             model_used="test",
             voice_used="jarvis",
         )
