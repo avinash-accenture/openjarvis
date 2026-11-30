@@ -221,3 +221,12 @@ def test_mac_gets_ollama() -> None:
     assert recommend_engine(intel_mac) == "ollama"
     amd = GpuInfo(vendor="amd", name="Radeon Pro 5500M", vram_gb=4)
     assert recommend_engine(HardwareInfo(platform="darwin", gpu=amd)) == "ollama"
+
+
+def test_briefing_reads_the_macs_own_mail_and_calendar() -> None:
+    from shield.core.config import ShieldConfig
+
+    digest = ShieldConfig().digest
+    assert digest.sections == ["messages", "calendar"]
+    assert digest.messages.sources == ["apple_mail"]
+    assert digest.calendar.sources == ["apple_calendar"]

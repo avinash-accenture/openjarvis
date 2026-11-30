@@ -1826,9 +1826,8 @@ class DigestConfig:
     schedule: str = "10 9 * * *"
     timezone: str = "America/New_York"
     persona: str = "shield"
-    sections: List[str] = field(
-        default_factory=lambda: ["messages", "calendar", "health", "world"]
-    )
+    # The Mac's own Mail and Calendar; nothing from cloud services.
+    sections: List[str] = field(default_factory=lambda: ["messages", "calendar"])
     optional_sections: List[str] = field(
         default_factory=lambda: ["github", "financial", "music", "fitness"]
     )
@@ -1845,12 +1844,10 @@ class DigestConfig:
     # How far ahead to look for calendar birthdays and anniversaries.
     special_days_ahead: int = 14
     messages: DigestSectionConfig = field(
-        default_factory=lambda: DigestSectionConfig(
-            sources=["gmail", "slack", "google_tasks"]
-        )
+        default_factory=lambda: DigestSectionConfig(sources=["apple_mail"])
     )
     calendar: DigestSectionConfig = field(
-        default_factory=lambda: DigestSectionConfig(sources=["gcalendar"])
+        default_factory=lambda: DigestSectionConfig(sources=["apple_calendar"])
     )
     health: DigestSectionConfig = field(
         default_factory=lambda: DigestSectionConfig(sources=["oura", "apple_health"])
