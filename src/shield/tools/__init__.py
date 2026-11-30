@@ -169,6 +169,7 @@ except ImportError:
 
 try:
     import shield.tools.personal_data  # noqa: F401
+    import shield.tools.action_tools  # noqa: F401
 except ImportError:
     pass
 

@@ -169,6 +169,8 @@ def _document(event: Any, tz: ZoneInfo) -> Document:
             "location": location,
             "has_attendees": bool(event.hasAttendees()),
             "event_timezone": str(event_tz.name()) if event_tz is not None else "",
+            # EventKit identifier, used to change this event after approval.
+            "uid": uid,
         },
     )
 

@@ -1799,6 +1799,22 @@ class MailConfig:
 
 
 @dataclass
+class ActionsConfig:
+    """Controlled actions: the assistant proposes, only you approve."""
+
+    # Let the assistant propose actions at all. Nothing runs without your
+    # approval in the app (Actions) or `shield actions approve`.
+    enabled: bool = True
+    # Which kinds it may propose.
+    email_drafts: bool = True
+    email_send: bool = True
+    calendar: bool = True
+    reminders: bool = True
+    # Unapproved proposals expire after this many hours.
+    expire_hours: float = 24.0
+
+
+@dataclass
 class CalendarConfig:
     """Local Calendar access."""
 
@@ -1892,6 +1908,7 @@ class ShieldConfig:
     digest: DigestConfig = field(default_factory=DigestConfig)
     mail: MailConfig = field(default_factory=MailConfig)
     calendar: CalendarConfig = field(default_factory=CalendarConfig)
+    actions: ActionsConfig = field(default_factory=ActionsConfig)
     proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
     mining: Optional["MiningConfig"] = None
 
@@ -2220,6 +2237,7 @@ def load_config(path: Optional[Path] = None) -> ShieldConfig:
             "digest",
             "mail",
             "calendar",
+            "actions",
             "proactive",
             "memory_files",
             "system_prompt",
@@ -2345,6 +2363,14 @@ voice_speed = 0.72
 [digest]
 schedule = "10 9 * * *"       # 9:10 every day
 timezone = "America/New_York"
+
+[actions]                     # SHIELD proposes; nothing runs until you approve
+enabled = true
+email_drafts = true
+email_send = true
+calendar = true
+reminders = true
+expire_hours = 24
 """
 
 

@@ -49,6 +49,7 @@ def agent_default_tools(agent_name: str | None) -> list[str]:
     """
     if agent_name != "personal":
         return []
+    from shield.tools.action_tools import ACTION_TOOLS
     from shield.tools.personal_data import PERSONAL_DATA_TOOLS
 
-    return ["think", "calculator", *PERSONAL_DATA_TOOLS]
+    return ["think", "calculator", *PERSONAL_DATA_TOOLS, *ACTION_TOOLS]

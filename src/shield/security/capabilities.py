@@ -231,6 +231,12 @@ DEFAULT_TOOL_CAPABILITIES: Dict[str, List[str]] = {
     "read_latest_email": [Capability.FILE_READ],
     "get_email": [Capability.FILE_READ],
     "get_email_thread": [Capability.FILE_READ],
+    # Phase 5: read mail/calendar and store a proposal locally. Carrying it
+    # out happens only after the user approves, outside the agent.
+    "propose_email": [Capability.FILE_READ, Capability.MEMORY_WRITE],
+    "propose_calendar_event": [Capability.FILE_READ, Capability.MEMORY_WRITE],
+    "propose_event_change": [Capability.FILE_READ, Capability.MEMORY_WRITE],
+    "propose_reminder": [Capability.MEMORY_WRITE],
     "cancel_scheduled_task": [Capability.SCHEDULE_CREATE],
     "channel_list": [Capability.SYSTEM_ADMIN],
     "channel_send": [Capability.CHANNEL_SEND],

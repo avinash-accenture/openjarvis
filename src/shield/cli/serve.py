@@ -27,8 +27,9 @@ from shield.intelligence import (
 
 logger = logging.getLogger(__name__)
 
-# Read-only personal-data tools plus reasoning; nothing that writes or
-# reaches the network. Change with [tools] enabled in config.toml.
+# Read-only personal-data tools plus reasoning, and tools that only
+# *propose* actions for the user to approve; nothing that writes directly
+# or reaches the network. Change with [tools] enabled in config.toml.
 _DEFAULT_TOOLS = frozenset(
     {
         "think",
@@ -40,6 +41,11 @@ _DEFAULT_TOOLS = frozenset(
         "read_latest_email",
         "get_email",
         "get_email_thread",
+        # Phase 5: proposals only; execution needs the user's approval.
+        "propose_email",
+        "propose_calendar_event",
+        "propose_event_change",
+        "propose_reminder",
     }
 )
 

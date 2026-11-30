@@ -482,6 +482,9 @@ def create_app(
     from shield.server.assistant_routes import router as assistant_router
 
     app.include_router(assistant_router)
+    from shield.server.action_routes import router as action_router
+
+    app.include_router(action_router)
     app.include_router(upload_router)
     app.include_router(research_router)
     app.include_router(analytics_router)

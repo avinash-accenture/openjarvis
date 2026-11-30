@@ -1249,3 +1249,57 @@ export async function fetchBriefingAudio(signal?: AbortSignal): Promise<Blob> {
   if (!res.ok) throw new Error(`Briefing audio unavailable: ${res.status}`);
   return res.blob();
 }
+
+// ---------------------------------------------------------------------------
+// SHIELD actions (Phase 5): the assistant proposes, only the user approves.
+// ---------------------------------------------------------------------------
+
+export interface ShieldAction {
+  id: string;
+  kind: 'email_draft' | 'email_send' | 'calendar_create' | 'calendar_update' | 'reminder_create' | string;
+  label: string;
+  summary: string;
+  payload: Record<string, any>;
+  payload_hash: string;
+  status: 'pending' | 'executing' | 'done' | 'failed' | 'cancelled' | 'expired' | 'unknown' | string;
+  created_at: string;
+  expires_at: string;
+  warnings: string[];
+  provenance: { question?: string; channel?: string; tools_before?: string[] };
+  result: string;
+  error: string;
+  attempts: number;
+}
+
+async function actionError(res: Response): Promise<Error> {
+  try {
+    const body = await res.json();
+    return new Error(body.detail || `Failed: ${res.status}`);
+  } catch {
+    return new Error(`Failed: ${res.status}`);
+  }
+}
+
+export async function fetchShieldActions(status: 'open' | 'closed' | 'all' = 'open'): Promise<ShieldAction[]> {
+  const res = await apiFetch(`/api/actions?status=${status}`);
+  if (!res.ok) throw await actionError(res);
+  const data = await res.json();
+  return data.actions || [];
+}
+
+/** Approve exactly the version shown (its content hash) and carry it out. */
+export async function approveShieldAction(action: ShieldAction): Promise<ShieldAction> {
+  const res = await apiFetch(`/api/actions/${encodeURIComponent(action.id)}/approve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ payload_hash: action.payload_hash }),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function cancelShieldAction(id: string): Promise<ShieldAction> {
+  const res = await apiFetch(`/api/actions/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}

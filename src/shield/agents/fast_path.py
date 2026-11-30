@@ -355,6 +355,16 @@ def _mail_line(ref: Any) -> str:
     )
 
 
+#: Requests to do something (Phase 5 actions) are left to the agent.
+_ACTION_COMMAND = re.compile(
+    r"^(?:hey\s+\w+[,\s]+)?(?:please\s+|can you\s+|could you\s+|would you\s+|"
+    r"will you\s+|i want you to\s+|i need you to\s+|help me\s+|go ahead and\s+)?"
+    r"(?:send|reply|respond|draft|write|compose|forward|schedule|book|add|create|"
+    r"put|set up|invite|remind|move|reschedule|change|update|rename|cancel|"
+    r"postpone|email|mail)\b"
+)
+
+
 def answer(
     question: str,
     *,
@@ -366,6 +376,8 @@ def answer(
     if not q or len(q) > 300:
         return None
     lowered = q.lower()
+    if _ACTION_COMMAND.search(lowered):
+        return None  # "send/schedule/remind ..." needs the agent to propose it
     try:
         if _MAIL_WORDS.search(lowered):
             return _mail_answer(q, summarize)

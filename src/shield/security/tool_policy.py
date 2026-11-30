@@ -66,6 +66,12 @@ DEFAULT_ALLOWED_TOOLS: FrozenSet[str] = frozenset(
         "get_email_thread",
         # Local inference sub-call (subject to the local-only policy)
         "llm",
+        # Phase 5: propose actions for the user to approve. These only store
+        # a proposal; execution happens outside the model's reach.
+        "propose_email",
+        "propose_calendar_event",
+        "propose_event_change",
+        "propose_reminder",
         # Read-only views of the approval queue
         "get_pending_actions",
         "check_permission",

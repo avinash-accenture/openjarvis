@@ -130,5 +130,6 @@ def test_minimal_config_is_a_working_personal_setup() -> None:
     assert data["security"]["local_only_inference"] is True
     assert data["speech"]["voice_id"] == "Serena"
     assert data["digest"]["schedule"] == "10 9 * * *"
+    assert data["actions"]["enabled"] is True
     # A [tools] list would replace the personal agent's mail/calendar tools.
     assert "tools" not in data

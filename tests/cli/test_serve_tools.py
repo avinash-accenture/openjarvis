@@ -60,6 +60,11 @@ def test_serve_defaults_tools_when_no_selection_is_configured():
         "read_latest_email",
         "get_email",
         "get_email_thread",
+        # Phase 5: proposal only; execution needs the user's approval.
+        "propose_email",
+        "propose_calendar_event",
+        "propose_event_change",
+        "propose_reminder",
     }
     assert "web_search" not in allowed
     assert explicit is False

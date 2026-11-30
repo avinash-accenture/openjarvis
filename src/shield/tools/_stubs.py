@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import atexit
 import concurrent.futures
+import contextvars
+import functools
 import json
 import logging
 import queue
@@ -52,8 +54,12 @@ class _BoundedToolRunner:
     ) -> concurrent.futures.Future[ToolResult] | None:
         self._ensure_started()
         future: concurrent.futures.Future[ToolResult] = concurrent.futures.Future()
+        # Run in the caller's context (contextvars), e.g. which question an
+        # action proposal belongs to.
+        context = contextvars.copy_context()
+        bound = functools.partial(context.run, function)
         try:
-            self._queue.put_nowait((future, function, params))
+            self._queue.put_nowait((future, bound, params))
         except queue.Full:
             return None
         return future

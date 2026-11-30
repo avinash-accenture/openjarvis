@@ -13,8 +13,9 @@ architecture, not by good intentions:
 
 - **Local inference only.** A process-wide latch refuses any engine that is
   not on this machine. Cloud model providers cannot be enabled by accident.
-- **Read-only tools.** An allowlist decides which tools can run at all. Mail
-  and calendar tools only read; nothing can send, delete or change.
+- **You approve every action.** An allowlist decides which tools can run at
+  all. Mail and calendar tools only read; SHIELD can *propose* an email,
+  event or reminder, but only you can approve it, outside the chat.
 - **No public exposure.** The server binds to `127.0.0.1` only, needs an API
   key, and is reached from your devices over Tailscale (WireGuard). Funnel and
   public tunnels are refused.
@@ -27,6 +28,7 @@ architecture, not by good intentions:
 |---|---|
 | **Morning briefing** | Calendar, birthdays and important mail at 9:10, spoken in a British English female voice (Serena). Built from your data, not invented by the model. |
 | **Ask anything** | "What are my events tomorrow?", "When is Priya's birthday?", "Read my latest email from Walgreens". Common questions are answered straight from your data in about a second; the rest go to the local model. |
+| **Actions you approve** | "Email Sam I'm late", "move my dentist to Thursday", "remind me at 6". SHIELD prepares it; you approve each one with a tap. |
 | **iPhone and iPad** | A home-screen web app over your tailnet, plus a Shortcut for Siri. |
 | **Voice** | macOS `say` for speech, whisper.cpp or faster-whisper for listening, all on the Mac. |
 | **Diagnostics** | `shield mail doctor`, `shield calendar doctor`, `shield remote check`. |
@@ -51,6 +53,7 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - [Morning briefing](docs/personal/morning-briefing.md)
 - [Remote access](docs/personal/remote-access.md)
 - [Personal agent](docs/personal/personal-agent.md)
+- [Actions you approve](docs/personal/actions.md)
 - [Voice and iPhone](docs/personal/voice.md)
 - The framework's general documentation is in [docs/](docs/).
 

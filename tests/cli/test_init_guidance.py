@@ -103,7 +103,9 @@ class TestMinimalConfig:
         content = config_path.read_text()
         # Minimal config should be short
         lines = [ln for ln in content.splitlines() if ln.strip()]
-        assert len(lines) <= 30
+        # SHIELD's personal setup (server, speech, briefing, actions) is
+        # still short enough to read at a glance.
+        assert len(lines) <= 40
         # Should have the reference hint
         assert "shield init --full" in content
 
