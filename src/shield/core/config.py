@@ -2180,6 +2180,73 @@ def _parse_mining_section(data: dict) -> Optional["MiningConfig"]:
     )
 
 
+class ConfigFileError(ValueError):
+    """config.toml could not be read; the message says where and why."""
+
+
+_CURLY = "\u201c\u201d\u201e\u201f\u2018\u2019\u201a\u201b"
+_ODD_SPACES = "\u00a0\u2007\u202f"
+
+
+def explain_toml_error(text: str, exc: Exception, path: Path) -> str:
+    """A readable explanation of a TOML parse error, with the likely cause."""
+    import re as _re
+
+    match = _re.search(r"line (\d+), column (\d+)", str(exc))
+    reason = _re.sub(r"\s*\(at line.*\)$", "", str(exc)) or "Invalid TOML"
+    if not match:
+        return f"{path}: {reason}."
+    number, column = int(match[1]), int(match[2])
+    lines = text.splitlines()
+    line = lines[number - 1] if 0 < number <= len(lines) else ""
+    message = [
+        f"Can't read {path}, line {number}: {reason}.",
+        f"  {number} | {line}",
+        " " * (len(f"  {number} | ") + max(column - 1, 0)) + "^",
+    ]
+    if any(ch in line for ch in _CURLY):
+        message.append(
+            "This line has curly quotes (\u201c \u201d), usually from pasting through "
+            "TextEdit or Notes. TOML needs straight quotes (\"). Fix them "
+            "with: shield config check --fix"
+        )
+    elif any(ch in line for ch in _ODD_SPACES):
+        message.append(
+            "This line has a non-breaking space from pasting. Fix it with: "
+            "shield config check --fix"
+        )
+    elif "twice" in reason or "already" in reason:
+        message.append(
+            "A section like [server] appears twice. Merge the two into one."
+        )
+    else:
+        message.append(
+            "Text values need straight double quotes, e.g. voice_id = \"Serena\"; "
+            "true/false and numbers don't."
+        )
+    return "\n".join(message)
+
+
+def read_config_toml(config_path: Path) -> Dict[str, Any]:
+    """Parse config.toml, raising ConfigFileError with a readable message."""
+    text = config_path.read_bytes().decode("utf-8", errors="replace")
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigFileError(explain_toml_error(text, exc, config_path)) from None
+
+
+def repair_config_text(text: str) -> str:
+    """Straighten curly quotes and normalise odd spaces from pasting."""
+    for ch in "\u201c\u201d\u201e\u201f":
+        text = text.replace(ch, '"')
+    for ch in "\u2018\u2019\u201a\u201b":
+        text = text.replace(ch, "'")
+    for ch in _ODD_SPACES:
+        text = text.replace(ch, " ")
+    return text
+
+
 @functools.lru_cache(maxsize=1)
 def load_config(path: Optional[Path] = None) -> ShieldConfig:
     """Detect hardware, build defaults, overlay TOML overrides.
@@ -2204,8 +2271,7 @@ def load_config(path: Optional[Path] = None) -> ShieldConfig:
     cfg._config_path = config_path
     cfg._config_dir = config_path.parent
     if config_path.exists():
-        with open(config_path, "rb") as fh:
-            data = tomllib.load(fh)
+        data = read_config_toml(config_path)
 
         # Run backward-compat migrations before applying
         _migrate_toml_data(data, cfg)

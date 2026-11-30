@@ -10,6 +10,7 @@ from pathlib import Path
 import click
 import httpx
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.table import Table
@@ -400,6 +401,47 @@ def set_config(key: str, value: str) -> None:
 
 
 config.add_command(set_config, "set")
+
+
+@config.command("check")
+@click.option(
+    "--fix",
+    is_flag=True,
+    help="Straighten curly quotes and odd spaces (keeps a .bak copy).",
+)
+def check_config(fix: bool) -> None:
+    """Check that config.toml can be read, and say what's wrong if not."""
+    import shutil
+
+    from shield.core.config import (
+        ConfigFileError,
+        get_config_path,
+        read_config_toml,
+        repair_config_text,
+    )
+
+    console = Console()
+    path = Path(os.environ.get("SHIELD_CONFIG") or get_config_path()).expanduser()
+    if not path.exists():
+        console.print(f"No config file at {path}; SHIELD uses its defaults.")
+        return
+    if fix:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        repaired = repair_config_text(text)
+        if repaired != text:
+            backup = path.with_name(path.name + ".bak")
+            shutil.copy2(path, backup)
+            path.write_text(repaired, encoding="utf-8")
+            console.print(f"Fixed quotes/spaces. The original is saved as {backup}.")
+        else:
+            console.print("No curly quotes or odd spaces found.")
+    try:
+        data = read_config_toml(path)
+    except ConfigFileError as exc:
+        console.print(f"[red]{escape(str(exc))}[/red]")
+        raise SystemExit(1) from None
+    sections = ", ".join(sorted(data)) or "none"
+    console.print(f"[green]OK[/green]: {path} is valid. Sections: {escape(sections)}.")
 
 
 __all__ = ["config"]

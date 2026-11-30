@@ -239,7 +239,18 @@ def main() -> None:
                     _stream.reconfigure(encoding="utf-8", errors="replace")
                 except (AttributeError, OSError):
                     pass
-    cli()
+    try:
+        cli()
+    except ValueError as exc:
+        # A broken config.toml: say where and how to fix it, no traceback.
+        # (Looked up lazily: importing the config module here would change
+        # when other startup errors are reported.)
+        config_module = sys.modules.get("shield.core.config")
+        error_type = getattr(config_module, "ConfigFileError", None)
+        if error_type is None or not isinstance(exc, error_type):
+            raise
+        print(f"\n{exc}\n", file=sys.stderr)
+        raise SystemExit(2) from None
 
 
 __all__ = ["cli", "main"]

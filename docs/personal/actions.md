@@ -70,12 +70,21 @@ shield actions doctor
 
 ## Settings
 
-```toml
-[actions]
-enabled = true         # false: SHIELD can't even propose actions
-email_drafts = true
-email_send = true      # false: drafts only, you send them yourself
-calendar = true        # new events and changes to events
-reminders = true
-expire_hours = 24      # unapproved proposals expire
+Change them with `shield config set` (safer than editing the file by hand):
+
+```bash
+shield config set actions.email_send false
 ```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `actions.enabled` | `true` | `false`: SHIELD can't even propose actions |
+| `actions.email_drafts` | `true` | Drafts that open in Mail |
+| `actions.email_send` | `true` | `false`: drafts only; you send them yourself |
+| `actions.calendar` | `true` | New events and changes to events |
+| `actions.reminders` | `true` | Apple Reminders |
+| `actions.expire_hours` | `24` | Unapproved proposals expire |
+
+If you edit `~/.shield/config.toml` by hand and SHIELD reports it can't read
+it, run `shield config check --fix`. It repairs curly quotes from pasting and
+keeps a `.bak` copy.
