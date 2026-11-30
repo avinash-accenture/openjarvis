@@ -12,7 +12,7 @@ from rich.markdown import Markdown
 from rich.markup import escape
 
 from shield.cli._runtime_panel import runtime_cli_options
-from shield.cli._tool_names import resolve_tool_names
+from shield.cli._tool_names import agent_default_tools, resolve_tool_names
 from shield.cli._voice_chat import VOICE_EXIT, VoiceSession, read_voice_input, speak
 from shield.core.config import load_config
 from shield.core.events import EventBus
@@ -211,6 +211,7 @@ def chat(
                         tools,
                         getattr(config.tools, "enabled", None),
                         getattr(config.agent, "tools", None),
+                        agent_default_tools(agent_key),
                     )
                     if tool_names_list:
                         import shield.tools  # noqa: F401 — trigger registration

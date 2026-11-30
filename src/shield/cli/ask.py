@@ -13,7 +13,7 @@ from rich.console import Console
 from rich.table import Table
 
 from shield.cli._banner import print_banner
-from shield.cli._tool_names import resolve_tool_names
+from shield.cli._tool_names import agent_default_tools, resolve_tool_names
 from shield.cli.hints import hint_no_engine
 from shield.core.config import ShieldConfig, load_config
 from shield.core.events import EventBus, EventType
@@ -1091,6 +1091,7 @@ def ask(
             tool_names,
             getattr(config.tools, "enabled", None),
             getattr(config.agent, "tools", None),
+            agent_default_tools(agent_name),
         )
         try:
             result = _run_agent(

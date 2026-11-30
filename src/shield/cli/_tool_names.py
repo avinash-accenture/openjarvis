@@ -38,3 +38,17 @@ def resolve_tool_names(
             return names
 
     return []
+
+
+def agent_default_tools(agent_name: str | None) -> list[str]:
+    """Tools an agent gets when neither the command line nor config names any.
+
+    The personal agent gets the same read-only mail and calendar tools as
+    the server, so `shield ask -a personal` and `shield chat -a personal`
+    answer from your data like the web app does.
+    """
+    if agent_name != "personal":
+        return []
+    from shield.tools.personal_data import PERSONAL_DATA_TOOLS
+
+    return ["think", "calculator", *PERSONAL_DATA_TOOLS]
