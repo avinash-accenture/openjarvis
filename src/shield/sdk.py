@@ -501,6 +501,9 @@ class Shield:
         # Inject DigestConfig for morning_digest agent
         if agent_name == "morning_digest" and hasattr(self._config, "digest"):
             dc = self._config.digest
+            from shield.core.config import digest_voice
+
+            _digest_voice = digest_voice(self._config)
             section_sources: Dict[str, Any] = {}
             for s in dc.sections:
                 sc = getattr(dc, s, None)
@@ -512,9 +515,9 @@ class Shield:
                     "sections": dc.sections,
                     "section_sources": section_sources,
                     "timezone": dc.timezone,
-                    "voice_id": dc.voice_id,
-                    "voice_speed": dc.voice_speed,
-                    "tts_backend": dc.tts_backend,
+                    "voice_id": _digest_voice[1],
+                    "voice_speed": _digest_voice[2],
+                    "tts_backend": _digest_voice[0],
                     "honorific": dc.honorific,
                     "mail_limit": dc.messages.max_items,
                     "max_minutes": dc.max_minutes,

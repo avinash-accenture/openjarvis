@@ -196,3 +196,28 @@ def test_default_schedule_is_9_10_eastern() -> None:
     config = ShieldConfig()
     assert _scheduled_time(config) == (9, 10)
     assert config.digest.timezone == "America/New_York"
+
+
+def test_briefing_voice_follows_speech_settings() -> None:
+    from shield.core.config import ShieldConfig, digest_voice
+
+    config = ShieldConfig()
+    assert digest_voice(config) == ("macos_say", "Serena", 0.72)
+    config.speech.voice_id = "Kate"
+    assert digest_voice(config) == ("macos_say", "Kate", 0.72)
+    # An explicit [digest] setting still wins.
+    config.digest.voice_id, config.digest.voice_speed = "Martha", 0.8
+    assert digest_voice(config) == ("macos_say", "Martha", 0.8)
+    # Another backend never inherits a macOS voice name.
+    config = ShieldConfig()
+    config.digest.tts_backend = "kokoro"
+    assert digest_voice(config) == ("kokoro", "", 0.72)
+
+
+def test_mac_gets_ollama() -> None:
+    from shield.core.config import GpuInfo, HardwareInfo, recommend_engine
+
+    intel_mac = HardwareInfo(platform="darwin", cpu_brand="Intel Core i9", ram_gb=16)
+    assert recommend_engine(intel_mac) == "ollama"
+    amd = GpuInfo(vendor="amd", name="Radeon Pro 5500M", vram_gb=4)
+    assert recommend_engine(HardwareInfo(platform="darwin", gpu=amd)) == "ollama"

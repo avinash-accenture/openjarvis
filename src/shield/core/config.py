@@ -266,6 +266,12 @@ def detect_hardware() -> HardwareInfo:
 def recommend_engine(hw: HardwareInfo) -> str:
     """Suggest the best inference engine for the detected hardware."""
     gpu = hw.gpu
+    # Intel Macs: Ollama, which SHIELD's briefing and setup guide are built
+    # around (llama.cpp or Lemonade would be suggested otherwise).
+    if hw.platform.lower() in {"darwin", "macos"} and (
+        gpu is None or gpu.vendor != "apple"
+    ):
+        return "ollama"
     if gpu is None:
         return "llamacpp"
     if gpu.vendor == "apple":
@@ -1827,9 +1833,11 @@ class DigestConfig:
         default_factory=lambda: ["github", "financial", "music", "fitness"]
     )
     honorific: str = "sir"
+    # Empty / 0 = the same as [speech] (macOS say, Serena, 0.72). Set them
+    # only to give the briefing a different voice from chat replies.
     voice_id: str = ""
-    voice_speed: float = 1.0
-    tts_backend: str = "cartesia"
+    voice_speed: float = 0.0
+    tts_backend: str = ""
     # Spoken-length budget for the deterministic Messages/Calendar briefing.
     max_minutes: float = 5.0
     # Grounding-checked local-model summaries for up to this many emails.
@@ -2637,3 +2645,19 @@ __all__ = [
     "recommend_model",
     "validate_config_key",
 ]
+
+
+def digest_voice(config: "ShieldConfig") -> tuple[str, str, float]:
+    """(tts_backend, voice_id, speed) for the briefing.
+
+    ``[digest]`` values win when set; otherwise ``[speech]`` is used. A voice
+    id is only inherited together with its backend, because voice ids are
+    not portable between backends.
+    """
+    digest, speech = config.digest, config.speech
+    backend = digest.tts_backend or speech.tts_backend or "macos_say"
+    voice = digest.voice_id or (
+        speech.voice_id if backend == (speech.tts_backend or "macos_say") else ""
+    )
+    speed = float(digest.voice_speed or speech.voice_speed or 1.0)
+    return backend, voice, speed

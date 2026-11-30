@@ -176,7 +176,10 @@ def run(play: bool, notify: bool, catch_up: bool, wait_for_ollama: int) -> None:
             if not metadata.get("collect_ok", False):
                 problems.append("data collection failed")
             if not metadata.get("tts_ok", False):
-                problems.append("audio was not generated")
+                reason = str(metadata.get("tts_error") or "").strip()
+                problems.append(
+                    "audio was not generated" + (f": {reason}" if reason else "")
+                )
             status.update(
                 {
                     "ok": not problems,

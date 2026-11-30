@@ -186,6 +186,9 @@ class QueryOrchestrator:
 
         if agent_name == "morning_digest" and hasattr(s.config, "digest"):
             dc = s.config.digest
+            from shield.core.config import digest_voice
+
+            _digest_voice = digest_voice(s.config)
             section_sources = {}
             for sec in dc.sections:
                 sc = getattr(dc, sec, None)
@@ -197,9 +200,9 @@ class QueryOrchestrator:
                     "sections": dc.sections,
                     "section_sources": section_sources,
                     "timezone": dc.timezone,
-                    "voice_id": dc.voice_id,
-                    "voice_speed": dc.voice_speed,
-                    "tts_backend": dc.tts_backend,
+                    "voice_id": _digest_voice[1],
+                    "voice_speed": _digest_voice[2],
+                    "tts_backend": _digest_voice[0],
                     "honorific": dc.honorific,
                 }
             )

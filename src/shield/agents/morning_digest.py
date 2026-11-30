@@ -464,6 +464,9 @@ class MorningDigestAgent(ToolUsingAgent):
                 "audio_path": audio_path,
                 "sources_used": sources,
                 "tts_ok": bool(tts_result.success),
+                "tts_error": (
+                    "" if tts_result.success else str(tts_result.content)[:300]
+                ),
                 "collect_ok": bool(collect_result.success),
                 **extra,
             },
