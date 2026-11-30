@@ -2311,6 +2311,14 @@ def generate_minimal_toml(
             f'# host = "http://localhost:11434"  '
             f"# set to remote URL if engine runs elsewhere\n"
         )
+    if engine == "ollama":
+        engine_host_section += (
+            "num_ctx = 16384     # 8192 on 8 GB Macs\n"
+            'keep_alive = "30m"  # keep the model loaded between questions\n'
+        )
+    # No [tools] section on purpose: the server then gives the personal
+    # agent its read-only mail and calendar tools. Setting [tools] enabled
+    # replaces that list.
     return f"""\
 # SHIELD configuration
 # Hardware: {hw.cpu_brand} ({hw.cpu_count} cores, {hw.ram_gb} GB RAM){gpu_comment}
@@ -2324,9 +2332,22 @@ default_model = "{model}"
 
 [agent]
 default_agent = "simple"
+context_from_memory = false
 
-[tools]
-enabled = ["code_interpreter", "web_search", "file_read", "shell_exec"]
+[server]
+agent = "personal"            # read-only mail and calendar assistant
+
+[security]
+local_only_inference = true   # never send prompts to a cloud model
+
+[speech]
+tts_backend = "macos_say"
+voice_id = "Serena"           # British English, female
+voice_speed = 0.72
+
+[digest]
+schedule = "10 9 * * *"       # 9:10 every day
+timezone = "America/New_York"
 """
 
 

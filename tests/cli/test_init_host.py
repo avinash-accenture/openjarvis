@@ -115,3 +115,20 @@ class TestGenerateTomlHost:
             hw, engine="ollama", host="http://remote:11434"
         )
         assert "http://remote:11434" in toml_str
+
+
+def test_minimal_config_is_a_working_personal_setup() -> None:
+    import tomllib
+
+    from shield.core.config import HardwareInfo
+
+    text = generate_minimal_toml(HardwareInfo(platform="darwin"))
+    data = tomllib.loads(text)
+    assert data["engine"]["default"] == "ollama"
+    assert data["engine"]["ollama"]["keep_alive"] == "30m"
+    assert data["server"]["agent"] == "personal"
+    assert data["security"]["local_only_inference"] is True
+    assert data["speech"]["voice_id"] == "Serena"
+    assert data["digest"]["schedule"] == "10 9 * * *"
+    # A [tools] list would replace the personal agent's mail/calendar tools.
+    assert "tools" not in data
