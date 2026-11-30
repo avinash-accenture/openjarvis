@@ -1800,6 +1800,17 @@ class MailConfig:
 
 
 @dataclass
+class MemoriesConfig:
+    """Phase 6: what SHIELD remembers about you (~/.shield/personal_memory.db)."""
+
+    enabled: bool = True
+    # Bring relevant memories into each conversation automatically.
+    auto_context: bool = True
+    # At most this many memories are added to a conversation.
+    max_context: int = 5
+
+
+@dataclass
 class ActionsConfig:
     """Controlled actions: the assistant proposes, only you approve."""
 
@@ -1912,6 +1923,7 @@ class ShieldConfig:
     mail: MailConfig = field(default_factory=MailConfig)
     calendar: CalendarConfig = field(default_factory=CalendarConfig)
     actions: ActionsConfig = field(default_factory=ActionsConfig)
+    memories: MemoriesConfig = field(default_factory=MemoriesConfig)
     proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
     mining: Optional["MiningConfig"] = None
 
@@ -2322,6 +2334,7 @@ def load_config(path: Optional[Path] = None) -> ShieldConfig:
             "mail",
             "calendar",
             "actions",
+            "memories",
             "proactive",
             "memory_files",
             "system_prompt",
@@ -2447,6 +2460,9 @@ voice_speed = 0.72
 [digest]
 schedule = "10 9 * * *"       # 9:10 every day
 timezone = "America/New_York"
+
+[memories]                    # what SHIELD remembers; see the Memory page
+enabled = true
 
 [actions]                     # SHIELD proposes; nothing runs until you approve
 enabled = true

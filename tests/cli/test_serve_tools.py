@@ -65,6 +65,9 @@ def test_serve_defaults_tools_when_no_selection_is_configured():
         "propose_calendar_event",
         "propose_event_change",
         "propose_reminder",
+        "remember",
+        "recall_memory",
+        "forget_memory",
     }
     assert "web_search" not in allowed
     assert explicit is False

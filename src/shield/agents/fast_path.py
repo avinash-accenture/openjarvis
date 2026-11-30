@@ -355,6 +355,111 @@ def _mail_line(ref: Any) -> str:
     )
 
 
+# ---------------------------------------------------------------------------
+# Memory (Phase 6): "remember that ...", "what do you remember", "forget ..."
+# ---------------------------------------------------------------------------
+
+_REMEMBER_THAT = re.compile(
+    r"^(?:please\s+|can you\s+|could you\s+)?"
+    r"(?:remember|keep in mind|make a note|note|don'?t forget)"
+    r"(?:\s+that|\s*:|\s*,)?\s+(?P<text>.+?)[.!]*$",
+    re.IGNORECASE,
+)
+_RECALL = re.compile(
+    r"^(?:what|anything)\s+(?:else\s+)?(?:do|did|have)\s+you\s+"
+    r"(?:remember|know|remembered|noted)(?:ed)?"
+    r"(?:\s+(?:about|on|regarding)\s+(?P<topic>.+?))?\s*\??$",
+    re.IGNORECASE,
+)
+_FORGET = re.compile(
+    r"^(?:please\s+)?(?:forget|(?:delete|remove|erase)\s+(?:the\s+|that\s+)?"
+    r"memor(?:y|ies))\s+(?:that\s+|about\s+|of\s+|what you know about\s+)?"
+    r"(?P<what>.+?)[.!]*$",
+    re.IGNORECASE,
+)
+
+
+def _memory_enabled() -> bool:
+    try:
+        from shield.core.config import load_config
+
+        return bool(load_config().memories.enabled)
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _memory_answer(question: str) -> Optional[FastAnswer]:
+    from shield.personal_memory import MemoryRefused, get_store
+    from shield.tools.memory_tools import describe
+
+    q = question.strip()
+    remember = _REMEMBER_THAT.match(q)
+    recall = _RECALL.match(q)
+    forget = _FORGET.match(q)
+    if not (remember or recall or forget) or not _memory_enabled():
+        return None
+    store = get_store()
+
+    if remember:
+        text = remember.group("text").strip()
+        # "remember to call mum" is a reminder, not a memory.
+        if text.lower().startswith("to ") or q.endswith("?"):
+            return None
+        try:
+            memory = store.add(
+                text, source="you", trusted=True, provenance={"question": q[:500]}
+            )
+        except MemoryRefused as exc:
+            return FastAnswer(str(exc), "memory")
+        pin = " I'll keep this in mind in every conversation." if memory.pinned else ""
+        return FastAnswer(
+            f"Got it, I'll remember: {memory.text} [{memory.ref}].{pin} "
+            "You can see or change it on the Memory page.",
+            "memory",
+            [memory.ref],
+        )
+
+    if recall:
+        topic = (recall.group("topic") or "").strip()
+        if topic and topic.lower() not in {"me", "myself", "us"}:
+            found = store.search(topic, limit=8)
+        else:
+            found = store.list("active", limit=20)
+        if not found:
+            what = f" about {topic}" if topic else ""
+            return FastAnswer(f"I don't have anything remembered{what}.", "memory")
+        store.mark_used(found)
+        return FastAnswer(
+            "Here's what I remember:\n" + "\n".join(f"- {describe(m)}" for m in found),
+            "memory",
+            [m.ref for m in found],
+        )
+
+    what = forget.group("what").strip() if forget else ""
+    by_id = re.fullmatch(r"\[?k(\d+)\]?", what, re.IGNORECASE)
+    if by_id:
+        memory = store.get(int(by_id.group(1)))
+        if memory is None:
+            return FastAnswer(f"There's no memory {what}.", "memory")
+        store.delete(memory.id, source="you")
+        return FastAnswer(f"Forgotten: {memory.text}", "memory")
+    if what.lower() in {"it", "that", "this", "everything"} or not what:
+        return None  # ambiguous: let the agent ask
+    matches = store.search(what, limit=5, include_suggested=True)
+    if not matches:
+        return FastAnswer(f"I don't have anything remembered about {what}.", "memory")
+    if len(matches) == 1:
+        store.delete(matches[0].id, source="you")
+        return FastAnswer(f"Forgotten: {matches[0].text}", "memory")
+    listing = "\n".join(f"- {describe(m)}" for m in matches)
+    return FastAnswer(
+        'Which one should I forget? Say for example "forget '
+        f'{matches[0].ref}".\n{listing}',
+        "memory",
+        [m.ref for m in matches],
+    )
+
+
 #: Requests to do something (Phase 5 actions) are left to the agent.
 _ACTION_COMMAND = re.compile(
     r"^(?:hey\s+\w+[,\s]+)?(?:please\s+|can you\s+|could you\s+|would you\s+|"
@@ -376,6 +481,9 @@ def answer(
     if not q or len(q) > 300:
         return None
     lowered = q.lower()
+    remembered = _memory_answer(q)
+    if remembered is not None:
+        return remembered
     if _ACTION_COMMAND.search(lowered):
         return None  # "send/schedule/remind ..." needs the agent to propose it
     try:

@@ -72,6 +72,10 @@ DEFAULT_ALLOWED_TOOLS: FrozenSet[str] = frozenset(
         "propose_calendar_event",
         "propose_event_change",
         "propose_reminder",
+        # Phase 6: local memory. Email-derived facts are only suggestions.
+        "remember",
+        "recall_memory",
+        "forget_memory",
         # Read-only views of the approval queue
         "get_pending_actions",
         "check_permission",

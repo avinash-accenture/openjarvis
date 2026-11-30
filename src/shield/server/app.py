@@ -485,6 +485,9 @@ def create_app(
     from shield.server.action_routes import router as action_router
 
     app.include_router(action_router)
+    from shield.server.memory_routes import router as memory_router
+
+    app.include_router(memory_router)
     app.include_router(upload_router)
     app.include_router(research_router)
     app.include_router(analytics_router)

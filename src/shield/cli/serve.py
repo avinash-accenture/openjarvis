@@ -46,6 +46,10 @@ _DEFAULT_TOOLS = frozenset(
         "propose_calendar_event",
         "propose_event_change",
         "propose_reminder",
+        # Phase 6: local memory (trust rules enforced in the tools).
+        "remember",
+        "recall_memory",
+        "forget_memory",
     }
 )
 

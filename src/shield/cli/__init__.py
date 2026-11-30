@@ -227,6 +227,10 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
 
     cli.add_command(actions, "actions")
 
+    from shield.cli.memories_cmd import memories
+
+    cli.add_command(memories, "memories")
+
 
 def main() -> None:
     """Entry point registered as ``shield`` console script."""

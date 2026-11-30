@@ -1303,3 +1303,61 @@ export async function cancelShieldAction(id: string): Promise<ShieldAction> {
   if (!res.ok) throw await actionError(res);
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// SHIELD memory (Phase 6): what SHIELD remembers, under your control.
+// ---------------------------------------------------------------------------
+
+export interface ShieldMemory {
+  id: number;
+  ref: string;
+  text: string;
+  category: string;
+  status: 'active' | 'suggested' | string;
+  source: string;
+  pinned: boolean;
+  sensitive: boolean;
+  created_at: string;
+  updated_at: string;
+  provenance: { question?: string; channel?: string; after_reading_email?: boolean };
+  last_used_at: string;
+  use_count: number;
+  versions: { text: string; source: string; replaced_at: string }[];
+}
+
+export async function fetchMemories(q = ''): Promise<ShieldMemory[]> {
+  const res = await apiFetch(`/api/memories${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  if (!res.ok) throw await actionError(res);
+  return (await res.json()).memories || [];
+}
+
+export async function addMemory(text: string, category = ''): Promise<ShieldMemory> {
+  const res = await apiFetch('/api/memories', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, category }),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function editMemory(id: number, changes: { text?: string; pinned?: boolean }): Promise<ShieldMemory> {
+  const res = await apiFetch(`/api/memories/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function acceptMemory(id: number): Promise<ShieldMemory> {
+  const res = await apiFetch(`/api/memories/${id}/accept`, { method: 'POST' });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function deleteMemory(id: number): Promise<void> {
+  const res = await apiFetch(`/api/memories/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw await actionError(res);
+}

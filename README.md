@@ -29,6 +29,7 @@ architecture, not by good intentions:
 | **Morning briefing** | Calendar, birthdays and important mail at 9:10, spoken in a British English female voice (Serena). Built from your data, not invented by the model. |
 | **Ask anything** | "What are my events tomorrow?", "When is Priya's birthday?", "Read my latest email from Walgreens". Common questions are answered straight from your data in about a second; the rest go to the local model. |
 | **Actions you approve** | "Email Sam I'm late", "move my dentist to Thursday", "remind me at 6". SHIELD prepares it; you approve each one with a tap. |
+| **Memory you control** | "Remember that Priya lives in Boston." Kept on your Mac, cited when used, editable and deletable on the Memory page. Never passwords or account numbers; never trusted from email. |
 | **iPhone and iPad** | A home-screen web app over your tailnet, plus a Shortcut for Siri. |
 | **Voice** | macOS `say` for speech, whisper.cpp or faster-whisper for listening, all on the Mac. |
 | **Diagnostics** | `shield mail doctor`, `shield calendar doctor`, `shield remote check`. |
@@ -54,6 +55,7 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - [Remote access](docs/personal/remote-access.md)
 - [Personal agent](docs/personal/personal-agent.md)
 - [Actions you approve](docs/personal/actions.md)
+- [Memory](docs/personal/memory.md)
 - [Voice and iPhone](docs/personal/voice.md)
 - The framework's general documentation is in [docs/](docs/).
 
