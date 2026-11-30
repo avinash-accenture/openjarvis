@@ -101,15 +101,46 @@ def _provenance_warnings() -> Tuple[List[str], Dict[str, Any]]:
     return warnings, provenance
 
 
+def _notify(summary: str) -> None:
+    """A local Mac notification (Notification Center); never blocks."""
+    import subprocess
+    import sys
+
+    if sys.platform != "darwin" or not getattr(_settings(), "notify", True):
+        return
+    try:
+        subprocess.Popen(  # values as arguments, not script text
+            [
+                "osascript",
+                "-e",
+                "on run argv",
+                "-e",
+                'display notification (item 1 of argv) with title "SHIELD" '
+                'subtitle "Waiting for your approval"',
+                "-e",
+                "end run",
+                summary[:200],
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        pass
+
+
 def _store_proposal(
     tool: str, kind: str, payload: Dict, summary: str, warnings: List[str]
 ) -> ToolResult:
     from shield.actions.store import get_store
 
     turn_warnings, provenance = _provenance_warnings()
-    action = get_store().propose(
+    store = get_store()
+    before = {a.id for a in store.list(["pending"], limit=200)}
+    action = store.propose(
         kind, payload, summary, warnings=turn_warnings + warnings, provenance=provenance
     )
+    if action.id not in before:
+        _notify(summary)
     return ToolResult(
         tool_name=tool,
         content=(

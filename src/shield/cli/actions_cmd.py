@@ -166,7 +166,24 @@ def doctor_cmd() -> None:
     from shield.core.config import load_config
 
     console = Console()
-    settings = load_config().actions
+    config = load_config()
+    settings = config.actions
+    from shield.cli._tool_names import resolve_tool_names
+
+    configured = resolve_tool_names(None, config.tools.enabled, config.agent.tools)
+    if configured:
+        from shield.tools.action_tools import ACTION_TOOLS
+        from shield.tools.personal_data import PERSONAL_DATA_TOOLS
+
+        missing = [n for n in (*PERSONAL_DATA_TOOLS, *ACTION_TOOLS) if n not in configured]
+        if missing:
+            console.print(
+                "[red]Your config's \\[tools] enabled list leaves out "
+                f"{len(missing)} of the assistant's mail, calendar and action "
+                "tools, so it can't read your data or propose actions.[/red] "
+                "Remove that line from ~/.shield/config.toml (SHIELD then uses "
+                "its safe default set), then run: shield remote install-server"
+            )
     console.print(
         f"Actions: {'on' if settings.enabled else 'off'} "
         f"(drafts {settings.email_drafts}, send {settings.email_send}, "

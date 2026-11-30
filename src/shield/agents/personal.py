@@ -150,6 +150,39 @@ def _recent_turns(messages: List[Message], keep: int) -> List[Message]:
     return system + trimmed + latest
 
 
+_CLAIMS_DONE = re.compile(
+    r"\b(sent|scheduled|booked|added|created|moved|updated|rescheduled|"
+    r"set up|reminder (?:is )?set|i've set|i have set|done)\b",
+    re.IGNORECASE,
+)
+
+
+def _flag_unprepared_action(question: str, result: AgentResult) -> AgentResult:
+    """Correct a reply that sounds done when no action was prepared.
+
+    A small model sometimes answers "I've added it" without calling a
+    propose_ tool. Nothing would then happen, so say so plainly.
+    """
+    from shield.actions.context import ACTION_REQUEST
+
+    if not ACTION_REQUEST.search(question or ""):
+        return result
+    proposed = any(
+        r.tool_name.startswith("propose_") and r.success
+        for r in result.tool_results or []
+    )
+    text = result.content or ""
+    if proposed or not _CLAIMS_DONE.search(text) or text.rstrip().endswith("?"):
+        return result
+    result.content = (
+        f"{text.rstrip()}\n\nNote: nothing was actually prepared, so nothing "
+        'will happen. Ask again, for example "Remind me to call mum at 6pm '
+        'tomorrow", and approve it from the bell.'
+    )
+    result.metadata = {**(result.metadata or {}), "unprepared_action": True}
+    return result
+
+
 def personal_instructions(now: datetime) -> str:
     return (
         f"{PERSONAL_RULES}\n\nReference dates (use only for personal-data "
@@ -234,7 +267,8 @@ class PersonalAssistantAgent(OrchestratorAgent):
                     turns=0,
                     metadata={"fast_path": quick.intent, "sources": quick.sources},
                 )
-        return super().run(input, context, **kwargs)
+        result = super().run(input, context, **kwargs)
+        return _flag_unprepared_action(input, result)
 
     def _fast_path_enabled(self) -> bool:
         """On unless disabled in config or the personal tools are not allowed.

@@ -8,6 +8,7 @@ found in the TOML file.
 from __future__ import annotations
 
 import functools
+import logging
 import os
 import platform
 import shutil
@@ -1812,6 +1813,8 @@ class ActionsConfig:
     reminders: bool = True
     # Unapproved proposals expire after this many hours.
     expire_hours: float = 24.0
+    # Show a Mac notification when something is waiting for approval.
+    notify: bool = True
 
 
 @dataclass
@@ -2105,6 +2108,10 @@ def _apply_toml_section(target: Any, section: Dict[str, Any]) -> None:
                 setattr(target, key, value)
 
 
+#: What older `shield init` wrote under [tools] enabled (see _migrate_toml_data).
+LEGACY_INIT_TOOLS = ("code_interpreter", "web_search", "file_read", "shell_exec")
+
+
 def _migrate_toml_data(data: Dict[str, Any], cfg: "ShieldConfig") -> None:
     """Migrate old-format TOML keys to new structure in-place.
 
@@ -2136,6 +2143,17 @@ def _migrate_toml_data(data: Dict[str, Any], cfg: "ShieldConfig") -> None:
                 data.setdefault("agent", {}).setdefault(
                     "context_from_memory",
                     storage_sub.pop("context_injection"),
+                )
+            # Older `shield init` wrote this list without asking. It replaced
+            # the personal assistant's mail, calendar and action tools, so an
+            # exact match is treated as "not chosen" and dropped.
+            enabled = tools_data.get("enabled")
+            if isinstance(enabled, list) and sorted(enabled) == sorted(
+                LEGACY_INIT_TOOLS
+            ):
+                tools_data.pop("enabled")
+                logging.getLogger(__name__).info(
+                    "Ignoring the old default [tools] enabled list from shield init."
                 )
 
 

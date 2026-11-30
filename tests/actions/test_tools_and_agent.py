@@ -279,3 +279,42 @@ def test_action_requests_skip_the_fast_path_and_get_action_tools() -> None:
     )
     assert "propose_email" not in relevant_tool_names("what is 17 times 23?", names)
     assert "propose_email" not in relevant_tool_names("any unread email?", names)
+
+
+def test_old_init_tools_list_is_ignored(tmp_path) -> None:
+    from shield.core.config import load_config
+
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        '[tools]\nenabled = ["code_interpreter", "web_search", "file_read", "shell_exec"]\n'
+    )
+    load_config.cache_clear()
+    assert not load_config(cfg).tools.enabled
+    cfg.write_text('[tools]\nenabled = ["think", "calculator"]\n')
+    load_config.cache_clear()
+    assert "think" in str(load_config(cfg).tools.enabled)
+    load_config.cache_clear()
+
+
+def test_reply_claiming_done_without_a_proposal_is_corrected() -> None:
+    from shield.agents.personal import PersonalAssistantAgent
+
+    engine = MagicMock()
+    engine.generate.return_value = _reply("Done! I've set a reminder for 6pm.")
+    agent = PersonalAssistantAgent(engine, "m", tools=[])
+    agent._fast_path_enabled = lambda: False
+    result = agent.run("remind me to call mum at 6pm")
+    assert "nothing was actually prepared" in result.content
+    # Questions back to the user, and non-action requests, are left alone.
+    engine.generate.return_value = _reply("What time should I set it for?")
+    assert "nothing" not in agent.run("remind me to call mum").content
+    engine.generate.return_value = _reply("You added 3 events last week.")
+    assert "nothing" not in agent.run("what did I do last week").content
+
+
+def test_new_proposal_posts_one_mac_notification(store, monkeypatch) -> None:
+    sent = []
+    monkeypatch.setattr("shield.tools.action_tools._notify", sent.append)
+    ProposeReminderTool().execute(title="Call mum")
+    ProposeReminderTool().execute(title="Call mum")  # same pending one: no repeat
+    assert sent == ["Remind you: 'Call mum'"]
