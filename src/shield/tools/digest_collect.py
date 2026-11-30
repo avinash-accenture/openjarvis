@@ -972,6 +972,24 @@ class DigestCollectTool(BaseTool):
                 if unacted_only and source == "imessage":
                     docs = _filter_unanswered_threads(docs)
 
+                if source == "apple_mail":
+                    # The reader records why it could not read (no Full Disk
+                    # Access, a missing account folder, ...) instead of
+                    # raising; without this, a failure reads as "no email".
+                    problems = []
+                    reader_error = getattr(connector, "_error", None)
+                    if isinstance(reader_error, str) and reader_error:
+                        problems.append(reader_error)
+                    stats = getattr(connector, "account_stats", None)
+                    stats = stats if isinstance(stats, dict) else {}
+                    for account_name, account in stats.items():
+                        if isinstance(account, dict) and account.get("error"):
+                            problems.append(f"{account_name}: {account['error']}")
+                    errors.extend(f"Apple Mail: {problem}" for problem in problems)
+                    if problems and not docs:
+                        failed_sources.append(source)
+                        continue
+
                 if unacted_only and source == "gcalendar":
                     docs = _filter_pending_invites(docs)
 

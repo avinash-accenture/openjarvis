@@ -468,3 +468,53 @@ def test_remove_email_css(content, expected):
     from shield.tools.digest_collect import _remove_email_css
 
     assert _remove_email_css(content) == expected
+
+
+class _UnreadableMail:
+    """Apple Mail reader that records an error instead of raising."""
+
+    def __init__(self, *args, error="", account_error="", **kwargs):
+        self._error = error
+        self.account_stats = (
+            {"Work": {"fetched": 0, "error": account_error}} if account_error else {}
+        )
+
+    def is_connected(self):
+        return True
+
+    def sync(self, **kwargs):
+        return iter(())
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [
+        (
+            {"error": "Could not open the local Apple Mail database."},
+            "Apple Mail: Could not open the local Apple Mail database.",
+        ),
+        (
+            {"account_error": "Account folder not found in Apple Mail."},
+            "Apple Mail: Work: Account folder not found in Apple Mail.",
+        ),
+    ],
+)
+def test_unreadable_mail_is_a_failure_not_an_empty_inbox(kwargs, expected):
+    from shield.tools.digest_collect import DigestCollectTool
+
+    reader = lambda *a, **k: _UnreadableMail(**kwargs)  # noqa: E731
+    with patch.object(ConnectorRegistry, "contains", return_value=True):
+        with patch.object(ConnectorRegistry, "get", return_value=reader):
+            result = DigestCollectTool().execute(sources=["apple_mail"], hours_back=24)
+    assert result.metadata["sources_failed"] == ["apple_mail"]
+    assert expected in result.metadata["errors"]
+
+
+def test_empty_inbox_without_errors_is_not_a_failure():
+    from shield.tools.digest_collect import DigestCollectTool
+
+    reader = lambda *a, **k: _UnreadableMail()  # noqa: E731
+    with patch.object(ConnectorRegistry, "contains", return_value=True):
+        with patch.object(ConnectorRegistry, "get", return_value=reader):
+            result = DigestCollectTool().execute(sources=["apple_mail"], hours_back=24)
+    assert result.metadata["sources_failed"] == []

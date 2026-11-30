@@ -175,6 +175,7 @@ def run(play: bool, notify: bool, catch_up: bool, wait_for_ollama: int) -> None:
             problems = []
             if not metadata.get("collect_ok", False):
                 problems.append("data collection failed")
+            problems.extend(str(e) for e in metadata.get("collect_errors") or [])
             if not metadata.get("tts_ok", False):
                 reason = str(metadata.get("tts_error") or "").strip()
                 problems.append(

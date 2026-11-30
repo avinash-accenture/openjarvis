@@ -468,6 +468,9 @@ class MorningDigestAgent(ToolUsingAgent):
                     "" if tts_result.success else str(tts_result.content)[:300]
                 ),
                 "collect_ok": bool(collect_result.success),
+                "collect_errors": list(
+                    (collect_result.metadata or {}).get("errors") or []
+                )[:5],
                 **extra,
             },
         )
