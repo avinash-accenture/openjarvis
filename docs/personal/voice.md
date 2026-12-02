@@ -63,41 +63,36 @@ Two ways:
 
 - **iPhone keyboard dictation** (no setup): tap the microphone on the keyboard
   while typing in the chat box.
-- **The app's microphone button**: records on the phone, transcribes on your
-  Mac with whisper.cpp. Setup on the Mac (once):
+- **The app's microphone button and talk mode**: the phone records, your Mac
+  transcribes with whisper.cpp. Nothing leaves your devices. Setup on the
+  Mac (once):
 
-  ```bash
-  xcode-select --install
-  ```
+  1. Install whisper.cpp from Homebrew:
+     ```bash
+     brew install whisper-cpp
+     ```
+  2. Download the English speech model (about 140 MB; a one-time public file):
+     ```bash
+     mkdir -p ~/.shield/models && curl -L -o ~/.shield/models/ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin
+     ```
+  3. Point SHIELD at it:
+     ```bash
+     uv run shield config set speech.backend whisper_cpp
+     ```
+     ```bash
+     uv run shield config set speech.whisper_cpp_binary "$(which whisper-cli)"
+     ```
+  4. Restart the server so it picks this up:
+     ```bash
+     uv run shield remote install-server
+     ```
+  5. Check: in the app, **Settings → Speech → Backend status** should be
+     green.
 
-  ```bash
-  git clone https://github.com/ggml-org/whisper.cpp ~/Documents/whisper.cpp
-  ```
-
-  ```bash
-  cd ~/Documents/whisper.cpp && cmake -B build && cmake --build build -j --config Release
-  ```
-
-  ```bash
-  sh ./models/download-ggml-model.sh base.en && mkdir -p ~/.shield/models && cp models/ggml-base.en.bin ~/.shield/models/
-  ```
-
-  If `cmake` is missing, install it with `brew install cmake` (or
-  `pip install cmake`). The model download is a one-time public file. Then:
-
-  ```bash
-  uv run shield config set speech.backend whisper_cpp
-  ```
-  ```bash
-  uv run shield config set speech.whisper_cpp_binary ~/Documents/whisper.cpp/build/bin/whisper-cli
-  ```
-
-  Restart the server (`shield remote install-server`). Safari's recordings are
-  converted with macOS's own `afconvert`; Chrome on the Mac records WebM, which
-  also needs `brew install ffmpeg`.
-
-  (`faster-whisper`, the default engine, needs onnxruntime, which has no
-  builds for Intel Macs on macOS 12; whisper.cpp does not need it.)
+  For better accuracy (slower), use `ggml-small.en.bin` (about 470 MB) the
+  same way and set `speech.whisper_cpp_model` to its path. Safari's
+  recordings are converted with macOS's own `afconvert`; Chrome on the Mac
+  records WebM, which also needs `brew install ffmpeg`.
 
 ## 5. The app on your iPhone
 

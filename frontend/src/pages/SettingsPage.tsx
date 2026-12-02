@@ -692,8 +692,8 @@ export function SettingsPage() {
             </SettingRow>
             {!speechBackendAvailable && speechBackendAvailable !== null && (
               <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
-                Set up a speech backend to use voice input.
-                See the <a href="https://github.com/avinash-accenture/SHIELD/user-guide/tools/" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)' }}>documentation</a> for details.
+                Set up speech-to-text on your Mac (whisper.cpp) to use the mic and talk mode.
+                See the <a href="https://github.com/avinash-accenture/SHIELD/blob/main/docs/personal/voice.md#4-asking-by-voice" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)' }}>voice setup guide</a>.
               </div>
             )}
           </Section>

@@ -271,6 +271,9 @@ def build_server_plist(*, shield_path: str, working_dir: str, log_dir: str) -> b
             "EnvironmentVariables": {
                 "SHIELD_NO_UPDATE_CHECK": "1",
                 "SHIELD_WAIT_FOR_ENGINE": "180",
+                # launchd's default PATH lacks Homebrew, where whisper-cli
+                # and ffmpeg usually live.
+                "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
             },
             "StandardOutPath": str(Path(log_dir) / "server.log"),
             "StandardErrorPath": str(Path(log_dir) / "server.err.log"),
