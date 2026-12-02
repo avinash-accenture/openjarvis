@@ -155,7 +155,23 @@ def install(no_tailscale: bool) -> None:
     ctx.invoke(install_schedule, at="")
     console.print("[green]✓[/green] Morning briefing scheduled, with a catch-up at login.")
 
-    # 4. Tailscale
+    # 4. Mail: SHIELD reads what the Mail app downloads, so keep it open.
+    if any(item.lower() == "mail" for item in items):
+        console.print("[green]✓[/green] Mail is already in Login Items.")
+    else:
+        code, out = _osascript(
+            'tell application "System Events" to make login item at end with '
+            'properties {path:"/System/Applications/Mail.app", hidden:true}'
+        )
+        if code == 0:
+            console.print("[green]✓[/green] Mail opens (hidden) at login, so new mail keeps arriving.")
+        else:
+            console.print(
+                "[yellow]![/yellow] Couldn't add Mail to Login Items. Add it in System "
+                "Settings > General > Login Items; SHIELD only sees mail Mail has downloaded."
+            )
+
+    # 5. Tailscale
     if not no_tailscale:
         if not Path(_TAILSCALE_APP).exists():
             console.print("[yellow]![/yellow] Tailscale isn't installed in /Applications; skipped.")
@@ -249,6 +265,26 @@ def health() -> None:
             running = False
     line(running, "Tailscale connected" if binary else "Tailscale not found")
 
+    try:
+        from shield.connectors import apple_mail
+
+        conn = apple_mail._open_mail_db()
+        if conn is not None:
+            try:
+                mail_time = apple_mail.MailTime.detect(conn)
+            finally:
+                conn.close()
+            if mail_time.newest:
+                import time as _time
+
+                hours = (_time.time() - mail_time.to_unix(mail_time.newest)) / 3600
+                line(
+                    hours < 6,
+                    f"Mail downloading (newest message {hours:.0f} h ago)"
+                    + ("" if hours < 6 else ": open Mail and take accounts online"),
+                )
+    except Exception:  # noqa: BLE001
+        pass
     line(loaded(BRIEFING_LABEL), "Morning briefing scheduled")
     last = read_status()
     if last:

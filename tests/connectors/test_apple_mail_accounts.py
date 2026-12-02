@@ -173,3 +173,46 @@ def test_mail_name_saves_a_spoken_name(monkeypatch) -> None:
     assert names == {"4655EC78-05D9": "Personal Gmail", "08566F59-1AC8": "Work Gmail"}
     assert runner.invoke(mail, ["name", "Yahoo", "x"]).exit_code != 0
     load_config.cache_clear()
+
+
+def test_names_come_from_the_parent_account(tmp_path) -> None:
+    """The Description you type lives on the parent account record."""
+    from shield.connectors.apple_mail_accounts import account_display_names, account_usernames
+
+    db = tmp_path / "Accounts4.sqlite"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE ZACCOUNT (Z_PK INTEGER PRIMARY KEY, ZIDENTIFIER TEXT, "
+        "ZACCOUNTDESCRIPTION TEXT, ZUSERNAME TEXT, ZPARENTACCOUNT INTEGER)"
+    )
+    conn.executemany(
+        "INSERT INTO ZACCOUNT VALUES (?, ?, ?, ?, ?)",
+        [
+            (1, "PARENT-1", "Personal Gmail", "avi@gmail.example", None),
+            (2, "4655EC78", None, None, 1),  # Mail's folder id: the child
+            (3, "9F267112", "Avi Outlook", "avi@outlook.example", None),
+        ],
+    )
+    conn.commit()
+    conn.close()
+    assert account_display_names(db)["4655EC78"] == "Personal Gmail"
+    assert account_usernames(db)["4655EC78"] == "avi@gmail.example"
+    assert account_display_names(db)["9F267112"] == "Avi Outlook"
+
+
+def test_address_hint_from_recipients() -> None:
+    from shield.connectors.apple_mail_accounts import account_address_hint
+
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(
+        """
+        CREATE TABLE messages (ROWID INTEGER PRIMARY KEY, mailbox INTEGER);
+        CREATE TABLE addresses (ROWID INTEGER PRIMARY KEY, address TEXT);
+        CREATE TABLE recipients (ROWID INTEGER PRIMARY KEY, message INTEGER, address INTEGER, type INTEGER);
+        INSERT INTO addresses VALUES (1, 'me@yahoo.example'), (2, 'friend@x.example');
+        INSERT INTO messages VALUES (1, 7), (2, 7), (3, 7), (4, 8);
+        INSERT INTO recipients VALUES (1, 1, 1, 0), (2, 2, 1, 0), (3, 3, 2, 0), (4, 3, 1, 1), (5, 4, 2, 0);
+        """
+    )
+    assert account_address_hint(conn, [7]) == "me@yahoo.example"
+    assert account_address_hint(conn, []) == ""

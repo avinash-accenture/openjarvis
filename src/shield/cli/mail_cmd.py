@@ -34,7 +34,11 @@ def doctor(days: int) -> None:
         raise SystemExit(1)
 
     accounts = apple_mail.accounts()
-    from shield.connectors.apple_mail_accounts import account_usernames
+    from shield.connectors.apple_mail_accounts import (
+        account_address_hint,
+        account_usernames,
+        received_mailbox_ids,
+    )
 
     addresses = account_usernames()
     if not accounts:
@@ -58,6 +62,13 @@ def doctor(days: int) -> None:
             f"Messages:    {total} in total; newest {newest} "
             f"(raw {mail_time.newest}, read as {mail_time.describe()})"
         )
+        if mail_time.newest and time.time() - mail_time.to_unix(mail_time.newest) > 6 * 3600:
+            click.echo(
+                "  ! Mail hasn't stored anything new for over 6 hours. SHIELD reads "
+                "what the Mail app downloads: open Mail, make sure your accounts are "
+                "online (Mailbox > Take All Accounts Online) and keep Mail running "
+                "(shield autostart install keeps it open in the background)."
+            )
         scope = apple_mail.briefing_scope()
         click.echo(
             f"\nAccounts (messages in the last {days} days). The briefing reads "
@@ -68,6 +79,15 @@ def doctor(days: int) -> None:
             )
         )
         for account in accounts:
+            if not addresses.get(account.account_id):
+                boxes = (
+                    [account.all_mail_mailbox]
+                    if account.gmail and account.all_mail_mailbox
+                    else received_mailbox_ids(conn, account)
+                )
+                hint = account_address_hint(conn, boxes)
+                if hint:
+                    addresses[account.account_id] = f"(mail to {hint})"
             if account.gmail:
                 sql, params = gmail_inbox_sql(account)
                 inbox = _count(conn, sql, params, since)

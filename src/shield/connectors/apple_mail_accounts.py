@@ -55,26 +55,73 @@ def _split(url: str) -> tuple[str, str]:
     return parts.netloc, unquote(parts.path.lstrip("/"))
 
 
-def account_display_names(path: Path = _ACCOUNTS_DB) -> Dict[str, str]:
-    """Account id -> description from macOS's account list, if readable."""
+def _account_rows(path: Path = _ACCOUNTS_DB) -> Dict[str, tuple]:
+    """Account id -> (description, username), using the parent account's
+    values when the Mail account's own record has none.
+
+    The name you type in "Description" usually lives on the parent (the
+    Internet Account); Mail's folder id is the child (IMAP/EWS) record.
+    """
     try:
         uri = path.resolve().as_uri() + "?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=2)
     except (sqlite3.Error, OSError):
         return {}
     try:
-        rows = conn.execute(
-            "SELECT ZIDENTIFIER, ZACCOUNTDESCRIPTION, ZUSERNAME FROM ZACCOUNT"
-        ).fetchall()
+        try:
+            rows = conn.execute(
+                "SELECT c.ZIDENTIFIER, c.ZACCOUNTDESCRIPTION, c.ZUSERNAME, "
+                "p.ZACCOUNTDESCRIPTION, p.ZUSERNAME FROM ZACCOUNT c "
+                "LEFT JOIN ZACCOUNT p ON p.Z_PK = c.ZPARENTACCOUNT"
+            ).fetchall()
+        except sqlite3.Error:
+            rows = [
+                (i, d, u, None, None)
+                for i, d, u in conn.execute(
+                    "SELECT ZIDENTIFIER, ZACCOUNTDESCRIPTION, ZUSERNAME FROM ZACCOUNT"
+                ).fetchall()
+            ]
     except sqlite3.Error:
         return {}
     finally:
         conn.close()
+    result: Dict[str, tuple] = {}
+    for identifier, description, username, parent_description, parent_username in rows:
+        if identifier:
+            result[str(identifier)] = (
+                str(description or parent_description or ""),
+                str(username or parent_username or ""),
+            )
+    return result
+
+
+def account_display_names(path: Path = _ACCOUNTS_DB) -> Dict[str, str]:
+    """Account id -> description from macOS's account list, if readable."""
     names: Dict[str, str] = {}
-    for identifier, description, username in rows:
-        if identifier and (description or username):
-            names[str(identifier)] = str(description or username)
+    for identifier, (description, username) in _account_rows(path).items():
+        if description or username:
+            names[identifier] = description or username
     return names
+
+
+def account_address_hint(conn: sqlite3.Connection, mailbox_ids: List[int]) -> str:
+    """The address an account's mail is most often sent to (its own address),
+    from recent messages: tells apart accounts with the same name."""
+    if not mailbox_ids:
+        return ""
+    marks = ",".join("?" * len(mailbox_ids))
+    try:
+        row = conn.execute(
+            "SELECT a.address, COUNT(*) AS n FROM recipients r "
+            "JOIN addresses a ON a.ROWID = r.address "
+            "JOIN messages m ON m.ROWID = r.message "
+            f"WHERE m.mailbox IN ({marks}) AND r.type = 0 "
+            "GROUP BY a.address ORDER BY n DESC LIMIT 1",
+            mailbox_ids,
+        ).fetchone()
+    except sqlite3.Error:
+        return ""
+    return str(row[0]) if row and row[0] else ""
 
 
 def discover_accounts(
@@ -206,15 +253,4 @@ def received_mailbox_ids(conn: sqlite3.Connection, account: "MailAccount") -> Li
 
 def account_usernames(path: Path = _ACCOUNTS_DB) -> Dict[str, str]:
     """Account id -> its sign-in address (to tell similar accounts apart)."""
-    try:
-        uri = path.resolve().as_uri() + "?mode=ro"
-        conn = sqlite3.connect(uri, uri=True, timeout=2)
-    except (sqlite3.Error, OSError):
-        return {}
-    try:
-        rows = conn.execute("SELECT ZIDENTIFIER, ZUSERNAME FROM ZACCOUNT").fetchall()
-    except sqlite3.Error:
-        return {}
-    finally:
-        conn.close()
-    return {str(i): str(u) for i, u in rows if i and u}
+    return {i: u for i, (_, u) in _account_rows(path).items() if u}
