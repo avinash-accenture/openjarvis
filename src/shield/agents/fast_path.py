@@ -720,6 +720,11 @@ def answer(
     reminder = _reminder_answer(q, now)
     if reminder is not None:
         return reminder
+    from shield.agents.quick_math import solve
+
+    arithmetic = solve(q)
+    if arithmetic is not None:
+        return FastAnswer(arithmetic, "math")
     if _ACTION_COMMAND.search(lowered):
         return None  # "send/schedule/remind ..." needs the agent to propose it
     try:

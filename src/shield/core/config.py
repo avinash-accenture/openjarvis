@@ -1153,6 +1153,9 @@ class AgentConfig:
     max_turns: int = 10
     # Answer common mail/calendar questions directly, without the model.
     fast_path: bool = True
+    # Optional smaller model (e.g. "qwen3.5:2b") for general questions that
+    # need none of your data or actions; those stay on the main model.
+    quick_model: str = ""
     tools: str = ""  # comma-separated tool names
     objective: str = ""  # concise purpose for routing/learning/docs
     system_prompt: str = ""  # inline system prompt (takes precedence if set)

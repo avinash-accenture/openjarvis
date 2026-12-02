@@ -100,3 +100,23 @@ default_model`), and compare speed.
 - New mail can take up to five minutes to become readable with `get_email`
   (the message-file index is cached).
 - No memory between conversations yet (Phase 6) and no actions (Phase 5).
+
+## Speed on an Intel Mac
+
+- Arithmetic ("what is 17 times 23", "15% of 80", "square root of 144") is
+  answered instantly, without the model.
+- SHIELD's rules sit at the start of every prompt and the current time at the
+  end, so Ollama can reuse the work it already did on the rules. Keep the
+  model loaded with `shield config set engine.ollama.keep_alive -1` and run
+  `shield autostart install` once to apply `OLLAMA_NUM_PARALLEL=1`.
+- Optional quick model for general questions that don't need your mail,
+  calendar, notes or memory:
+
+  ```bash
+  ollama pull qwen3.5:2b
+  shield config set agent.quick_model qwen3.5:2b
+  ```
+
+  `shield bench personal` compares models on this Mac.
+- Spoken replies start after the first sentence; the rest is prepared while
+  it plays.

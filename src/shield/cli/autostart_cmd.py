@@ -58,6 +58,11 @@ def build_ollama_plist(*, ollama_path: str, log_dir: str, keep_alive: str) -> by
     environment = {
         # Loopback only: nothing else on the network can reach the model.
         "OLLAMA_HOST": "127.0.0.1:11434",
+        # One request at a time keeps Ollama's reuse of the shared prompt
+        # (SHIELD's rules) in a single slot, which is much faster on a CPU.
+        "OLLAMA_NUM_PARALLEL": "1",
+        # The main model and an optional quick model can both stay loaded.
+        "OLLAMA_MAX_LOADED_MODELS": "2",
     }
     if keep_alive:
         environment["OLLAMA_KEEP_ALIVE"] = keep_alive

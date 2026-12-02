@@ -244,7 +244,8 @@ def test_only_relevant_tool_schemas_are_sent(question, has_mail, has_calendar) -
     from shield.agents.personal import relevant_tool_names
 
     names = relevant_tool_names(question, ALL_TOOLS)
-    assert {"think", "calculator"} <= names
+    assert "think" not in names  # an extra round trip on a CPU
+    assert ("calculator" in names) == any(c.isdigit() for c in question)
     assert ("search_email" in names) is has_mail
     assert ("get_calendar_events" in names) is has_calendar
 

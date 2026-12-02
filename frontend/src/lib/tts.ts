@@ -142,6 +142,44 @@ function teardown(): void {
   }
 }
 
+/**
+ * Split speech into pieces: a short first one (so playback starts quickly),
+ * then larger ones of whole sentences.
+ */
+export function splitForSpeech(text: string, first = 160, rest = 450): string[] {
+  const sentences = text.match(/[^.!?\n]+[.!?]*["')\]]*\s*|\n+/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
+  const chunks: string[] = [];
+  let current = '';
+  for (const sentence of sentences) {
+    const limit = chunks.length === 0 ? first : rest;
+    if (current && (current + ' ' + sentence).length > limit) {
+      chunks.push(current);
+      current = sentence;
+    } else {
+      current = current ? `${current} ${sentence}` : sentence;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+/** Play one blob on the shared player; resolves when it finishes. */
+function playBlob(blob: Blob, mine: number, onStart: () => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    const url = URL.createObjectURL(blob);
+    objectUrl = url;
+    const el = getPlayer();
+    audio = el;
+    el.onended = () => resolve();
+    el.onerror = () => reject(new Error('Playback failed'));
+    el.src = url;
+    el.play().then(() => {
+      if (mine === token) onStart();
+    }, reject);
+  });
+}
+
 export const useTtsStore = create<TtsStore>((set, get) => ({
   state: 'idle',
   speakingId: null,
@@ -169,7 +207,42 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
   speak: async (id: string, text: string) => {
     const trimmed = toSpeakableText(text);
     if (!trimmed) return;
-    return get().playAudio(id, (signal) => synthesizeSpeech(trimmed, { signal }));
+    const chunks = splitForSpeech(trimmed);
+    if (chunks.length <= 1) {
+      return get().playAudio(id, (signal) => synthesizeSpeech(trimmed, { signal }));
+    }
+    // Speak sentence by sentence: the first starts within a second or two,
+    // and each next piece is synthesized while the previous one plays.
+    token += 1;
+    const mine = token;
+    teardown();
+    set({ state: 'loading', speakingId: id, error: null, errorId: null });
+    const ac = new AbortController();
+    controller = ac;
+    const load = (i: number) => synthesizeSpeech(chunks[i], { signal: ac.signal });
+    try {
+      let next: Promise<Blob> | null = load(0);
+      for (let i = 0; i < chunks.length; i++) {
+        const blob: Blob = await next!;
+        if (mine !== token) return;
+        next = i + 1 < chunks.length ? load(i + 1) : null;
+        next?.catch(() => {}); // reported when awaited
+        await playBlob(blob, mine, () => set({ state: 'speaking', speakingId: id }));
+        if (mine !== token) return;
+      }
+      teardown();
+      set({ state: 'idle', speakingId: null });
+    } catch (err) {
+      if (mine !== token) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      teardown();
+      set({
+        state: 'idle',
+        speakingId: null,
+        error: err instanceof Error ? err.message : 'Speech synthesis failed',
+        errorId: id,
+      });
+    }
   },
 
   playAudio: async (id: string, load: (signal: AbortSignal) => Promise<Blob>) => {

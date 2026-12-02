@@ -107,6 +107,11 @@ def relevant_tool_names(question: str, available: set[str]) -> set[str]:
         keep |= personal & _CALENDAR_TOOLS
     if not mail and not calendar and _FIRST_PERSON.search(question):
         keep |= personal
+    # "think" only adds a round trip on a CPU; the calculator only helps
+    # when there are numbers to work with.
+    keep.discard("think")
+    if not re.search(r"\d", question):
+        keep.discard("calculator")
     return keep
 
 
@@ -153,8 +158,6 @@ def date_context(now: datetime) -> str:
     """Today plus the next seven days with weekday names and ISO dates."""
     today = now.date()
     lines = [
-        f"Now: {now.strftime('%A, %B')} {now.day}, {now.year}, "
-        f"{now.strftime('%I:%M %p').lstrip('0')} ({now.tzname()}).",
         f"Today = {today.isoformat()} ({today.strftime('%A')}).",
         f"Tomorrow = {(today + timedelta(days=1)).isoformat()} "
         f"({(today + timedelta(days=1)).strftime('%A')}).",
@@ -253,11 +256,22 @@ def memory_context(question: str) -> str:
     )
 
 
-def personal_instructions(now: datetime) -> str:
+def now_line(now: datetime) -> str:
     return (
-        f"{PERSONAL_RULES}\n\nReference dates (use only for personal-data "
-        f"tool calls, as YYYY-MM-DD):\n{date_context(now)}"
+        f"Now: {now.strftime('%A, %B')} {now.day}, {now.year}, "
+        f"{now.strftime('%I:%M %p').lstrip('0')} ({now.tzname()})."
     )
+
+
+def reference_dates(now: datetime) -> str:
+    return (
+        "Reference dates (use only for personal-data tool calls, as "
+        f"YYYY-MM-DD):\n{date_context(now)}"
+    )
+
+
+def personal_instructions(now: datetime) -> str:
+    return f"{PERSONAL_RULES}\n\n{reference_dates(now)}\n{now_line(now)}"
 
 
 @AgentRegistry.register("personal")
@@ -338,10 +352,40 @@ class PersonalAssistantAgent(OrchestratorAgent):
                     turns=0,
                     metadata={"fast_path": quick.intent, "sources": quick.sources},
                 )
-        result = super().run(input, context, **kwargs)
+        quick = self._quick_model_for(input)
+        main_model = self._model
+        if quick:
+            self._model = quick
+        try:
+            result = super().run(input, context, **kwargs)
+        finally:
+            self._model = main_model
+        if quick:
+            result.metadata = {**(result.metadata or {}), "model": quick}
         if (result.metadata or {}).get("max_turns_exceeded"):
             result = self._answer_from_results(input, result)
         return _flag_unprepared_action(input, result)
+
+    def _quick_model_for(self, question: str) -> str:
+        """The configured quick model, if this question needs no personal
+        data, actions, memory or notes (those stay on the main model)."""
+        try:
+            from shield.core.config import load_config
+
+            quick = str(load_config().agent.quick_model or "").strip()
+        except Exception:  # noqa: BLE001
+            return ""
+        if not quick or quick == self._model:
+            return ""
+        available = {
+            d.get("function", {}).get("name", "")
+            for d in OrchestratorAgent._tool_definitions(self, question)
+        }
+        personal = _MAIL_TOOLS | _CALENDAR_TOOLS | _ACTION_TOOLS | _MEMORY_TOOLS
+        personal |= {"take_note", "search_notes"}
+        if relevant_tool_names(question, available) & personal:
+            return ""
+        return quick
 
     def _answer_from_results(self, question: str, result: AgentResult) -> AgentResult:
         """Out of tool rounds: answer once from what the tools already found,
@@ -468,21 +512,28 @@ class PersonalAssistantAgent(OrchestratorAgent):
     ) -> List[Message]:
         messages = super()._build_messages(input, context, system_prompt=system_prompt)
         messages = _recent_turns(messages, self.MAX_HISTORY_MESSAGES)
-        instructions = personal_instructions(self._now())
+        now = self._now()
+        # Order matters for speed: Ollama reuses its work on the part of the
+        # prompt that is the same as last time, so what never changes comes
+        # first (rules, identity), then what changes daily (dates), per
+        # question (memories) and per minute (the time).
+        parts = [PERSONAL_RULES]
+        first = messages[0] if messages and messages[0].role == Role.SYSTEM else None
+        if first is not None and (first.content or "").strip():
+            parts.append(first.content.strip())
+        parts.append(reference_dates(now))
         remembered = memory_context(input)
         if remembered:
-            instructions = f"{instructions}\n\n{remembered}"
-        # Qwen-family templates accept one leading system message only, and a
-        # prompt builder or server identity prompt may already supply it, so
-        # merge rather than add.
-        if messages and messages[0].role == Role.SYSTEM:
-            first = messages[0]
-            merged = f"{instructions}\n\n{first.content or ''}".strip()
-            messages[0] = Message(
-                role=Role.SYSTEM,
-                content=merged,
-                metadata=dict(getattr(first, "metadata", {}) or {}),
-            )
+            parts.append(remembered)
+        parts.append(now_line(now))
+        system = Message(
+            role=Role.SYSTEM,
+            content="\n\n".join(parts),
+            metadata=dict(getattr(first, "metadata", {}) or {}) if first else {},
+        )
+        # Qwen-family templates accept one leading system message only.
+        if first is not None:
+            messages[0] = system
         else:
-            messages.insert(0, Message(role=Role.SYSTEM, content=instructions))
+            messages.insert(0, system)
         return messages

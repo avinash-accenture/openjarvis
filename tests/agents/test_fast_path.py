@@ -117,7 +117,7 @@ def test_unread_and_about(mailbox) -> None:
 
 @pytest.mark.parametrize(
     "question",
-    ["What is 17 times 23?", "Write a haiku about rain", "tell me a joke", ""],
+    ["Who wrote Hamlet?", "Write a haiku about rain", "tell me a joke", ""],
 )
 def test_other_questions_go_to_the_agent(question) -> None:
     assert answer(question, today=TODAY) is None
@@ -154,7 +154,7 @@ def test_agent_falls_back_to_the_model_for_other_questions() -> None:
 
     engine = MagicMock()
     engine.generate.return_value = {"content": "391", "tool_calls": [], "usage": {}}
-    result = PersonalAssistantAgent(engine, "m", tools=[]).run("What is 17 times 23?")
+    result = PersonalAssistantAgent(engine, "m", tools=[]).run("Who wrote Hamlet?")
     assert result.content == "391"
     assert engine.generate.called
 
@@ -201,3 +201,26 @@ def test_summary_must_be_grounded() -> None:
 
 def test_module_has_no_model_dependency() -> None:
     assert "engine" not in fast_path.answer.__code__.co_varnames
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("What is 17 times 23?", "391"),
+        ("whats 15% of 80", "12"),
+        ("square root of 144", "12"),
+        ("calculate 1,200 divided by 7", "171.428571"),
+    ],
+)
+def test_arithmetic_is_answered_instantly(question, expected) -> None:
+    result = answer(question, today=TODAY)
+    assert result.intent == "math" and result.text == expected
+
+
+@pytest.mark.parametrize(
+    "question", ["what is 10 / 0", "what is 2**1000000", "import os", "is 7 plus 5 more than 11?"]
+)
+def test_not_arithmetic_or_unsafe_goes_elsewhere(question) -> None:
+    from shield.agents.quick_math import solve
+
+    assert solve(question) is None
