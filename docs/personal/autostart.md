@@ -26,7 +26,9 @@ uv run shield health
 
 ## After an unexpected shutdown
 
-- **Power cut:** let the Mac start up again on its own when power returns:
+- **Power cut:** a MacBook keeps running on its battery, so there's nothing
+  to set (`shield health` says so). On a desktop Mac, let it start up again
+  on its own when power returns:
   ```bash
   sudo pmset -a autorestart 1
   ```

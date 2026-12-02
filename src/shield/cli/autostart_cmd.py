@@ -176,7 +176,8 @@ def install(no_tailscale: bool) -> None:
         console.print("  Tailscale Serve (your iPhone address) is kept by Tailscale across restarts.")
 
     console.print(
-        "\nAfter a power cut, to have the Mac start again by itself:\n"
+        "\nDesktop Macs only (a MacBook rides out power cuts on battery): to "
+        "start again by itself after a power cut:\n"
         "  sudo pmset -a autorestart 1\n"
         "Check everything with: shield health"
     )
@@ -273,7 +274,12 @@ def health() -> None:
     if mac:
         try:
             pm = subprocess.run(["pmset", "-g"], capture_output=True, text=True, timeout=5, check=False).stdout
-            on = any(line_.split()[:2] == ["autorestart", "1"] for line_ in pm.splitlines())
-            line(on, "Restart after a power cut (sudo pmset -a autorestart 1)")
+            values = [line_.split() for line_ in pm.splitlines()]
+            setting = next((v[1] for v in values if len(v) > 1 and v[0] == "autorestart"), None)
+            if setting is None:
+                # MacBooks don't offer it: the battery rides out a power cut.
+                console.print(f"{ok} Power cuts: not needed on a MacBook (it runs on battery)")
+            else:
+                line(setting == "1", "Restart after a power cut (sudo pmset -a autorestart 1)")
         except (OSError, subprocess.TimeoutExpired):
             pass

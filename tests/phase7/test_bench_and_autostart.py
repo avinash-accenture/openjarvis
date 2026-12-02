@@ -155,3 +155,38 @@ class _Done:
         self.returncode = code
         self.stderr = ""
         self.stdout = ""
+
+
+def test_tls_internal_error_gets_a_fix() -> None:
+    from shield.cli.remote_cmd import _tls_hint
+
+    hints = _tls_hint(
+        "[SSL: TLSV1_ALERT_INTERNAL_ERROR] tlsv1 alert internal error (_ssl.c:1035)",
+        "https://mac.tail1234.ts.net",
+    )
+    text = "\n".join(hints)
+    assert "HTTPS Certificates" in text and "https://mac.tail1234.ts.net" in text
+    assert _tls_hint("Connection refused", "https://x") == []
+
+
+def _health_output(monkeypatch, pmset_text):
+    from click.testing import CliRunner
+
+    class Done:
+        returncode = 0
+        stdout = pmset_text
+        stderr = ""
+
+    monkeypatch.setattr(autostart_cmd.sys, "platform", "darwin")
+    monkeypatch.setattr(autostart_cmd, "_launchctl", lambda *a: Done())
+    monkeypatch.setattr(autostart_cmd, "_http_ok", lambda *a, **k: True)
+    monkeypatch.setattr("shield.cli.remote_cmd.tailscale_binary", lambda: None)
+    monkeypatch.setattr(autostart_cmd.subprocess, "run", lambda *a, **k: Done())
+    return CliRunner().invoke(autostart_cmd.health).output
+
+
+def test_health_on_a_macbook_does_not_flag_power_cuts(monkeypatch) -> None:
+    laptop = _health_output(monkeypatch, " standby 1\n sleep 1\n")
+    assert "not needed on a MacBook" in laptop and "✗" not in laptop.split("Power")[-1]
+    desktop = _health_output(monkeypatch, " autorestart 0\n sleep 1\n")
+    assert "✗ Restart after a power cut" in desktop
