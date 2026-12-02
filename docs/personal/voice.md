@@ -67,10 +67,22 @@ Two ways:
   transcribes with whisper.cpp. Nothing leaves your devices. Setup on the
   Mac (once):
 
-  1. Install whisper.cpp from Homebrew:
+  1. Build whisper.cpp (a few minutes; Homebrew no longer ships ready-made
+     packages for Intel Macs, so this builds it directly):
      ```bash
-     brew install whisper-cpp
+     xcode-select --install
      ```
+     ```bash
+     uv tool install cmake
+     ```
+     ```bash
+     git clone --depth 1 https://github.com/ggml-org/whisper.cpp ~/Documents/whisper.cpp
+     ```
+     ```bash
+     cd ~/Documents/whisper.cpp && cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_METAL=OFF && cmake --build build -j 8 --config Release
+     ```
+     (On Apple Silicon you can drop `-DGGML_METAL=OFF`, or use
+     `brew install whisper-cpp` instead.)
   2. Download the English speech model (about 140 MB; a one-time public file):
      ```bash
      mkdir -p ~/.shield/models && curl -L -o ~/.shield/models/ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin
@@ -80,7 +92,7 @@ Two ways:
      uv run shield config set speech.backend whisper_cpp
      ```
      ```bash
-     uv run shield config set speech.whisper_cpp_binary "$(which whisper-cli)"
+     uv run shield config set speech.whisper_cpp_binary "$HOME/Documents/whisper.cpp/build/bin/whisper-cli"
      ```
   4. Restart the server so it picks this up:
      ```bash
