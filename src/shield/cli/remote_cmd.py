@@ -201,9 +201,18 @@ def check(skip_http: bool) -> None:
 def _tls_hint(error: str, base: str) -> List[str]:
     """Explain Tailscale Serve's HTTPS failures, which are otherwise cryptic."""
     lowered = error.lower()
+    name = base.split("://", 1)[-1]
+    if "handshake" in lowered and "timed out" in lowered:
+        return [
+            "Tailscale is probably still getting the HTTPS certificate for this "
+            "name (usual after a new Mac or a renamed tailnet; up to a couple of "
+            f"minutes). Open https://{name} in Safari on this Mac, wait until "
+            "SHIELD's page loads, then run shield remote check again.",
+            "  Still timing out after 5 minutes: shield remote setup --apply, and "
+            "check HTTPS Certificates is enabled in the Tailscale admin console (DNS).",
+        ]
     if "tlsv1_alert_internal_error" not in lowered and "internal error" not in lowered:
         return []
-    name = base.split("://", 1)[-1]
     return [
         "Tailscale has no HTTPS certificate for this Mac's name yet. Fix:",
         "  1. Tailscale admin console (login.tailscale.com) > DNS: MagicDNS on and "

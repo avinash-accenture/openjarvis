@@ -167,6 +167,16 @@ def test_tls_internal_error_gets_a_fix() -> None:
     text = "\n".join(hints)
     assert "HTTPS Certificates" in text and "https://mac.tail1234.ts.net" in text
     assert _tls_hint("Connection refused", "https://x") == []
+    timeout = "\n".join(
+        _tls_hint(
+            "_ssl.c:1018: The handshake operation timed out",
+            "https://m.wolverine-hadar.ts.net",
+        )
+    )
+    assert (
+        "still getting the HTTPS certificate" in timeout
+        and "wolverine-hadar" in timeout
+    )
 
 
 def _health_output(monkeypatch, pmset_text):
