@@ -278,13 +278,110 @@ _ABOUT = re.compile(
 )
 
 
+_IMPORTANT = re.compile(
+    r"\b(important|urgent|need(?:s)? (?:my )?attention|need to (?:reply|respond|act|know)|"
+    r"anything new|what'?s new|catch me up|worth reading)\b",
+    re.IGNORECASE,
+)
+
+_CATEGORY_WORDS = {
+    "ACTION_REQUIRED": "needs action",
+    "TIME_SENSITIVE": "time-sensitive",
+    "REVIEW": "worth a look",
+}
+
+
+def _mail_window(question: str, now: datetime) -> Tuple[datetime, str]:
+    """Since when, and how to say it: this morning/today/yesterday/24 hours."""
+    q = question.lower()
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if "yesterday" in q:
+        return midnight - timedelta(days=1), "since yesterday morning"
+    if "this morning" in q or "today" in q or "tonight" in q:
+        return midnight, "today" if "today" in q else "since midnight"
+    return now - timedelta(hours=24), "in the last 24 hours"
+
+
+def important_email(since: datetime, limit: int = 6) -> Tuple[int, List[Tuple[Any, Any]]]:
+    """(messages received since *since*, the important ones, most important first).
+
+    Uses the same local, rule-based ranking as the morning briefing; marketing
+    is never "important".
+    """
+    from shield.connectors.apple_mail import AppleMailConnector
+    from shield.tools.digest_collect import mail_priority
+    from shield.tools.mail_classifier import classify_mail_document
+
+    connector = AppleMailConnector()
+    docs = list(connector.sync(since=since))
+    error = getattr(connector, "_error", None)
+    if isinstance(error, str) and error and not docs:
+        raise RuntimeError(error)
+    ranked = []
+    for doc in docs:
+        try:
+            item = classify_mail_document(doc)
+        except Exception:  # noqa: BLE001
+            continue
+        if item.category in _CATEGORY_WORDS:
+            ranked.append((doc, item))
+    ranked.sort(key=lambda pair: (mail_priority(pair[1]), -pair[0].timestamp.timestamp()))
+    return len(docs), ranked[:limit]
+
+
+def _message_ref(doc: Any) -> str:
+    return "m" + str(doc.doc_id).rsplit(":", 1)[-1]
+
+
+def _important_answer(question: str, now: datetime) -> FastAnswer:
+    since, when = _mail_window(question, now)
+    total, important = important_email(since)
+    if total == 0:
+        return FastAnswer(f"No email arrived {when}.", "mail")
+    if not important:
+        return FastAnswer(
+            f"{total} email{'s' if total != 1 else ''} arrived {when}; none look "
+            "important (newsletters, receipts and updates).",
+            "mail",
+        )
+    lines = []
+    refs = []
+    for doc, item in important:
+        ref = _message_ref(doc)
+        refs.append(ref)
+        account = doc.metadata.get("account", "")
+        detail = (item.safe_summary or "").strip()
+        lines.append(
+            f"- {doc.title} — from {doc.metadata.get('sender_name') or doc.author}"
+            + (f" ({account})" if account else "")
+            + f": {_CATEGORY_WORDS[item.category]}"
+            + (f". {detail}" if detail and detail.lower() != doc.title.lower() else "")
+            + f" [{ref}]"
+        )
+    return FastAnswer(
+        f"{total} email{'s' if total != 1 else ''} arrived {when}. "
+        f"{len(important)} look{'s' if len(important) == 1 else ''} important:\n"
+        + "\n".join(lines),
+        "mail",
+        refs,
+    )
+
+
 def _mail_answer(
-    question: str, summarize: Optional[Callable[[Any], Optional[str]]]
+    question: str,
+    summarize: Optional[Callable[[Any], Optional[str]]],
+    now: Optional[datetime] = None,
 ) -> Optional[FastAnswer]:
     from shield.connectors.apple_mail_search import search_messages
     from shield.tools.personal_data import latest_email
 
     q = question.lower().strip()
+    if _IMPORTANT.search(q) and not _LATEST.search(q):
+        if now is None:
+            from shield.tools.personal_data import _tz
+
+            now = datetime.now(_tz())
+        return _important_answer(question, now)
     match = _LATEST.search(q)
     if match:
         who = match.group("who").strip(" .?'’")
@@ -627,7 +724,7 @@ def answer(
         return None  # "send/schedule/remind ..." needs the agent to propose it
     try:
         if _MAIL_WORDS.search(lowered):
-            return _mail_answer(q, summarize)
+            return _mail_answer(q, summarize, now)
         if re.search(r"\b(birthdays?|bday|anniversar(y|ies)|born)\b", lowered):
             return _special_answer(q)
         if _CALENDAR_WORDS.search(lowered):
