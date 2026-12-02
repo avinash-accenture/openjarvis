@@ -23,6 +23,12 @@ interface TtsStore {
   /** Last message spoken by autoplay, so a re-render never repeats it. */
   autoSpokenId: string | null;
   speak: (id: string, text: string) => Promise<void>;
+  /**
+   * Speak a reply while it is still streaming. *text* is everything so far;
+   * finished sentences are spoken as they arrive. Call speak() with the final
+   * text when the reply completes.
+   */
+  speakLive: (key: string, text: string) => void;
   /** Play audio produced by *load* (e.g. the morning briefing) on the shared player. */
   playAudio: (id: string, load: (signal: AbortSignal) => Promise<Blob>) => Promise<void>;
   stop: () => void;
@@ -140,6 +146,7 @@ function teardown(): void {
     controller.abort();
     controller = null;
   }
+  live?.wake?.();
 }
 
 /**
@@ -180,6 +187,158 @@ function playBlob(blob: Blob, mine: number, onStart: () => void): Promise<void> 
   });
 }
 
+/** A reply being spoken while it streams (or a long reply, piece by piece). */
+interface LiveSpeech {
+  key: string;
+  token: number;
+  sentences: string[];
+  rawConsumed: number;
+  spoken: string;
+  done: boolean;
+  wake: (() => void) | null;
+  finished: Promise<void>;
+  feed: (raw: string, done: boolean) => void;
+}
+let live: LiveSpeech | null = null;
+
+type SetTts = (partial: Partial<TtsStore>) => void;
+
+/** End of the last finished sentence or line in *raw* (0 if none). */
+export function lastSentenceEnd(raw: string): number {
+  let end = 0;
+  for (const m of raw.matchAll(/[.!?…]["')\]*_]*(?=\s)|\n/g)) {
+    end = (m.index ?? 0) + m[0].length;
+  }
+  return end;
+}
+
+function sentencesOf(text: string): string[] {
+  return text.match(/[^.!?]+[.!?]*["')\]]*\s*/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+}
+
+function hasSpeakableStart(raw: string): boolean {
+  if (/<think>/i.test(raw) && !/<\/think>/i.test(raw)) return false;
+  return lastSentenceEnd(stripOpenThink(raw)) > 0;
+}
+
+function stripOpenThink(raw: string): string {
+  // Hidden reasoning is never read aloud; until it closes, nothing is.
+  if (/<think>/i.test(raw) && !/<\/think>/i.test(raw)) return '';
+  return raw.replace(/<think>[\s\S]*?<\/think>\s*/gi, '').replace(/^[\s\S]*?<\/think>\s*/i, '');
+}
+
+/** Join queued sentences into the next piece to synthesize. */
+function takeChunk(l: LiveSpeech, first: boolean): string {
+  const limit = first ? 160 : 450;
+  let chunk = '';
+  while (l.sentences.length) {
+    const next = l.sentences[0];
+    if (chunk && (chunk + ' ' + next).length > limit) break;
+    chunk = chunk ? `${chunk} ${next}` : next;
+    l.sentences.shift();
+  }
+  return chunk;
+}
+
+function adoptLive(id: string, text: string): boolean {
+  const l = live;
+  if (!l) return false;
+  const full = toSpeakableText(text).replace(/\s+/g, ' ');
+  const sofar = l.spoken.replace(/\s+/g, ' ').trim();
+  if (!sofar || !full.startsWith(sofar.slice(0, Math.max(1, sofar.length - 2)))) return false;
+  l.feed(text, true);
+  l.key = id;
+  return true;
+}
+
+function startLive(id: string, set: SetTts, key = id): LiveSpeech {
+  token += 1;
+  const mine = token;
+  teardown();
+  set({ state: 'loading', speakingId: id, error: null, errorId: null });
+  const ac = new AbortController();
+  controller = ac;
+  let resolveFinished: () => void = () => {};
+  const l: LiveSpeech = {
+    key,
+    token: mine,
+    sentences: [],
+    rawConsumed: 0,
+    spoken: '',
+    done: false,
+    wake: null,
+    finished: new Promise<void>((r) => { resolveFinished = r; }),
+    feed(raw: string, done: boolean) {
+      if (this.done) return;
+      const visible = stripOpenThink(raw);
+      let end = done ? visible.length : lastSentenceEnd(visible);
+      let segment = visible.slice(this.rawConsumed, end);
+      // Wait for a code block to close before reading past its start.
+      if (!done && (segment.match(/```/g)?.length ?? 0) % 2 === 1) {
+        end = this.rawConsumed + segment.lastIndexOf('```');
+        segment = visible.slice(this.rawConsumed, end);
+      }
+      if (end > this.rawConsumed) {
+        let speakable = toSpeakableText(segment);
+        // A line ending without punctuation (a list item) still gets a pause.
+        if (speakable && /\n\s*$/.test(segment) && !/[.!?:;]$/.test(speakable)) speakable += '.';
+        this.rawConsumed = end;
+        if (speakable) {
+          this.spoken = `${this.spoken} ${speakable}`.trim();
+          this.sentences.push(...sentencesOf(speakable));
+        }
+      }
+      if (done) this.done = true;
+      this.wake?.();
+    },
+  };
+  live = l;
+
+  const nextText = async (first: boolean): Promise<string | null> => {
+    for (;;) {
+      if (mine !== token) return null;
+      const chunk = takeChunk(l, first);
+      if (chunk) return chunk;
+      if (l.done) return null;
+      await new Promise<void>((r) => { l.wake = r; });
+      l.wake = null;
+    }
+  };
+  const load = (first: boolean): Promise<Blob | null> =>
+    nextText(first).then((t) => (t ? synthesizeSpeech(t, { signal: ac.signal }) : null));
+
+  void (async () => {
+    try {
+      let pending = load(true);
+      for (;;) {
+        const blob = await pending;
+        if (mine !== token) return;
+        if (!blob) break;
+        pending = load(false);
+        pending.catch(() => {}); // reported when awaited
+        await playBlob(blob, mine, () => set({ state: 'speaking', speakingId: l.key }));
+        if (mine !== token) return;
+      }
+      teardown();
+      set({ state: 'idle', speakingId: null });
+    } catch (err) {
+      if (mine !== token) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      teardown();
+      set({
+        state: 'idle',
+        speakingId: null,
+        error: err instanceof Error ? err.message : 'Speech synthesis failed',
+        errorId: l.key,
+      });
+    } finally {
+      if (live === l) live = null;
+      resolveFinished();
+    }
+  })();
+  return l;
+}
+
 export const useTtsStore = create<TtsStore>((set, get) => ({
   state: 'idle',
   speakingId: null,
@@ -205,44 +364,28 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
   markAutoSpoken: (id: string) => set({ autoSpokenId: id }),
 
   speak: async (id: string, text: string) => {
+    // The same reply already being spoken as it streamed: let it finish.
+    if (live && live.token === token && adoptLive(id, text)) {
+      set({ speakingId: id });
+      return live?.finished;
+    }
     const trimmed = toSpeakableText(text);
     if (!trimmed) return;
-    const chunks = splitForSpeech(trimmed);
-    if (chunks.length <= 1) {
+    if (splitForSpeech(trimmed).length <= 1) {
       return get().playAudio(id, (signal) => synthesizeSpeech(trimmed, { signal }));
     }
-    // Speak sentence by sentence: the first starts within a second or two,
-    // and each next piece is synthesized while the previous one plays.
-    token += 1;
-    const mine = token;
-    teardown();
-    set({ state: 'loading', speakingId: id, error: null, errorId: null });
-    const ac = new AbortController();
-    controller = ac;
-    const load = (i: number) => synthesizeSpeech(chunks[i], { signal: ac.signal });
-    try {
-      let next: Promise<Blob> | null = load(0);
-      for (let i = 0; i < chunks.length; i++) {
-        const blob: Blob = await next!;
-        if (mine !== token) return;
-        next = i + 1 < chunks.length ? load(i + 1) : null;
-        next?.catch(() => {}); // reported when awaited
-        await playBlob(blob, mine, () => set({ state: 'speaking', speakingId: id }));
-        if (mine !== token) return;
-      }
-      teardown();
-      set({ state: 'idle', speakingId: null });
-    } catch (err) {
-      if (mine !== token) return;
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      teardown();
-      set({
-        state: 'idle',
-        speakingId: null,
-        error: err instanceof Error ? err.message : 'Speech synthesis failed',
-        errorId: id,
-      });
+    // Sentence by sentence: the first starts within a second or two, and
+    // each next piece is synthesized while the previous one plays.
+    startLive(id, set).feed(text, true);
+    return live?.finished;
+  },
+
+  speakLive: (key: string, text: string) => {
+    if (!live || live.key !== key || live.token !== token) {
+      if (!hasSpeakableStart(text)) return;
+      startLive(key, set, key);
     }
+    live!.feed(text, false);
   },
 
   playAudio: async (id: string, load: (signal: AbortSignal) => Promise<Blob>) => {
@@ -306,6 +449,7 @@ export function __resetTtsForTests(): void {
   unlocked = false;
   token = 0;
   healthProbe = null;
+  live = null;
   useTtsStore.setState({
     state: 'idle',
     speakingId: null,

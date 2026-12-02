@@ -29,3 +29,10 @@ describe('toSpeakableText', () => {
     expect(toSpeakableText('use file_read now')).toBe('use file_read now');
   });
 });
+
+describe('speaking answers with sources', () => {
+  it('drops source ids and reads @ as "at"', () => {
+    expect(toSpeakableText('- 10 AM: Soccer @ Riverside Park [e06be531d]: rain likely. Mail from Sam [m1234, m5678].'))
+      .toBe('10 AM: Soccer at Riverside Park: rain likely. Mail from Sam.');
+  });
+});

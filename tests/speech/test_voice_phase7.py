@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Voice: macOS say output formats, whisper.cpp speech-to-text, /api/ask."""
 
 from __future__ import annotations
@@ -58,18 +59,31 @@ def test_aiff_is_default(fake_macos) -> None:
     assert "afconvert" not in fake_macos.read_text()
 
 
-@pytest.mark.parametrize(
-    ("fmt", "args"),
-    [("wav", "-f WAVE -d LEI16"), ("m4a", "-f m4af -d aac")],
-)
-def test_wav_and_m4a_are_converted(fake_macos, fmt, args) -> None:
+def test_m4a_is_converted(fake_macos) -> None:
     result = macos_say.MacOSSayBackend().synthesize(
-        "Hello", voice_id="Serena", speed=0.72, output_format=fmt
+        "Hello", voice_id="Serena", speed=0.72, output_format="m4a"
     )
     assert result.audio == b"CONVERTED"
     log = fake_macos.read_text()
     assert "-v Serena (Premium) -r 126" in log  # best edition; 175 wpm x 0.72
-    assert args in log
+    assert "-f m4af -d aac" in log
+
+
+def test_wav_is_written_by_say_directly(fake_macos) -> None:
+    result = macos_say.MacOSSayBackend().synthesize("Hello", voice_id="Serena", output_format="wav")
+    assert result.format == "wav"
+    log = fake_macos.read_text()
+    assert "--file-format=WAVE --data-format=LEI16@22050" in log
+    assert "afconvert" not in log  # one process per sentence, not two
+
+
+def test_voice_list_is_read_once(fake_macos, tmp_path) -> None:
+    counter = tmp_path / "bin" / "say"
+    counter.write_text(counter.read_text().replace('if [ "$1" = "-v" ] && [ "$2" = "?" ]; then\n', 'if [ "$1" = "-v" ] && [ "$2" = "?" ]; then\n  echo listed >> ' + str(fake_macos) + '\n', 1))
+    backend = macos_say.MacOSSayBackend()
+    backend.synthesize("One", voice_id="Serena")
+    backend.synthesize("Two", voice_id="Serena")
+    assert fake_macos.read_text().count("listed") == 1
 
 
 def test_unknown_format_is_refused(fake_macos) -> None:

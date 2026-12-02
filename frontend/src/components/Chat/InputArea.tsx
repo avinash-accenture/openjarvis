@@ -566,9 +566,12 @@ export function InputArea() {
   const conversation = useConversation({
     onUtterance: async (text) => (await sendMessage(text)) ?? null,
     onError: (message) => toast.error(message, { duration: 8000 }),
+    needsName: () => useAppStore.getState().settings.talkNeedsName,
   });
   const CONVERSATION_LABEL: Record<string, string> = {
-    listening: 'Listening… speak whenever you’re ready',
+    listening: useAppStore.getState().settings.talkNeedsName
+      ? 'Listening… start with “Sam” when you want me'
+      : 'Listening… speak whenever you’re ready',
     hearing: 'Listening…',
     transcribing: 'Got it…',
     thinking: 'Thinking…',

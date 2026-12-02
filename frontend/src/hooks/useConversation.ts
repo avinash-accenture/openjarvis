@@ -21,17 +21,32 @@ const SILENCE_AFTER_SPEECH_MS = 1300;
 const NO_SPEECH_TIMEOUT_MS = 9000;
 const MAX_UTTERANCE_MS = 45000;
 
+/** The assistant's names. Whisper sometimes hears "Sam" as "Sammy" or "Psalm". */
+export const ASSISTANT_NAME = /\b(?:sam|samantha|sammy|psalm|salm)\b/i;
+
+/** Was this said to the assistant ("Hey Sam, …", "…, Samantha?")? */
+export function isAddressed(text: string): boolean {
+  return ASSISTANT_NAME.test(text);
+}
+
 export function isStopPhrase(text: string): boolean {
-  return STOP_WORDS.test(text.trim());
+  // "Bye Sam", "Thanks Samantha, that's all" count too.
+  const withoutName = text
+    .replace(/(?:^|[\s,])(?:hey\s+|thanks?,?\s+)?(?:sam|samantha|sammy)\b[,.!]?/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return STOP_WORDS.test(text.trim()) || (withoutName !== text.trim() && STOP_WORDS.test(withoutName));
 }
 
 interface Options {
   /** Send the transcribed question. Resolves when the reply has finished streaming. */
   onUtterance: (text: string) => Promise<{ id: string; content: string } | null>;
   onError?: (message: string) => void;
+  /** True when only speech that says "Sam" should be answered. */
+  needsName?: () => boolean;
 }
 
-export function useConversation({ onUtterance, onError }: Options) {
+export function useConversation({ onUtterance, onError, needsName }: Options) {
   const [phase, setPhase] = useState<ConversationPhase>('off');
   const [level, setLevel] = useState(0);
   const active = useRef(false);
@@ -149,6 +164,8 @@ export function useConversation({ onUtterance, onError }: Options) {
       if (!active.current) break;
       if (!text) continue;
       if (isStopPhrase(text)) break;
+      // Only replies to its name when asked to: other talk is ignored.
+      if (needsName?.() && !isAddressed(text)) continue;
       setPhase('thinking');
       const reply = await onUtterance(text);
       if (!active.current) break;
@@ -163,7 +180,7 @@ export function useConversation({ onUtterance, onError }: Options) {
       }
     }
     stop();
-  }, [onError, onUtterance, record, stop, waitForSpeech]);
+  }, [needsName, onError, onUtterance, record, stop, waitForSpeech]);
 
   const start = useCallback(async () => {
     if (active.current) return;

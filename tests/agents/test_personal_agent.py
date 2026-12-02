@@ -12,6 +12,7 @@ import pytest
 from shield.agents._stubs import AgentContext
 from shield.agents.personal import (
     PERSONAL_RULES,
+    personal_rules,
     PersonalAssistantAgent,
     date_context,
 )
@@ -77,7 +78,7 @@ def test_single_system_message_with_rules_and_dates() -> None:
     _agent(engine, []).run("hi")
     systems, messages = _system_messages(engine)
     assert len(systems) == 1 and messages[0].role == Role.SYSTEM
-    assert PERSONAL_RULES in systems[0].content
+    assert personal_rules() in systems[0].content
     assert "Tomorrow = 2026-11-26 (Thursday)." in systems[0].content
 
 
@@ -94,7 +95,7 @@ def test_instructions_survive_prompt_builder_and_identity_prompt() -> None:
     systems, _ = _system_messages(engine)
     assert len(systems) == 1
     text = systems[0].content
-    assert text.startswith(PERSONAL_RULES)
+    assert text.startswith(personal_rules())
     assert "SOUL: be kind." in text
 
 

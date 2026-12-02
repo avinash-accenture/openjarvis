@@ -154,6 +154,19 @@ Style: answer in a few short sentences. No filler such as "Great \
 question"."""
 
 
+def personal_rules() -> str:
+    """PERSONAL_RULES, introducing the assistant by the name you call her."""
+    from shield.agents.addressing import assistant_names
+
+    names = assistant_names()
+    also = f" (also called {', '.join(names[1:])})" if len(names) > 1 else ""
+    return PERSONAL_RULES.replace(
+        "You are SHIELD, a private assistant",
+        f"You are {names[0]}{also}, the user's private assistant in SHIELD,",
+        1,
+    )
+
+
 def date_context(now: datetime) -> str:
     """Today plus the next seven days with weekday names and ISO dates."""
     today = now.date()
@@ -271,7 +284,7 @@ def reference_dates(now: datetime) -> str:
 
 
 def personal_instructions(now: datetime) -> str:
-    return f"{PERSONAL_RULES}\n\n{reference_dates(now)}\n{now_line(now)}"
+    return f"{personal_rules()}\n\n{reference_dates(now)}\n{now_line(now)}"
 
 
 @AgentRegistry.register("personal")
@@ -317,7 +330,10 @@ class PersonalAssistantAgent(OrchestratorAgent):
         **kwargs: Any,
     ) -> AgentResult:
         from shield.actions import context as action_context
+        from shield.agents.addressing import assistant_names, strip_address
 
+        names = assistant_names()
+        input = strip_address(input, names)
         token = action_context.start_turn(input, kwargs.pop("channel", "chat"))
         try:
             return self._answer(input, context, **kwargs)
@@ -517,7 +533,7 @@ class PersonalAssistantAgent(OrchestratorAgent):
         # prompt that is the same as last time, so what never changes comes
         # first (rules, identity), then what changes daily (dates), per
         # question (memories) and per minute (the time).
-        parts = [PERSONAL_RULES]
+        parts = [personal_rules()]
         first = messages[0] if messages and messages[0].role == Role.SYSTEM else None
         if first is not None and (first.content or "").strip():
             parts.append(first.content.strip())

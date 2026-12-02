@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -63,11 +64,29 @@ def _convert(source: Path, output_format: str) -> Path:
     return target
 
 
+_VOICE_CACHE: Dict[str, Tuple[float, Dict[str, str]]] = {}
+_VOICE_CACHE_SECONDS = 600.0
+
+
 def installed_voices(say_path: Optional[str] = None) -> Dict[str, str]:
-    """Installed ``say`` voices: full name (e.g. "Serena (Premium)") -> locale."""
+    """Installed ``say`` voices: full name (e.g. "Serena (Premium)") -> locale.
+
+    Listing voices takes most of a second, so the list is kept for ten
+    minutes instead of being read before every sentence.
+    """
     say_path = say_path or shutil.which("say")
     if not say_path:
         return {}
+    cached = _VOICE_CACHE.get(say_path)
+    if cached and time.monotonic() - cached[0] < _VOICE_CACHE_SECONDS:
+        return dict(cached[1])
+    voices = _list_voices(say_path)
+    if voices:
+        _VOICE_CACHE[say_path] = (time.monotonic(), voices)
+    return dict(voices)
+
+
+def _list_voices(say_path: str) -> Dict[str, str]:
     try:
         listing = subprocess.run(
             [say_path, "-v", "?"],
@@ -181,23 +200,40 @@ class MacOSSayBackend(TTSBackend):
         rate = round(_DEFAULT_RATE * speed)
 
         with tempfile.TemporaryDirectory(prefix="shield-say-") as temp_dir:
-            audio_path = Path(temp_dir) / "speech.aiff"
-
-            completed = subprocess.run(
-                [
-                    say_path,
-                    *(["-v", voice] if voice else []),
-                    "-r",
-                    str(rate),
-                    "-o",
-                    str(audio_path),
-                    text,
-                ],
-                capture_output=True,
-                text=True,
-                timeout=180,
-                check=False,
-            )
+            base = [say_path, *(["-v", voice] if voice else []), "-r", str(rate)]
+            completed = None
+            if output_format == "wav":
+                # say writes WAV itself: one process instead of say + afconvert.
+                audio_path = Path(temp_dir) / "speech.wav"
+                completed = subprocess.run(
+                    [
+                        *base,
+                        "--file-format=WAVE",
+                        "--data-format=LEI16@22050",
+                        "-o",
+                        str(audio_path),
+                        text,
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                    check=False,
+                )
+                written = audio_path.exists() and audio_path.stat().st_size > 0
+                if completed.returncode == 0 and written:
+                    output_format_done = True
+                else:
+                    completed = None
+            if completed is None:
+                output_format_done = False
+                audio_path = Path(temp_dir) / "speech.aiff"
+                completed = subprocess.run(
+                    [*base, "-o", str(audio_path), text],
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                    check=False,
+                )
 
             if completed.returncode != 0:
                 raise RuntimeError(
@@ -207,7 +243,7 @@ class MacOSSayBackend(TTSBackend):
             if not audio_path.exists() or audio_path.stat().st_size == 0:
                 raise RuntimeError("macOS generated an empty audio file.")
 
-            if output_format in _AFCONVERT_ARGS:
+            if output_format in _AFCONVERT_ARGS and not output_format_done:
                 audio_path = _convert(audio_path, output_format)
 
             audio = audio_path.read_bytes()

@@ -108,6 +108,8 @@ interface Settings {
   speechEnabled: boolean;
   voiceOutputEnabled: boolean;
   voiceAutoplay: boolean;
+  // Talk mode: ignore speech that doesn't say "Sam" or "Samantha".
+  talkNeedsName: boolean;
 }
 
 function loadSettings(): Settings {
@@ -123,6 +125,7 @@ function loadSettings(): Settings {
     speechEnabled: false,
     voiceOutputEnabled: false,
     voiceAutoplay: false,
+    talkNeedsName: false,
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);

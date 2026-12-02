@@ -1156,6 +1156,10 @@ class AgentConfig:
     # Optional smaller model (e.g. "qwen3.5:2b") for general questions that
     # need none of your data or actions; those stay on the main model.
     quick_model: str = ""
+    # What you call the assistant ("Hey Sam, ..."). The name is taken off the
+    # front of a question before it's answered; talk mode can wait for it.
+    assistant_name: str = "Sam"
+    assistant_aliases: str = "Samantha"  # comma-separated
     tools: str = ""  # comma-separated tool names
     objective: str = ""  # concise purpose for routing/learning/docs
     system_prompt: str = ""  # inline system prompt (takes precedence if set)
@@ -2593,11 +2597,12 @@ enabled = true
 # viewport_width = 1280
 # viewport_height = 720
 
-# Weather API credentials belong in credentials.toml or the environment, not here.
+# Weather ("what's the weather on Saturday, will it affect my plans?") uses
+# Open-Meteo: no account or key. Nothing is sent until you set your town;
+# then only its coordinates are. Your calendar stays on the Mac.
 # [tools.weather]
-# provider = "openweathermap"
-# default_location = ""
-# units = "metric"             # metric or imperial
+# default_location = "Boston, MA"
+# units = "imperial"           # imperial (°F, mph) or metric (°C, km/h)
 # lang = "en"                  # OpenWeatherMap language code
 
 [server]

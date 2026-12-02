@@ -14,6 +14,7 @@ Recognised (anything else goes to the agent):
 * "read/show my latest email from <sender>"
 * "any unread email (from <sender>)?"
 * "find emails about <topic>"
+* "what's the weather on Saturday, will it affect my plans?" (weather_plans)
 """
 
 from __future__ import annotations
@@ -728,6 +729,10 @@ def answer(
     if _ACTION_COMMAND.search(lowered):
         return None  # "send/schedule/remind ..." needs the agent to propose it
     try:
+        from shield.agents import weather_plans
+
+        if weather_plans.wants_weather(q) and not _MAIL_WORDS.search(lowered):
+            return weather_plans.answer(q, today, FastAnswer)
         if _MAIL_WORDS.search(lowered):
             return _mail_answer(q, summarize, now)
         if re.search(r"\b(birthdays?|bday|anniversar(y|ies)|born)\b", lowered):

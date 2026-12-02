@@ -638,7 +638,7 @@ export function SettingsPage() {
                 />
               </button>
             </SettingRow>
-            <SettingRow label="Speak replies automatically" description="Read every assistant reply aloud as soon as it finishes">
+            <SettingRow label="Speak replies automatically" description="Read every reply aloud, starting while it is still being written">
               <button
                 onClick={() => { updateSettings({ voiceAutoplay: !settings.voiceAutoplay }); showSaved(); }}
                 disabled={!settings.voiceOutputEnabled}
@@ -653,6 +653,23 @@ export function SettingsPage() {
                   className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
                   style={{
                     transform: settings.voiceAutoplay && settings.voiceOutputEnabled ? 'translateX(20px)' : 'translateX(0)',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                  }}
+                />
+              </button>
+            </SettingRow>
+            <SettingRow label="Talk mode: answer only to Sam" description={'In talk mode, reply only when you say "Sam" or "Samantha" (e.g. "Hey Sam, what\'s on tomorrow?"); other speech in the room is ignored'}>
+              <button
+                onClick={() => { updateSettings({ talkNeedsName: !settings.talkNeedsName }); showSaved(); }}
+                aria-pressed={settings.talkNeedsName}
+                aria-label="Answer only to Sam"
+                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+                style={{ background: settings.talkNeedsName ? 'var(--color-accent)' : 'var(--color-bg-tertiary)' }}
+              >
+                <span
+                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+                  style={{
+                    transform: settings.talkNeedsName ? 'translateX(20px)' : 'translateX(0)',
                     boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
                   }}
                 />

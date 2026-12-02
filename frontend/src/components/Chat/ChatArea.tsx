@@ -26,9 +26,9 @@ export function ChatArea() {
   const lastScrollTop = useRef(0);
   const isCurrentChatStreaming = streamState.isStreaming && streamState.conversationId === activeId;
 
-  // Autoplay: speak a reply once it is finished, never while it streams -- a
-  // partial sentence would be synthesized and then cut off by the next chunk.
-  // autoSpokenId fences the message so re-renders cannot repeat it.
+  // Autoplay: finished sentences are spoken while the reply streams (below);
+  // the rest when it completes. autoSpokenId fences the message so re-renders
+  // cannot repeat it.
   const voiceOutputEnabled = useAppStore((s) => s.settings.voiceOutputEnabled);
   const voiceAutoplay = useAppStore((s) => s.settings.voiceAutoplay);
   // Probe the backend as soon as voice output is switched on. Without this the
@@ -83,6 +83,18 @@ export function ChatArea() {
     });
   }, [activeId, messages, streamState.isStreaming, isCurrentChatStreaming, voiceOutputEnabled, voiceAutoplay]);
   const currentStreamContent = isCurrentChatStreaming ? streamState.content : '';
+
+  // Start speaking while the reply is still being written: each finished
+  // sentence is spoken as it arrives. When the reply completes, the effect
+  // above calls speak() with the final text, which carries on from here.
+  const liveKey = isCurrentChatStreaming ? `live:${activeId}:${messages.length}` : null;
+  useEffect(() => {
+    if (!liveKey || !currentStreamContent) return;
+    if (!voiceOutputEnabled || !voiceAutoplay) return;
+    const tts = useTtsStore.getState();
+    if (tts.available !== true) return;
+    tts.speakLive(liveKey, currentStreamContent);
+  }, [liveKey, currentStreamContent, voiceOutputEnabled, voiceAutoplay]);
 
   useEffect(() => {
     // Sending a message always pins the view to the bottom, even if the

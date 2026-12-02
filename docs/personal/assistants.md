@@ -1,7 +1,19 @@
-# Your three assistants
+# Your assistants
 
-SHIELD's chat screen offers three assistants. Each works by text, talk mode
-or Siri, and each has its own page in the menu.
+Your assistant is called **Sam** (or **Samantha**). Start with her name if you
+like: "Hey Sam, what's on tomorrow?", "What's 15% of 80, Samantha?". The name
+is taken off before the question is answered, so quick answers stay quick.
+In talk mode you can have her answer **only** when you say her name
+(Settings → Voice → "Talk mode: answer only to Sam"), so other talk in the
+room is ignored. "Bye Sam" ends talk mode. Different name:
+`shield config set agent.assistant_name Jess` and
+`shield config set agent.assistant_aliases Jessica`.
+
+On the iPhone, name the Siri Shortcut **Sam** and say "Hey Siri, Sam".
+A web app can't listen for "Hey Sam" with the screen locked; Siri can.
+
+SHIELD's chat screen offers these assistants. Each works by text, talk mode
+or Siri; the first three have their own page in the menu.
 
 ## Daily briefing (menu → Briefing)
 
@@ -59,3 +71,21 @@ reminders, only when your own message asked for one, and never when SHIELD
 read an email in the same conversation turn. Emails and calendar changes
 always need your approval. Each auto-approved reminder is recorded in the
 actions log as "auto-approve".
+
+## Weather and your plans
+
+- "Hey Sam, what's the weather this Saturday, and will it affect my plans?"
+- "Will it rain tomorrow?" / "Weather in London on Friday"
+
+Answered in about a second: the forecast for that day next to that day's
+calendar, with a note on each plan the weather could touch (outdoor events
+in rain, travel in snow or storms). Set your town once:
+
+```bash
+shield config set tools.weather.default_location "Boston, MA"
+shield config set tools.weather.units imperial
+```
+
+The forecast comes from Open-Meteo (free, no account or key), up to 16 days
+ahead. Only your town's coordinates are sent; your calendar and questions
+never leave the Mac. Nothing is sent at all until you set a town.
