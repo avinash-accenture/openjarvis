@@ -240,7 +240,11 @@ def build_server_plist(*, shield_path: str, working_dir: str, log_dir: str) -> b
             # Restart after a crash, but not in a tight loop.
             "KeepAlive": {"SuccessfulExit": False},
             "ThrottleInterval": 30,
-            "EnvironmentVariables": {"SHIELD_NO_UPDATE_CHECK": "1"},
+            # Wait for Ollama at login instead of failing and retrying.
+            "EnvironmentVariables": {
+                "SHIELD_NO_UPDATE_CHECK": "1",
+                "SHIELD_WAIT_FOR_ENGINE": "180",
+            },
             "StandardOutPath": str(Path(log_dir) / "server.log"),
             "StandardErrorPath": str(Path(log_dir) / "server.err.log"),
         }

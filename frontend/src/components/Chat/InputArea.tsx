@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Send, Square, Paperclip, Search } from 'lucide-react';
+import { Send, Square, Paperclip, Search, AudioLines } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch } from '../../lib/sse';
@@ -12,6 +12,7 @@ import {
 } from '../../lib/chat-telemetry';
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
+import { useConversation } from '../../hooks/useConversation';
 import type {
   ChatMessage,
   MessageTelemetry,
@@ -171,8 +172,8 @@ export function InputArea() {
     resetStream();
   }, [resetStream]);
 
-  const sendMessage = useCallback(async () => {
-    const content = input.trim();
+  const sendMessage = useCallback(async (spoken?: string) => {
+    const content = (typeof spoken === 'string' ? spoken : input).trim();
     if (!content || streamState.isStreaming) return;
     if (!selectedModel) {
       toast.error('Pick a model first (⌘K)');
@@ -529,6 +530,7 @@ export function InputArea() {
           .catch(() => {});
       }
     }
+    return { id: assistantMsg.id, content: accumulatedContent };
   }, [
     input,
     activeId,
@@ -543,6 +545,19 @@ export function InputArea() {
     temperature,
     maxTokens,
   ]);
+
+  // Phase 7: hands-free conversation (listen, send, speak, listen again).
+  const conversation = useConversation({
+    onUtterance: async (text) => (await sendMessage(text)) ?? null,
+    onError: (message) => toast.error(message, { duration: 8000 }),
+  });
+  const CONVERSATION_LABEL: Record<string, string> = {
+    listening: 'Listening… speak whenever you’re ready',
+    hearing: 'Listening…',
+    transcribing: 'Got it…',
+    thinking: 'Thinking…',
+    speaking: 'Speaking… (say “stop” to end)',
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -622,7 +637,26 @@ export function InputArea() {
               reason={micReason}
             />
             <button
-              onClick={sendMessage}
+              onClick={() => conversation.toggle()}
+              disabled={!speechEnabled || !speechAvailable || !selectedModel}
+              title={
+                conversation.active
+                  ? 'End conversation'
+                  : !speechEnabled || !speechAvailable
+                    ? 'Turn on voice input in Settings to talk'
+                    : 'Talk with SHIELD hands-free'
+              }
+              aria-label={conversation.active ? 'End conversation' : 'Start conversation'}
+              className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+              style={{
+                background: conversation.active ? 'var(--color-accent)' : 'transparent',
+                color: conversation.active ? 'white' : 'var(--color-text-secondary)',
+              }}
+            >
+              <AudioLines size={16} />
+            </button>
+            <button
+              onClick={() => sendMessage()}
               disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
               title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
@@ -636,6 +670,16 @@ export function InputArea() {
           </div>
         )}
       </div>
+      {conversation.active && (
+        <div className="flex items-center justify-center gap-2 mt-2 text-xs" role="status" style={{ color: 'var(--color-accent)' }}>
+          <span
+            className="inline-block h-1.5 rounded-full"
+            style={{ width: `${12 + conversation.level * 60}px`, background: 'var(--color-accent)', transition: 'width 80ms linear' }}
+          />
+          <span>{CONVERSATION_LABEL[conversation.phase] || ''}</span>
+          <button className="underline cursor-pointer" onClick={() => conversation.stop()}>End</button>
+        </div>
+      )}
       <div className="flex items-center justify-center mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
         <span>
           <kbd className="font-mono">Enter</kbd> to send &middot;{' '}

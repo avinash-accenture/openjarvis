@@ -487,3 +487,8 @@ def skills(
         table.add_row("Total tokens", str(result.total_tokens))
         table.add_row("Runtime (s)", f"{result.total_runtime_seconds:.1f}")
         console.print(table)
+
+
+from shield.cli.bench_personal import personal as _personal  # noqa: E402
+
+bench.add_command(_personal)

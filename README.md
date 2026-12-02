@@ -31,8 +31,9 @@ architecture, not by good intentions:
 | **Actions you approve** | "Email Sam I'm late", "move my dentist to Thursday", "remind me at 6". SHIELD prepares it; you approve each one with a tap. |
 | **Memory you control** | "Remember that Priya lives in Boston." Kept on your Mac, cited when used, editable and deletable on the Memory page. Never passwords or account numbers; never trusted from email. |
 | **iPhone and iPad** | A home-screen web app over your tailnet, plus a Shortcut for Siri. |
-| **Voice** | macOS `say` for speech, whisper.cpp or faster-whisper for listening, all on the Mac. |
-| **Diagnostics** | `shield mail doctor`, `shield calendar doctor`, `shield remote check`. |
+| **Voice** | Talk mode: speak, pause, hear the answer in Serena's voice, keep going. Transcribed on your Mac. |
+| **Always on** | `shield autostart install` keeps Ollama, the server, Tailscale and the briefing running across restarts; `shield health` checks it all. |
+| **Diagnostics** | `shield health`, `shield mail doctor`, `shield calendar doctor`, `shield bench personal` (which model suits this Mac). |
 
 ## Get started
 
@@ -56,7 +57,9 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - [Personal agent](docs/personal/personal-agent.md)
 - [Actions you approve](docs/personal/actions.md)
 - [Memory](docs/personal/memory.md)
-- [Voice and iPhone](docs/personal/voice.md)
+- [Voice and talk mode](docs/personal/voice.md)
+- [The iPhone app](docs/personal/iphone.md)
+- [Keeping it running](docs/personal/autostart.md)
 - The framework's general documentation is in [docs/](docs/).
 
 ## Development

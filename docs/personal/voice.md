@@ -39,7 +39,8 @@ which plays on the Mac, on iPhone and in Shortcuts.
 
 ## 2. Spoken replies in the app
 
-In the app: **Settings → Voice output** on, then **Autoplay** on. Every answer
+In the app: **Settings → Speech → Text-to-Speech** on, then **Speak replies
+automatically** on. Every answer
 is then read aloud in Serena's voice (citations, links and formatting are
 not spoken). Each reply also has a speaker button to replay it.
 
@@ -47,7 +48,16 @@ On iPhone, audio can only start after you have tapped something on the page;
 the app unlocks its player on your first tap, so after sending your first
 question replies play by themselves.
 
-## 3. Asking by voice
+## 3. Talk mode (hands-free conversation)
+
+Tap the **sound-wave button** next to the microphone. SHIELD listens, waits
+for you to pause, answers aloud, and listens again, like a phone call. Say
+**"stop"**, **"goodbye"** or **"that's all"** (or tap **End**) to finish; it
+also ends after a while of silence. Audio is recorded only while SHIELD is
+listening, never while it speaks, and is transcribed on your Mac. Talk mode
+needs Speech-to-Text on and set up (below) and works in Safari on iPhone and Mac.
+
+## 4. Asking by voice
 
 Two ways:
 
@@ -75,10 +85,11 @@ Two ways:
   If `cmake` is missing, install it with `brew install cmake` (or
   `pip install cmake`). The model download is a one-time public file. Then:
 
-  ```toml
-  [speech]
-  backend = "whisper_cpp"
-  whisper_cpp_binary = "~/Documents/whisper.cpp/build/bin/whisper-cli"
+  ```bash
+  uv run shield config set speech.backend whisper_cpp
+  ```
+  ```bash
+  uv run shield config set speech.whisper_cpp_binary ~/Documents/whisper.cpp/build/bin/whisper-cli
   ```
 
   Restart the server (`shield remote install-server`). Safari's recordings are
@@ -88,17 +99,11 @@ Two ways:
   (`faster-whisper`, the default engine, needs onnxruntime, which has no
   builds for Intel Macs on macOS 12; whisper.cpp does not need it.)
 
-## 4. The app on your iPhone
+## 5. The app on your iPhone
 
-Safari → your `https://<mac>.<tailnet>.ts.net` address → Share →
-**Add to Home Screen**. With no conversation open, the chat screen shows
-**Today's briefing** with **Play** and the full text.
+Step by step in [iphone.md](iphone.md).
 
-If the home-screen icon says the server cannot be found while Safari works:
-delete the icon, load the full `…ts.net` address in Safari with Tailscale on,
-and add it again from that page.
-
-## 5. The briefing at 9:10
+## 6. The briefing at 9:10
 
 On the Mac, the briefing is generated and played at 9:10 by the LaunchAgent
 from Phase 2 (`[digest] schedule = "10 9 * * *"`):

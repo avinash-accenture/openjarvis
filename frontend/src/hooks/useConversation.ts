@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { transcribeAudio } from '../lib/api';
+import { unlockAudio, useTtsStore } from '../lib/tts';
+import { recordingFilename } from './useSpeech';
+
+/**
+ * Hands-free conversation: listen → (you stop talking) → transcribe → send →
+ * SHIELD speaks the reply → listen again.
+ *
+ * The microphone stream stays open while the mode is on (one permission
+ * prompt), but audio is recorded only while listening — never while SHIELD
+ * is speaking. Everything is transcribed on the Mac.
+ */
+export type ConversationPhase = 'off' | 'listening' | 'hearing' | 'transcribing' | 'thinking' | 'speaking';
+
+export const STOP_WORDS = /^(?:ok(?:ay)?[,.]?\s+)?(stop|goodbye|bye|that'?s all|that is all|thank you,? that'?s all|end conversation|stop listening)[.!]?$/i;
+
+/** Speech is louder than this (RMS of the time-domain signal, 0..1). */
+const SPEECH_LEVEL = 0.035;
+const SILENCE_AFTER_SPEECH_MS = 1300;
+const NO_SPEECH_TIMEOUT_MS = 9000;
+const MAX_UTTERANCE_MS = 45000;
+
+export function isStopPhrase(text: string): boolean {
+  return STOP_WORDS.test(text.trim());
+}
+
+interface Options {
+  /** Send the transcribed question. Resolves when the reply has finished streaming. */
+  onUtterance: (text: string) => Promise<{ id: string; content: string } | null>;
+  onError?: (message: string) => void;
+}
+
+export function useConversation({ onUtterance, onError }: Options) {
+  const [phase, setPhase] = useState<ConversationPhase>('off');
+  const [level, setLevel] = useState(0);
+  const active = useRef(false);
+  const stream = useRef<MediaStream | null>(null);
+  const context = useRef<AudioContext | null>(null);
+  const analyser = useRef<AnalyserNode | null>(null);
+  const loop = useRef<number | null>(null);
+  const misses = useRef(0);
+
+  const release = useCallback(() => {
+    if (loop.current) cancelAnimationFrame(loop.current);
+    loop.current = null;
+    stream.current?.getTracks().forEach((t) => t.stop());
+    stream.current = null;
+    context.current?.close().catch(() => {});
+    context.current = null;
+    analyser.current = null;
+  }, []);
+
+  const stop = useCallback(() => {
+    active.current = false;
+    release();
+    setPhase('off');
+    setLevel(0);
+  }, [release]);
+
+  useEffect(() => () => stop(), [stop]);
+
+  /** Record one utterance; resolves with the audio, or null if nothing was said. */
+  const record = useCallback((): Promise<Blob | null> => {
+    return new Promise((resolve) => {
+      const s = stream.current;
+      const a = analyser.current;
+      if (!s || !a) return resolve(null);
+      const recorder = new MediaRecorder(s);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+      const buffer = new Float32Array(a.fftSize);
+      const started = performance.now();
+      let spokeAt = 0;
+      let lastVoice = 0;
+      let finished = false;
+      const finish = (keep: boolean) => {
+        if (finished) return;
+        finished = true;
+        if (loop.current) cancelAnimationFrame(loop.current);
+        loop.current = null;
+        recorder.onstop = () => resolve(keep ? new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }) : null);
+        if (recorder.state !== 'inactive') recorder.stop();
+        else resolve(null);
+      };
+      const tick = () => {
+        if (!active.current) return finish(false);
+        a.getFloatTimeDomainData(buffer);
+        let sum = 0;
+        for (let i = 0; i < buffer.length; i++) sum += buffer[i] * buffer[i];
+        const rms = Math.sqrt(sum / buffer.length);
+        setLevel(Math.min(1, rms * 8));
+        const now = performance.now();
+        if (rms > SPEECH_LEVEL) {
+          if (!spokeAt) {
+            spokeAt = now;
+            setPhase('hearing');
+          }
+          lastVoice = now;
+        }
+        if (spokeAt && now - lastVoice > SILENCE_AFTER_SPEECH_MS) return finish(true);
+        if (!spokeAt && now - started > NO_SPEECH_TIMEOUT_MS) return finish(false);
+        if (now - started > MAX_UTTERANCE_MS) return finish(true);
+        loop.current = requestAnimationFrame(tick);
+      };
+      recorder.start();
+      loop.current = requestAnimationFrame(tick);
+    });
+  }, []);
+
+  /** Wait until SHIELD has finished speaking (or never started). */
+  const waitForSpeech = useCallback((): Promise<void> => {
+    return new Promise((resolve) => {
+      let began = useTtsStore.getState().state !== 'idle';
+      const giveUp = setTimeout(() => {
+        unsubscribe();
+        resolve();
+      }, began ? 300000 : 20000);
+      const unsubscribe = useTtsStore.subscribe((s) => {
+        if (s.state !== 'idle') began = true;
+        if (began && s.state === 'idle') {
+          clearTimeout(giveUp);
+          unsubscribe();
+          resolve();
+        }
+      });
+    });
+  }, []);
+
+  const run = useCallback(async () => {
+    while (active.current) {
+      setPhase('listening');
+      const audio = await record();
+      if (!active.current) break;
+      if (!audio) {
+        misses.current += 1;
+        if (misses.current >= 2) break; // quiet for a while: end the conversation
+        continue;
+      }
+      misses.current = 0;
+      setPhase('transcribing');
+      let text = '';
+      try {
+        text = (await transcribeAudio(audio, recordingFilename(audio.type))).text.trim();
+      } catch (e) {
+        onError?.(e instanceof Error ? e.message : 'Transcription failed');
+        break;
+      }
+      if (!active.current) break;
+      if (!text) continue;
+      if (isStopPhrase(text)) break;
+      setPhase('thinking');
+      const reply = await onUtterance(text);
+      if (!active.current) break;
+      if (reply?.content) {
+        setPhase('speaking');
+        const tts = useTtsStore.getState();
+        if (tts.speakingId !== reply.id) {
+          tts.markAutoSpoken(reply.id);
+          void tts.speak(reply.id, reply.content);
+        }
+        await waitForSpeech();
+      }
+    }
+    stop();
+  }, [onError, onUtterance, record, stop, waitForSpeech]);
+
+  const start = useCallback(async () => {
+    if (active.current) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      onError?.('This browser cannot record audio.');
+      return;
+    }
+    unlockAudio(); // inside the tap, so replies can play on iPhone
+    try {
+      stream.current = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      context.current = new Ctx();
+      await context.current.resume();
+      analyser.current = context.current.createAnalyser();
+      analyser.current.fftSize = 2048;
+      context.current.createMediaStreamSource(stream.current).connect(analyser.current);
+    } catch {
+      release();
+      onError?.('Microphone access was denied.');
+      return;
+    }
+    active.current = true;
+    misses.current = 0;
+    void run();
+  }, [onError, release, run]);
+
+  const toggle = useCallback(() => (active.current ? stop() : start()), [start, stop]);
+
+  return { phase, level, active: phase !== 'off', start, stop, toggle };
+}

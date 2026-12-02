@@ -54,6 +54,25 @@ _DEFAULT_TOOLS = frozenset(
 )
 
 
+def _wait_for_local_engine(config: object) -> None:
+    """At login, Ollama may still be starting: wait for it before giving up.
+
+    Only when SHIELD_WAIT_FOR_ENGINE (seconds) is set, as the background
+    LaunchAgent does; an interactive `shield serve` fails fast as before.
+    """
+    try:
+        seconds = float(os.environ.get("SHIELD_WAIT_FOR_ENGINE", "0") or 0)
+    except ValueError:
+        seconds = 0
+    if seconds <= 0:
+        return
+    from shield.cli.briefing_cmd import _ollama_ready
+
+    host = getattr(config.engine, "ollama_host", "") or "http://127.0.0.1:11434"
+    if not _ollama_ready(host, seconds):
+        logger.warning("Ollama did not answer at %s within %.0fs.", host, seconds)
+
+
 def _resolve_server_cors_origins(configured: object) -> list[str]:
     """Resolve server CORS origins with environment taking precedence."""
     raw = os.environ.get("SHIELD_CORS_ORIGINS", "").strip()
@@ -288,6 +307,7 @@ def serve(
     selection_model = (
         model_name or config.server.model or config.intelligence.default_model or None
     )
+    _wait_for_local_engine(config)
     resolved = get_engine(config, engine_key, model=selection_model)
     if resolved is None:
         console.print(
