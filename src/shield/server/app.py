@@ -489,6 +489,10 @@ def create_app(
     from shield.server.assistant_pages_routes import router as assistant_pages_router
 
     app.include_router(assistant_pages_router)
+    # Life IOS: protected window + /api/lifeios routes (no-op unless enabled).
+    from shield.lifeios import install as install_lifeios
+
+    install_lifeios(app)
     app.include_router(upload_router)
     app.include_router(research_router)
     app.include_router(analytics_router)

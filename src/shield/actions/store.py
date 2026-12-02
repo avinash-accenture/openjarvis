@@ -307,6 +307,16 @@ class ActionStore:
     ) -> Action:
         """Approve exactly the proposal shown, then execute it once."""
         action_id = _normalize_id(action_id)
+        from shield.lifeios import protected_window
+
+        window = protected_window.status()
+        if window.active:
+            reason = (
+                f"Life IOS protected window is active ({window.reason}); "
+                "approve after it ends."
+            )
+            self._audit(action_id, "approval_refused", actor, {"reason": reason})
+            raise ActionError(reason)
         with self._lock:
             self._sweep()
             claimed = self._conn.execute(
