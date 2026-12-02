@@ -271,7 +271,8 @@ _LATEST = re.compile(
     r"(?:from|by)\s+(?P<who>[\w .&'’@-]+?)\s*(?:\?|$|\bsay\b|\babout\b)"
 )
 _UNREAD = re.compile(
-    r"\bunread\b.*?\b(?:e-?mails?|mails?|messages?)\b(?:\s+from\s+(?P<who>[\w .&'’@-]+?))?\s*\??$"
+    r"\bunread\b.*?\b(?:e-?mails?|mails?|messages?)\b(?:\s+from\s+(?P<who>[\w .&'’@-]+?))?"
+    r"(?:\s+(?:in|on|at)\s+(?:my\s+|the\s+)?[\w .'’-]+?)?\s*\??$"
 )
 _ABOUT = re.compile(
     r"\b(?:find|search(?: for)?|look for|show(?: me)?|any)\s+(?:my\s+)?(?:e-?mails?|mails?|messages?)\s+"
@@ -383,6 +384,11 @@ def _mail_answer(
 
             now = datetime.now(_tz())
         return _important_answer(question, now)
+    account = mentioned_account(question)
+    if _SENT.search(q):
+        return _sent_answer(question, account)
+    if account and (_LATEST_WORD.search(q) or q.startswith("read")):
+        return _account_latest_answer(question, account, summarize)
     match = _LATEST.search(q)
     if match:
         who = match.group("who").strip(" .?'’")
@@ -397,7 +403,9 @@ def _mail_answer(
             f"at {_time(ref.received)}."
         )
         detail = ""
-        if ref.body_available and (ref.body or "").strip():
+        if _wants_reading(q):
+            pass  # read out in full below; no slow model summary
+        elif ref.body_available and (ref.body or "").strip():
             summary = summarize(ref) if summarize else None
             if summary:
                 detail = f"\nSummary: {summary}"
@@ -413,13 +421,19 @@ def _mail_answer(
                 )
         else:
             detail = "\nThe message text is not downloaded to this Mac yet."
+        if _wants_reading(q):
+            detail = _reading(ref)
         return FastAnswer(head + detail, "mail", [ref.message_id])
 
     match = _UNREAD.search(q)
     if match:
         who = (match.group("who") or "").strip(" .?'’")
-        refs = search_messages("", sender=who, unread_only=True, days_back=30, limit=10)
-        scope = f" from {who}" if who else ""
+        if account and _covers(who, account):
+            who = ""
+        refs = search_messages(
+            "", sender=who, account=account or "", unread_only=True, days_back=30, limit=10
+        )
+        scope = (f" from {who}" if who else "") + (f" in {account}" if account else "")
         if not refs:
             return FastAnswer(f"No unread email{scope} in the last 30 days.", "mail")
         return FastAnswer(
@@ -444,6 +458,133 @@ def _mail_answer(
             [r.message_id for r in refs],
         )
     return None
+
+
+_SENT = re.compile(
+    r"\b(?:sent|i (?:sent|wrote|emailed|mailed)|i replied|my (?:last |latest )?reply)\b"
+)
+_LATEST_WORD = re.compile(r"\b(?:latest|last|most recent|newest|recent)\b")
+_TO = re.compile(
+    r"\b(?:sent|wrote|emailed|mailed|replied)\s+(?:an?\s+|the\s+)?(?:e-?mail\s+|message\s+)?to\s+"
+    r"(?P<who>[\w .&'’@-]+?)\s*(?:\?|$|\bfrom\b|\bin\b|\bon\b|\bon my\b|\babout\b|\busing\b)"
+    r"|\bto\s+(?P<who2>[\w .&'’@-]+?)\s*(?:\?|$|\bfrom\b|\bin\b|\babout\b)"
+)
+_PROVIDERS = {"gmail", "yahoo", "icloud", "outlook", "hotmail", "aol", "proton", "exchange"}
+
+
+def _tokens(text: str) -> List[str]:
+    text = text.lower().replace("’", "'").replace("'s ", " ").replace("g-mail", "gmail")
+    text = re.sub(r"\be[- ]mail\b", "email", text)
+    return re.findall(r"[a-z0-9]+", text)
+
+
+def _covers(text: str, account: str) -> bool:
+    words = set(_tokens(text)) - {"account", "inbox", "my", "the", "mailbox"}
+    return bool(words) and words <= set(_tokens(account))
+
+
+def mentioned_account(question: str) -> Optional[str]:
+    """The Mail account named in *question* ("from Avi Gmail account"), by
+    the names shown in `shield mail doctor` (set with `shield mail name`)."""
+    try:
+        from shield.connectors import apple_mail
+
+        names = [a.name for a in apple_mail.accounts()]
+    except Exception:  # noqa: BLE001
+        return None
+    words = _tokens(question)
+    best: Optional[str] = None
+    for name in names:
+        target = _tokens(name)
+        if not target:
+            continue
+        for i in range(len(words) - len(target) + 1):
+            if words[i : i + len(target)] != target:
+                continue
+            after = words[i + len(target)] if i + len(target) < len(words) else ""
+            specific = (
+                len(target) > 1
+                or after in {"account", "inbox", "mailbox"}
+                or target[0] in _PROVIDERS
+            )
+            if specific and (best is None or len(name) > len(best)):
+                best = name
+    return best
+
+
+def _wants_reading(q: str) -> bool:
+    return bool(re.search(r"^(?:can you |could you |please )?read\b|\bread (?:it|me|out|aloud)\b|\bwhat does it say\b", q))
+
+
+def _reading(ref: Any, words_max: int = 300) -> str:
+    """The message text, to read out in full (up to about two minutes)."""
+    if not ref.body_available or not (ref.body or "").strip():
+        return "\nThe message text is not downloaded to this Mac yet."
+    from shield.tools.digest_collect import _sanitize_email_preview
+
+    text = _sanitize_email_preview(ref.body, 6000)
+    # Drop the quoted earlier message in a reply ("On Tue, X wrote: ...").
+    text = re.split(r"\s(?:On .{5,80}? wrote:|-{2,}\s*Original Message|From: .{3,80}? Sent:)", text, maxsplit=1)[0]
+    words = text.split()
+    more = len(words) > words_max
+    return "\nIt says: " + " ".join(words[:words_max]) + ("… (it goes on; ask me to summarise it)" if more else "")
+
+
+def _sent_answer(question: str, account: Optional[str]) -> FastAnswer:
+    from shield.connectors.apple_mail_search import search_sent, with_body
+
+    q = question.lower()
+    match = _TO.search(q)
+    who = ((match.group("who") or match.group("who2")) if match else "") or ""
+    who = who.strip(" .?'’")
+    if account and _covers(who, account):
+        who = ""
+    refs = search_sent(account=account or "", to=who, limit=1)
+    where = f" from {account}" if account else ""
+    to = f" to {who}" if who else ""
+    if not refs:
+        return FastAnswer(f"I found no email you sent{to}{where} in the last year.", "mail")
+    ref = with_body(refs[0])
+    recipients = ", ".join(ref.recipients[:3]) + (" and others" if len(ref.recipients) > 3 else "")
+    head = (
+        f'Your last sent email{where or f" ({ref.account})"} [{ref.message_id}]: "{ref.subject}"'
+        + (f", to {recipients}" if recipients else "")
+        + f", {_day_label(ref.received.date())} at {_time(ref.received)}."
+    )
+    return FastAnswer(head + _reading(ref), "mail", [ref.message_id])
+
+
+def _account_latest_answer(
+    question: str, account: str, summarize: Optional[Callable[[Any], Optional[str]]]
+) -> FastAnswer:
+    from shield.connectors.apple_mail_search import search_messages, with_body
+
+    q = question.lower()
+    match = re.search(r"\bfrom\s+(?P<who>[\w .&'’@-]+?)\s*(?:\?|$|\bin\b|\bon\b|\babout\b)", q)
+    who = (match.group("who").strip(" .?'’") if match else "")
+    if _covers(who, account) or who in {"my", "the"}:
+        who = ""
+    from shield.connectors import apple_mail
+
+    own = {a.lower() for a in apple_mail._own_addresses()}
+    # Gmail keeps what you sent in All Mail too: "latest email" means received.
+    refs = [
+        r for r in search_messages("", sender=who, account=account, days_back=180, limit=10)
+        if r.sender.lower() not in own
+    ][:1]
+    sender = f" from {who}" if who else ""
+    if not refs:
+        return FastAnswer(f"I found no email{sender} in {account} in the last 180 days.", "mail")
+    ref = with_body(refs[0])
+    head = (
+        f'Your latest email{sender} in {account} [{ref.message_id}]: "{ref.subject}", '
+        f"from {ref.sender}, {_day_label(ref.received.date())} at {_time(ref.received)}."
+    )
+    if _wants_reading(q):
+        return FastAnswer(head + _reading(ref), "mail", [ref.message_id])
+    summary = summarize(ref) if summarize and ref.body_available else None
+    detail = f"\nSummary: {summary}" if summary else _reading(ref, 80).replace("It says:", "Preview:")
+    return FastAnswer(head + detail, "mail", [ref.message_id])
 
 
 def _mail_line(ref: Any) -> str:

@@ -159,3 +159,17 @@ Privacy notes:
   unless the iPhone does on-device dictation for your language. The answer is
   spoken by the iPhone itself. Use the app's microphone button to keep the
   recording between the phone and the Mac only.
+
+## If the voice is slow to start
+
+Replies start speaking after the first short phrase is ready. How long that
+takes depends on the voice edition: Premium voices sound best but take the
+longest on an Intel Mac. Time them:
+
+```bash
+shield voice speed
+```
+
+It times each installed edition of your voice (Premium, Enhanced, standard)
+and suggests a faster one if it would make a real difference. The server log
+also records how long each piece took ("Synthesized … in … ms").

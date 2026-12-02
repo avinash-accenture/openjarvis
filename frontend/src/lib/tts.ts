@@ -227,8 +227,30 @@ function stripOpenThink(raw: string): string {
   return raw.replace(/<think>[\s\S]*?<\/think>\s*/gi, '').replace(/^[\s\S]*?<\/think>\s*/i, '');
 }
 
+/** Where to end the first spoken piece of a long sentence (0: don't split). */
+export function firstPhraseEnd(sentence: string): number {
+  if (sentence.length <= 90) return 0;
+  const re = /[,:;–—]\s/g;
+  for (let m = re.exec(sentence); m; m = re.exec(sentence)) {
+    const end = m.index + 1;
+    if (end >= 25 && end <= 90 && sentence.length - end >= 20) return end;
+    if (end > 90) break;
+  }
+  return 0;
+}
+
 /** Join queued sentences into the next piece to synthesize. */
 function takeChunk(l: LiveSpeech, first: boolean): string {
+  if (first && l.sentences.length) {
+    // Start on a short phrase: up to the first comma or colon of a long
+    // opening sentence, so the first audio is ready sooner.
+    const opening = l.sentences[0];
+    const cut = firstPhraseEnd(opening);
+    if (cut > 0) {
+      l.sentences[0] = opening.slice(cut).trim();
+      return opening.slice(0, cut).trim();
+    }
+  }
   const limit = first ? 160 : 450;
   let chunk = '';
   while (l.sentences.length) {
@@ -371,7 +393,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
     }
     const trimmed = toSpeakableText(text);
     if (!trimmed) return;
-    if (splitForSpeech(trimmed).length <= 1) {
+    if (splitForSpeech(trimmed).length <= 1 && firstPhraseEnd(trimmed) === 0) {
       return get().playAudio(id, (signal) => synthesizeSpeech(trimmed, { signal }));
     }
     // Sentence by sentence: the first starts within a second or two, and

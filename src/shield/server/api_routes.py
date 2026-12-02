@@ -6,6 +6,7 @@ import asyncio
 import inspect
 import json
 import logging
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -1157,6 +1158,7 @@ async def synthesize_speech(request: Request, body: SpeechSynthesizeRequest):
     if body.speed is not None:
         speed = body.speed
 
+    started = time.perf_counter()
     try:
         result = await asyncio.to_thread(
             backend.synthesize,
@@ -1168,6 +1170,8 @@ async def synthesize_speech(request: Request, body: SpeechSynthesizeRequest):
     except Exception as exc:
         logger.exception("Speech synthesis failed")
         raise HTTPException(status_code=500, detail="Speech synthesis failed") from exc
+    synth_ms = round((time.perf_counter() - started) * 1000)
+    logger.info("Synthesized %d characters in %d ms", len(text), synth_ms)
 
     return Response(
         content=result.audio,
@@ -1175,8 +1179,31 @@ async def synthesize_speech(request: Request, body: SpeechSynthesizeRequest):
         headers={
             "X-Voice-Id": result.voice_id or voice_id,
             "X-Sample-Rate": str(result.sample_rate),
+            "X-Synth-Ms": str(synth_ms),
         },
     )
+
+
+_WARM_EVERY_SECONDS = 240.0
+
+
+def _warm_voice(app, backend, voice_id: str, speed: float) -> None:
+    """Load the voice in the background when the app opens, so the first
+    reply isn't slowed by reading the voice from disk."""
+    now = time.monotonic()
+    if now - getattr(app.state, "tts_warmed_at", -1e9) < _WARM_EVERY_SECONDS:
+        return
+    app.state.tts_warmed_at = now
+
+    def warm() -> None:
+        try:
+            backend.synthesize(
+                "Hi.", voice_id=voice_id, speed=speed, output_format="wav"
+            )
+        except Exception:  # noqa: BLE001
+            logger.debug("Voice warm-up failed", exc_info=True)
+
+    asyncio.get_running_loop().run_in_executor(None, warm)
 
 
 @speech_router.get("/tts/health")
@@ -1187,6 +1214,7 @@ async def tts_health(request: Request):
         return {"available": False, "reason": "No text-to-speech backend available"}
 
     voice_id, speed = _tts_voice_and_speed(request, backend)
+    _warm_voice(request.app, backend, voice_id, speed)
     return {
         "available": True,
         "backend": getattr(backend, "backend_id", ""),

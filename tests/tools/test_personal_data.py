@@ -386,7 +386,7 @@ def test_get_email_returns_fenced_sanitised_body(mailbox) -> None:
 
 
 def test_get_email_unknown_or_out_of_scope(mailbox) -> None:
-    assert not GetEmailTool().execute(message_id="m106").success  # Sent box
+    assert GetEmailTool().execute(message_id="m106").success  # Sent: yours to read
     assert not GetEmailTool().execute(message_id="m104").success  # not in Inbox
     assert not GetEmailTool().execute(message_id="m999").success
     assert not GetEmailTool().execute(message_id="1; DROP TABLE messages").success

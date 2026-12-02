@@ -87,7 +87,7 @@ def test_upcoming_birthdays(calendar) -> None:
 def test_latest_email_with_grounded_summary(mailbox) -> None:
     summarize = MagicMock(return_value="Your auto policy renews on January 3, 2027.")
     result = answer(
-        "Read my latest email from Allstate", today=TODAY, summarize=summarize
+        "What did my latest email from Allstate say?", today=TODAY, summarize=summarize
     )
     assert result.intent == "mail" and result.sources == ["m101"]
     assert result.text.startswith(

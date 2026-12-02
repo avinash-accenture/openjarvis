@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Read-only search over the local Apple Mail database.
 
 Covers the same mailboxes as the morning briefing: each configured account's
@@ -42,6 +43,7 @@ class MailRef:
     body: Optional[str] = None
     body_available: bool = False
     headers: Dict[str, object] = field(default_factory=dict)
+    recipients: List[str] = field(default_factory=list)
 
 
 def parse_message_id(message_id: str) -> Optional[int]:
@@ -94,12 +96,136 @@ JOIN mailboxes b ON b.ROWID = m.mailbox
 
 def _account_for(row: sqlite3.Row) -> tuple[str, str]:
     """(account name, account id) for a row."""
-    for account in _mail.accounts():
+    accounts = _mail.accounts()
+    for account in accounts:
         if account.gmail and row["mailbox_id"] == account.all_mail_mailbox:
             return account.name, account.account_id
         if row["mailbox_url"] == account.inbox_url:
             return account.name, account.account_id
+    url = str(row["mailbox_url"] or "")
+    for account in accounts:  # another folder of the account (Sent, Archive)
+        if url.startswith(_account_prefix(account)):
+            return account.name, account.account_id
     return "Unknown", ""
+
+
+def _account_prefix(account: Any) -> str:
+    return str(account.inbox_url).rsplit("/", 1)[0] + "/"
+
+
+_SENT_FOLDER = re.compile(r"^(sent|sent items|sent messages|sent mail)$", re.IGNORECASE)
+
+
+def _account_mailboxes(conn: sqlite3.Connection, account: Any) -> tuple[List[int], List[int]]:
+    """(every folder id, Sent folder ids) of *account*."""
+    from urllib.parse import unquote
+
+    prefix = _account_prefix(account)
+    every: List[int] = []
+    sent: List[int] = []
+    for row_id, url in conn.execute("SELECT ROWID, url FROM mailboxes"):
+        url = str(url or "")
+        if not url.startswith(prefix):
+            continue
+        every.append(int(row_id))
+        name = unquote(url.rstrip("/").rsplit("/", 1)[-1]).strip()
+        if _SENT_FOLDER.match(name):
+            sent.append(int(row_id))
+    if account.all_mail_mailbox is not None and account.all_mail_mailbox not in every:
+        every.append(int(account.all_mail_mailbox))
+    return every, sent
+
+
+def _recipients(conn: sqlite3.Connection, row_id: int) -> List[str]:
+    """Who a message was sent to ("Priya Raman <priya@…>" or the address)."""
+    for sql in (
+        "SELECT a.address, a.comment FROM recipients r JOIN addresses a "
+        "ON a.ROWID = r.address WHERE r.message = ? AND r.type = 0 ORDER BY r.ROWID",
+        "SELECT a.address, '' FROM recipients r JOIN addresses a "
+        "ON a.ROWID = r.address WHERE r.message = ? ORDER BY r.ROWID",
+    ):
+        try:
+            rows = conn.execute(sql, [row_id]).fetchall()
+        except sqlite3.Error:
+            continue
+        found = []
+        for address, comment in rows:
+            name, addr = parseaddr(str(address or ""))
+            label = str(comment or "").strip() or name or addr
+            if label:
+                found.append(label)
+        return found
+    return []
+
+
+def search_sent(
+    *,
+    account: str = "",
+    to: str = "",
+    days_back: int = 365,
+    limit: int = 5,
+) -> List[MailRef]:
+    """Mail you sent, newest first: from each account's Sent folder, plus
+    messages from your own address elsewhere in the account (Gmail keeps
+    sent mail in All Mail)."""
+    limit = max(1, min(int(limit), MAX_LIMIT))
+    chosen = [
+        a for a in _mail.accounts()
+        if not account or a.name.casefold() == account.strip().casefold()
+    ]
+    if not chosen:
+        return []
+    own = sorted(_mail._own_addresses())
+    since = datetime.now(timezone.utc) - timedelta(days=max(1, int(days_back)))
+    conn = _connect()
+    try:
+        mail_time = _mail.MailTime.detect(conn)
+        clauses: list = []
+        params: list = []
+        for acct in chosen:
+            every, sent = _account_mailboxes(conn, acct)
+            if sent:
+                clauses.append(f"m.mailbox IN ({','.join('?' * len(sent))})")
+                params += sent
+            if own and every:
+                mine = " OR ".join("a.address LIKE ? ESCAPE '\\'" for _ in own)
+                clauses.append(f"(m.mailbox IN ({','.join('?' * len(every))}) AND ({mine}))")
+                params += every + [_like(addr) for addr in own]
+        if not clauses:
+            return []
+        where = [
+            "m.deleted = 0",
+            "COALESCE(m.date_sent, m.date_received) >= ?",
+            "(" + " OR ".join(clauses) + ")",
+        ]
+        sql = (
+            _SELECT + " WHERE " + " AND ".join(where)
+            + " ORDER BY COALESCE(m.date_sent, m.date_received) DESC LIMIT ?"
+        )
+        scan = limit if not to.strip() else MAX_LIMIT * 4
+        rows = conn.execute(sql, [mail_time.to_db(since.timestamp()), *params, scan]).fetchall()
+        refs: List[MailRef] = []
+        for row in rows:
+            ref = _row_to_ref(row, mail_time)
+            if ref is None:
+                continue
+            ref.recipients = _recipients(conn, ref.row_id)
+            if to.strip():
+                wanted = to.strip().casefold()
+                if not any(wanted in r.casefold() for r in ref.recipients):
+                    continue
+            refs.append(ref)
+            if len(refs) >= limit:
+                break
+    finally:
+        conn.close()
+    return refs
+
+
+def with_body(ref: MailRef) -> MailRef:
+    """*ref* with its message text loaded from Mail's files."""
+    ref.body, ref.body_available, ref.headers = _load_body(ref)
+    return ref
 
 
 def _row_to_ref(row: sqlite3.Row, mail_time: Any = None) -> Optional[MailRef]:
@@ -223,9 +349,19 @@ def get_message(message_id: str) -> Optional[MailRef]:
             _SELECT + f" WHERE m.ROWID = ? AND m.deleted = 0 AND {scope_sql}",
             [row_id, *scope_params],
         ).fetchone()
+        if row is None:  # mail you sent, in an account's Sent folder
+            sent_ids = [i for a in _mail.accounts() for i in _account_mailboxes(conn, a)[1]]
+            if sent_ids:
+                row = conn.execute(
+                    _SELECT + f" WHERE m.ROWID = ? AND m.deleted = 0 AND m.mailbox IN ({','.join('?' * len(sent_ids))})",
+                    [row_id, *sent_ids],
+                ).fetchone()
+        recipients = _recipients(conn, row_id) if row is not None else []
     finally:
         conn.close()
     ref = _row_to_ref(row, mail_time) if row is not None else None
+    if ref is not None:
+        ref.recipients = recipients
     if ref is None:
         return None
     ref.body, ref.body_available, ref.headers = _load_body(ref)

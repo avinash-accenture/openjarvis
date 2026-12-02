@@ -89,3 +89,15 @@ shield config set tools.weather.units imperial
 The forecast comes from Open-Meteo (free, no account or key), up to 16 days
 ahead. Only your town's coordinates are sent; your calendar and questions
 never leave the Mac. Nothing is sent at all until you set a town.
+
+## Reading your mail
+
+- "Hey Sam, read my last sent email from Avi Gmail account"
+- "What was the last email I sent to Priya?"
+- "What's my latest email in my Work account?" / "Any unread email in Avi Gmail?"
+- "Read my latest email from Allstate"
+
+Accounts are called by the names `shield mail doctor` shows (set them with
+`shield mail name`). "Read" reads the message out in full (without the quoted
+earlier messages); "what did … say" gives a short summary. Sent mail comes
+from each account's Sent folder (Gmail: messages from your own address).

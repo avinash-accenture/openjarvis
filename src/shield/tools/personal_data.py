@@ -399,7 +399,8 @@ class SearchEmailTool(BaseTool):
         return ToolSpec(
             name=self.tool_id,
             description=(
-                "Search the user's local email (all five accounts) by words in "
+                "Search the user's local email (every account; sent=true for "
+                "mail they sent) by words in "
                 "the subject or sender address. Returns message ids like m12345; "
                 "use get_email to read one."
             ),
@@ -424,6 +425,14 @@ class SearchEmailTool(BaseTool):
                         "description": "Also search recent bodies (slower).",
                     },
                     "unread_only": {"type": "boolean"},
+                    "sent": {
+                        "type": "boolean",
+                        "description": "Search mail the user SENT, not received.",
+                    },
+                    "to": {
+                        "type": "string",
+                        "description": "With sent: part of the recipient.",
+                    },
                     "limit": {"type": "integer", "default": 10},
                 },
             },
@@ -436,6 +445,8 @@ class SearchEmailTool(BaseTool):
 
         query = str(params.get("query", "") or "")
         sender = str(params.get("sender", "") or "")
+        if params.get("sent"):
+            return self._sent(query, params)
         if not query.strip() and not sender.strip() and not params.get("unread_only"):
             return _error(self.tool_id, "Give a query, a sender, or unread_only.")
         try:
@@ -457,6 +468,35 @@ class SearchEmailTool(BaseTool):
         return ToolResult(
             tool_name=self.tool_id,
             content="\n".join(_mail_line(ref) for ref in refs),
+            metadata={"count": len(refs)},
+        )
+
+    def _sent(self, query: str, params: dict) -> ToolResult:
+        from shield.connectors.apple_mail_search import search_sent
+
+        try:
+            refs = search_sent(
+                account=str(params.get("account", "") or ""),
+                to=str(params.get("to", "") or ""),
+                days_back=int(params.get("days_back", 365) or 365),
+                limit=50 if query.strip() else int(params.get("limit", 10) or 10),
+            )
+        except (RuntimeError, sqlite_errors()) as exc:
+            return _error(self.tool_id, f"Mail search failed: {exc}")
+        words = [w.casefold() for w in query.split()]
+        refs = [r for r in refs if all(w in r.subject.casefold() for w in words)]
+        refs = refs[: int(params.get("limit", 10) or 10)]
+        if not refs:
+            return ToolResult(
+                tool_name=self.tool_id, content="No matching sent email found."
+            )
+        return ToolResult(
+            tool_name=self.tool_id,
+            content="\n".join(
+                _mail_line(ref)
+                + (f" | To: {', '.join(ref.recipients[:3])}" if ref.recipients else "")
+                for ref in refs
+            ),
             metadata={"count": len(refs)},
         )
 

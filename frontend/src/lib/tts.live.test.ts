@@ -71,3 +71,19 @@ describe('speaking while the reply streams', () => {
     expect(spoken[spoken.length - 1]).toContain('really quite long');
   });
 });
+
+describe('first spoken piece', () => {
+  it('starts on a short phrase of a long opening sentence', async () => {
+    const { firstPhraseEnd } = await import('./tts');
+    const s = 'Saturday, December 5 in Boston, Massachusetts: rain, high 54°F, low 39°F, 80% chance of rain (about 0.2 in).';
+    expect(s.slice(0, firstPhraseEnd(s))).toBe('Saturday, December 5 in Boston,');
+    expect(firstPhraseEnd('Short and sweet, really.')).toBe(0);
+  });
+
+  it('speaks the whole reply, split at the phrase', async () => {
+    void useTtsStore.getState().speak('m9', 'Your last sent email from Avi Gmail, to Priya Raman, yesterday at 4 PM, was about Saturday dinner. It says: see you at 7.');
+    await idle();
+    expect(spoken[0]).toBe('Your last sent email from Avi Gmail,');
+    expect(spoken.join(' ')).toContain('see you at 7.');
+  });
+});
