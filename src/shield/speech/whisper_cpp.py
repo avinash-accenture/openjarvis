@@ -45,14 +45,32 @@ def sniff_format(audio: bytes, hint: str = "") -> str:
     return (hint or "wav").lower().lstrip(".")
 
 
+_SEARCH_DIRS = ("/opt/homebrew/bin", "/usr/local/bin")
+
+
 def find_binary(configured: str = "") -> Optional[str]:
+    """The configured whisper.cpp program, or the first one found.
+
+    A configured value that isn't a real program (for example the text
+    "whisper-cli not found", which zsh's `which` prints) is ignored rather
+    than trusted. Homebrew's folders are searched even when they are not on
+    PATH, as for a LaunchAgent.
+    """
     if configured:
         path = Path(configured).expanduser()
-        return str(path) if path.exists() else shutil.which(configured)
+        if path.is_file():
+            return str(path)
+        found = shutil.which(configured)
+        if found:
+            return found
     for name in _BINARY_NAMES:
         found = shutil.which(name)
         if found:
             return found
+        for folder in _SEARCH_DIRS:
+            candidate = Path(folder) / name
+            if candidate.is_file():
+                return str(candidate)
     return None
 
 

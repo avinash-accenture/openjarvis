@@ -303,3 +303,16 @@ def test_ask_rejects_empty_questions() -> None:
     assert (
         client.post("/api/ask", json={"question": ""}, headers=auth).status_code == 422
     )
+
+
+def test_bad_configured_whisper_path_falls_back(tmp_path, monkeypatch) -> None:
+    from shield.speech import whisper_cpp
+
+    real = tmp_path / "whisper-cli"
+    real.write_text("#!/bin/sh\n")
+    real.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert whisper_cpp.find_binary("whisper-cli not found") == str(real)
+    monkeypatch.setenv("PATH", "/nonexistent")
+    monkeypatch.setattr(whisper_cpp, "_SEARCH_DIRS", (str(tmp_path),))
+    assert whisper_cpp.find_binary("") == str(real)

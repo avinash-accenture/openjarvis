@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Apple Mail account discovery (no per-Mac values in code)."""
 
 from __future__ import annotations
@@ -148,3 +149,27 @@ def test_mail_doctor_reports_accounts(tmp_path, monkeypatch) -> None:
     assert "iCloud" in result.output and "Inbox: 1" in result.output
     assert "Inbox (by label): 1   All Mail: 1" in result.output
     assert f"imap://{GMAIL}/INBOX" in result.output  # label 10 resolved to a mailbox
+
+
+def test_mail_name_saves_a_spoken_name(monkeypatch) -> None:
+    from click.testing import CliRunner
+
+    from shield.cli.mail_cmd import mail
+    from shield.connectors import apple_mail
+    from shield.connectors.apple_mail_accounts import MailAccount
+    from shield.core.config import get_config_path, load_config
+
+    accounts = [
+        MailAccount(name="Gmail", account_id="08566F59-1AC8", inbox_url="imap://a/INBOX", gmail=True),
+        MailAccount(name="Gmail 2", account_id="4655EC78-05D9", inbox_url="imap://b/INBOX", gmail=True),
+    ]
+    monkeypatch.setattr(apple_mail, "accounts", lambda: accounts)
+    runner = CliRunner()
+    done = runner.invoke(mail, ["name", "Gmail 2", "Personal Gmail"])
+    assert done.exit_code == 0, done.output
+    assert runner.invoke(mail, ["name", "08566f59", "Work Gmail"]).exit_code == 0
+    load_config.cache_clear()
+    names = load_config(get_config_path()).mail.account_names
+    assert names == {"4655EC78-05D9": "Personal Gmail", "08566F59-1AC8": "Work Gmail"}
+    assert runner.invoke(mail, ["name", "Yahoo", "x"]).exit_code != 0
+    load_config.cache_clear()

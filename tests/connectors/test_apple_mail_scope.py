@@ -107,3 +107,32 @@ def test_scope_setting_is_read(monkeypatch, value) -> None:
 
     monkeypatch.setattr(apple_mail, "_mail_config", lambda: SimpleNamespace(briefing_scope=value))
     assert apple_mail.briefing_scope() == ("received" if value == "bogus" else value)
+
+
+def test_dates_counted_from_2001_are_understood(tmp_path, monkeypatch) -> None:
+    """Some Mail databases count seconds from 2001; mail must not look 31 years old."""
+    _mail(tmp_path, monkeypatch)
+    db = tmp_path / "mail.sqlite"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "UPDATE messages SET date_received = date_received - 978307200, "
+        "date_sent = date_sent - 978307200"
+    )
+    conn.commit()
+    conn.close()
+    titles, docs = _subjects("received", monkeypatch)
+    assert titles == ["Read and archived", "Receipt filed by a rule", "Synthetic message"]
+    assert abs(docs[0].timestamp.timestamp() - (NOW - 3600)) < 1
+
+
+@pytest.mark.parametrize(
+    ("newest", "scale", "offset"),
+    [(1.76e9, 1.0, 0.0), (7.86e8, 1.0, 978307200.0), (1.76e12, 1000.0, 0.0)],
+)
+def test_time_base_detection(newest, scale, offset) -> None:
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE messages (date_received REAL, date_sent REAL)")
+    conn.execute("INSERT INTO messages VALUES (?, ?)", (newest, newest))
+    detected = apple_mail.MailTime.detect(conn)
+    assert (detected.scale, detected.offset) == (scale, offset)
+    assert abs(detected.to_unix(detected.to_db(1.76e9)) - 1.76e9) < 1e-3

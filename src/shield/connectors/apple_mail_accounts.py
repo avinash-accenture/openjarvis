@@ -202,3 +202,19 @@ def received_mailbox_ids(conn: sqlite3.Connection, account: "MailAccount") -> Li
         if not _NOT_RECEIVED.match(name.strip()):
             ids.append(int(row_id))
     return ids
+
+
+def account_usernames(path: Path = _ACCOUNTS_DB) -> Dict[str, str]:
+    """Account id -> its sign-in address (to tell similar accounts apart)."""
+    try:
+        uri = path.resolve().as_uri() + "?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=2)
+    except (sqlite3.Error, OSError):
+        return {}
+    try:
+        rows = conn.execute("SELECT ZIDENTIFIER, ZUSERNAME FROM ZACCOUNT").fetchall()
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return {str(i): str(u) for i, u in rows if i and u}

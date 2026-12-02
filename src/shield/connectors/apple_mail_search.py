@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from email.utils import parseaddr
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from shield.connectors import apple_mail as _mail
 from shield.connectors.apple_mail_accounts import gmail_inbox_sql
@@ -102,7 +102,7 @@ def _account_for(row: sqlite3.Row) -> tuple[str, str]:
     return "Unknown", ""
 
 
-def _row_to_ref(row: sqlite3.Row) -> Optional[MailRef]:
+def _row_to_ref(row: sqlite3.Row, mail_time: Any = None) -> Optional[MailRef]:
     received = row["date_received"] or row["date_sent"]
     if received is None:
         return None
@@ -113,9 +113,9 @@ def _row_to_ref(row: sqlite3.Row) -> Optional[MailRef]:
         account=name,
         sender=address or sender_name or "Unknown sender",
         subject=str(row["subject"] or "").strip() or "(No subject)",
-        received=datetime.fromtimestamp(float(received), timezone.utc).astimezone(
-            _mail._LOCAL_TZ
-        ),
+        received=datetime.fromtimestamp(
+            mail_time.to_unix(received) if mail_time else float(received), timezone.utc
+        ).astimezone(_mail._LOCAL_TZ),
         unread=not bool(row["is_read"]),
         flagged=bool(row["is_flagged"]),
         conversation_id=str(row["conversation_id"] or ""),
@@ -172,10 +172,13 @@ def search_messages(
         )
         conn = _connect()
         try:
-            rows = conn.execute(sql, [*params, *term_params, row_limit]).fetchall()
+            mail_time = _mail.MailTime.detect(conn)
+            # params[0] is the cutoff in Unix time; convert for this database.
+            run_params = [mail_time.to_db(params[0]), *params[1:]]
+            rows = conn.execute(sql, [*run_params, *term_params, row_limit]).fetchall()
         finally:
             conn.close()
-        refs = [_row_to_ref(row) for row in rows]
+        refs = [_row_to_ref(row, mail_time) for row in rows]
         return [
             ref
             for ref in refs
@@ -215,13 +218,14 @@ def get_message(message_id: str) -> Optional[MailRef]:
     scope_sql, scope_params = _scope()
     conn = _connect()
     try:
+        mail_time = _mail.MailTime.detect(conn)
         row = conn.execute(
             _SELECT + f" WHERE m.ROWID = ? AND m.deleted = 0 AND {scope_sql}",
             [row_id, *scope_params],
         ).fetchone()
     finally:
         conn.close()
-    ref = _row_to_ref(row) if row is not None else None
+    ref = _row_to_ref(row, mail_time) if row is not None else None
     if ref is None:
         return None
     ref.body, ref.body_available, ref.headers = _load_body(ref)
@@ -238,6 +242,7 @@ def get_thread(message_id: str, limit: int = 10) -> List[MailRef]:
     scope_sql, scope_params = _scope()
     conn = _connect()
     try:
+        mail_time = _mail.MailTime.detect(conn)
         rows = conn.execute(
             _SELECT
             + f" WHERE m.conversation_id = ? AND m.deleted = 0 AND {scope_sql}"
@@ -246,7 +251,7 @@ def get_thread(message_id: str, limit: int = 10) -> List[MailRef]:
         ).fetchall()
     finally:
         conn.close()
-    thread = [r for r in (_row_to_ref(row) for row in rows) if r is not None]
+    thread = [r for r in (_row_to_ref(row, mail_time) for row in rows) if r is not None]
     for item in thread:
         item.body, item.body_available, item.headers = _load_body(item)
     return thread or [ref]

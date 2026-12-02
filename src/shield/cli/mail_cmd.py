@@ -34,16 +34,30 @@ def doctor(days: int) -> None:
         raise SystemExit(1)
 
     accounts = apple_mail.accounts()
+    from shield.connectors.apple_mail_accounts import account_usernames
+
+    addresses = account_usernames()
     if not accounts:
         click.echo("\nNo accounts with an Inbox were found.")
         raise SystemExit(1)
 
-    since = time.time() - days * 86400
     conn = apple_mail._open_mail_db()
     if conn is None:
         click.echo("\nThe database exists but could not be opened (permissions?).")
         raise SystemExit(1)
+    mail_time = apple_mail.MailTime.detect(conn)
+    since = mail_time.to_db(time.time() - days * 86400)
     try:
+        total = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+        newest = (
+            time.strftime("%Y-%m-%d %H:%M", time.localtime(mail_time.to_unix(mail_time.newest)))
+            if mail_time.newest
+            else "none"
+        )
+        click.echo(
+            f"Messages:    {total} in total; newest {newest} "
+            f"(raw {mail_time.newest}, read as {mail_time.describe()})"
+        )
         scope = apple_mail.briefing_scope()
         click.echo(
             f"\nAccounts (messages in the last {days} days). The briefing reads "
@@ -64,7 +78,7 @@ def doctor(days: int) -> None:
                     conn, "m.mailbox = ? AND m.read = 0", [account.all_mail_mailbox], since
                 )
                 click.echo(
-                    f"  {account.name:<20} Gmail  id={account.account_id}\n"
+                    f"  {account.name:<20} Gmail  {addresses.get(account.account_id, '')}  id={account.account_id}\n"
                     f"      Inbox (by label): {inbox}   All Mail: {everything} "
                     f"({unread} unread; includes mail you sent)"
                 )
@@ -80,17 +94,16 @@ def doctor(days: int) -> None:
                 unread = _count_or_none(conn, f"m.mailbox IN ({marks}) AND m.read = 0", ids, since)
                 click.echo(
                     f"  {account.name:<20} {account.inbox_url.split(':', 1)[0]:<6} "
+                    f"{addresses.get(account.account_id, '')}  "
                     f"id={account.account_id}\n      Inbox: {n}   "
                     f"All received: {received} ({unread} unread)"
                 )
     finally:
         conn.close()
     click.echo(
-        "\nNames come from macOS's account list. To rename, add to config.toml:\n"
-        "  [mail.account_names]\n"
-        '  "<id>" = "Yahoo Avi"\n'
-        "If a Gmail Inbox count looks wrong, set [mail] gmail_inbox_mode to\n"
-        '"all_mail", or "exclude_label" with gmail_exclude_label = <label>.'
+        "\nThese names are spoken in the briefing. Give an account a better one:\n"
+        '  shield mail name "Gmail 2" "Personal Gmail"\n'
+        "(the current name or the start of the id both work)."
     )
 
 
@@ -125,3 +138,41 @@ def _labels(conn: sqlite3.Connection, mailbox: int, since: float) -> list:
         ).fetchall()
     except sqlite3.Error:
         return []
+
+
+@mail.command("name")
+@click.argument("account")
+@click.argument("new_name")
+def name_cmd(account: str, new_name: str) -> None:
+    """Give an account the name SHIELD uses (and speaks), e.g.
+    shield mail name "Gmail 2" "Personal Gmail"."""
+    import tomlkit
+
+    from shield.connectors import apple_mail
+    from shield.core.config import get_config_path, load_config
+
+    new_name = " ".join(new_name.split())
+    if not new_name or len(new_name) > 40:
+        raise click.ClickException("Use a short name (up to 40 characters).")
+    wanted = account.strip().lower()
+    matches = [
+        a
+        for a in apple_mail.accounts()
+        if a.name.lower() == wanted or a.account_id.lower().startswith(wanted)
+    ]
+    if len(matches) != 1:
+        names = ", ".join(f'"{a.name}"' for a in apple_mail.accounts())
+        raise click.ClickException(
+            f"{'No' if not matches else 'More than one'} account matches {account!r}. "
+            f"Use one of: {names}, or the start of its id from shield mail doctor."
+        )
+    target = matches[0]
+    path = get_config_path()
+    doc = tomlkit.parse(path.read_text(encoding="utf-8")) if path.exists() else tomlkit.document()
+    mail_section = doc.setdefault("mail", tomlkit.table())
+    names_table = mail_section.setdefault("account_names", tomlkit.table())
+    names_table[target.account_id] = new_name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    load_config.cache_clear()
+    click.echo(f'"{target.name}" is now "{new_name}". Restart the server to use it: shield remote install-server')
