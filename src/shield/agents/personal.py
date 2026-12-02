@@ -75,6 +75,16 @@ def relevant_tool_names(question: str, available: set[str]) -> set[str]:
         keep.add("remember")
     if "recall_memory" in memory and _RECALL_WORDS.search(question):
         keep.add("recall_memory")
+    from shield.tools.note_tools import NOTE_REQUEST
+
+    notes = available & {"take_note", "search_notes"}
+    keep -= notes
+    if "take_note" in notes and NOTE_REQUEST.search(question):
+        keep.add("take_note")
+    if "search_notes" in notes and re.search(
+        r"\bnot(?:e|es|ed)\b|jotted|wrote down", question, re.I
+    ):
+        keep.add("search_notes")
     if "forget_memory" in memory and memory_policy.FORGET_REQUEST.search(question):
         keep |= memory & {"forget_memory", "recall_memory"}
     if actions and ACTION_REQUEST.search(question):
@@ -309,8 +319,9 @@ class PersonalAssistantAgent(OrchestratorAgent):
         if self._fast_path_enabled():
             from shield.agents import fast_path
 
+            now = self._now()
             quick = fast_path.answer(
-                input, today=self._now().date(), summarize=self._summarize_email
+                input, today=now.date(), summarize=self._summarize_email, now=now
             )
             if quick is not None:
                 self._emit_turn_start(input)

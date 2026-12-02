@@ -240,6 +240,8 @@ DEFAULT_TOOL_CAPABILITIES: Dict[str, List[str]] = {
     "remember": [Capability.MEMORY_WRITE],
     "recall_memory": [Capability.MEMORY_READ],
     "forget_memory": [Capability.MEMORY_WRITE],
+    "take_note": [Capability.MEMORY_WRITE],
+    "search_notes": [Capability.MEMORY_READ],
     "cancel_scheduled_task": [Capability.SCHEDULE_CREATE],
     "channel_list": [Capability.SYSTEM_ADMIN],
     "channel_send": [Capability.CHANNEL_SEND],

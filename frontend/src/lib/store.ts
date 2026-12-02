@@ -289,7 +289,8 @@ export const useAppStore = create<AppState>((set, get) => {
     settings: loadSettings(),
 
     commandPaletteOpen: false,
-    sidebarOpen: true,
+    // Phones start with the menu closed so it doesn't cover the page.
+    sidebarOpen: typeof window === 'undefined' || window.innerWidth >= 768,
     systemPanelOpen: true,
 
     optInEnabled: localStorage.getItem(OPTIN_KEY) === 'true',

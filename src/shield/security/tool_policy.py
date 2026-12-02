@@ -76,6 +76,9 @@ DEFAULT_ALLOWED_TOOLS: FrozenSet[str] = frozenset(
         "remember",
         "recall_memory",
         "forget_memory",
+        # Notes you ask SHIELD to take, stored locally.
+        "take_note",
+        "search_notes",
         # Read-only views of the approval queue
         "get_pending_actions",
         "check_permission",

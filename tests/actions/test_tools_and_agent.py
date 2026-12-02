@@ -252,6 +252,19 @@ def test_no_tool_given_to_the_model_can_approve_or_execute() -> None:
             assert not any(w in name for w in ("approve", "execute", "send_", "delete"))
 
 
+def test_reminders_are_understood_directly_but_still_need_approval(store) -> None:
+    from shield.agents import fast_path
+
+    result = fast_path.answer(
+        "remind me to call mum tomorrow at 6pm",
+        today=datetime(2026, 11, 30).date(),
+        now=datetime(2026, 11, 30, 12, 0, tzinfo=TZ),
+    )
+    assert result.intent == "reminder"
+    assert store.list(["pending"])[0].kind == "reminder_create"
+    assert store.executed == []
+
+
 def test_action_requests_skip_the_fast_path_and_get_action_tools() -> None:
     from shield.agents import fast_path
     from shield.agents.personal import relevant_tool_names
@@ -259,7 +272,6 @@ def test_action_requests_skip_the_fast_path_and_get_action_tools() -> None:
     for question in (
         "Send an email about the lease to sam@example.com",
         "please schedule lunch with Priya on Friday at noon",
-        "remind me to call mum tomorrow at 6pm",
         "move my dentist appointment to Thursday",
     ):
         assert fast_path.answer(question, today=datetime(2026, 11, 30).date()) is None

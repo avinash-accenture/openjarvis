@@ -156,6 +156,22 @@ export function InputArea() {
     }
   }, [speechState, startRecording, stopRecording]);
 
+  // Deep Research (web search) is not part of SHIELD; make sure a stale
+  // setting from the original app can't leave it switched on.
+  useEffect(() => {
+    if (deepResearch) setDeepResearch(false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Assistant cards on the empty chat screen put an example in the box.
+  useEffect(() => {
+    const onPrefill = (event: Event) => {
+      setInput(String((event as CustomEvent).detail || ''));
+      textareaRef.current?.focus();
+    };
+    window.addEventListener('shield-prefill', onPrefill);
+    return () => window.removeEventListener('shield-prefill', onPrefill);
+  }, []);
+
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -568,38 +584,6 @@ export function InputArea() {
 
   return (
     <div className="px-4 pb-4 pt-2" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
-      <div className="mb-2 flex flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setDeepResearch(!deepResearch)}
-            disabled={streamState.isStreaming}
-            aria-pressed={deepResearch}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs transition-colors cursor-pointer disabled:cursor-default disabled:opacity-50"
-            style={{
-              background: deepResearch ? 'var(--color-accent-subtle)' : 'transparent',
-              border: `1px solid ${deepResearch ? 'var(--color-accent)' : 'var(--color-border)'}`,
-              color: deepResearch ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
-            }}
-            title={deepResearch ? 'Deep Research: on' : 'Deep Research: off'}
-          >
-            <Search size={12} />
-            Deep Research
-          </button>
-        </div>
-        {deepResearch && corpusSync.syncing && corpusSync.itemsSynced > 0 && (
-          <div
-            className="text-[11px] leading-snug"
-            style={{ color: 'var(--color-text-tertiary)' }}
-          >
-            Searching over{' '}
-            <span key={corpusSync.itemsSynced} className="sync-bump" style={{ color: 'var(--color-text-secondary)' }}>
-              {corpusSync.itemsSynced.toLocaleString()}
-            </span>{' '}
-            items — sync in progress, results will improve as more data is indexed.
-          </div>
-        )}
-      </div>
       <div
         className="flex items-center gap-2 rounded-2xl px-4 py-3 transition-shadow"
         style={{

@@ -39,8 +39,8 @@ MAX_TEXT = 500
 
 #: The user's own message asks SHIELD to remember something.
 REMEMBER_REQUEST = re.compile(
-    r"\b(remember|don'?t forget|do not forget|keep in mind|make a note|"
-    r"note that|take note|for future reference|from now on|going forward)\b",
+    r"\b(remember|don'?t forget|do not forget|keep in mind|"
+    r"for future reference|from now on|going forward)\b",
     re.IGNORECASE,
 )
 #: The user's own message asks SHIELD to forget something.

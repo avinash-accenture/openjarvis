@@ -64,7 +64,8 @@ export function Layout() {
           />
         )}
         <main className="flex-1 flex flex-col min-w-0 h-full relative overflow-hidden" style={{ background: 'transparent' }}>
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 relative z-[2]">
+          {/* On phones, leave room for the floating menu and bell buttons. */}
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 relative z-[2] pt-12 md:pt-0">
             <Outlet />
           </div>
         </main>

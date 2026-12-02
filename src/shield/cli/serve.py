@@ -50,6 +50,9 @@ _DEFAULT_TOOLS = frozenset(
         "remember",
         "recall_memory",
         "forget_memory",
+        # Notes: your own words, stored locally.
+        "take_note",
+        "search_notes",
     }
 )
 

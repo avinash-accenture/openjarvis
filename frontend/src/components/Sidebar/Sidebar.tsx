@@ -3,22 +3,19 @@ import { useNavigate, useLocation } from 'react-router';
 import {
   MessageSquare,
   Plus,
-  BarChart3,
   Settings,
   Search,
   PanelLeftClose,
   PanelLeft,
   Cpu,
-  Rocket,
-  Bot,
   Sun,
   Moon,
   Monitor,
   Loader2,
-  ScrollText,
-  Database,
   ShieldCheck,
   Brain,
+  Sunrise,
+  NotebookPen,
 } from 'lucide-react';
 import { ConversationList } from './ConversationList';
 import { useAppStore } from '../../lib/store';
@@ -56,14 +53,11 @@ export function Sidebar() {
 
   const navItems = [
     { path: '/', icon: MessageSquare, label: 'Chat' },
-    { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
-    { path: '/data-sources', icon: Database, label: 'Data Sources' },
+    { path: '/briefing', icon: Sunrise, label: 'Briefing' },
+    { path: '/notes', icon: NotebookPen, label: 'Notes' },
     { path: '/actions', icon: ShieldCheck, label: 'Actions' },
     { path: '/memory', icon: Brain, label: 'Memory' },
-    { path: '/agents', icon: Bot, label: 'Agents' },
-    { path: '/logs', icon: ScrollText, label: 'Logs' },
     { path: '/settings', icon: Settings, label: 'Settings' },
-    { path: '/get-started', icon: Rocket, label: 'Get Started' },
   ];
 
   return (
@@ -202,7 +196,11 @@ export function Sidebar() {
               return (
                 <button
                   key={item.path}
-                  onClick={() => navigate(item.path)}
+                  onClick={() => {
+                    navigate(item.path);
+                    // On a phone the menu covers the page: close it after choosing.
+                    if (window.innerWidth < 768) useAppStore.getState().setSidebarOpen(false);
+                  }}
                   className="relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors w-full text-left cursor-pointer"
                   style={{
                     background: isActive ? 'var(--color-accent-subtle)' : 'transparent',

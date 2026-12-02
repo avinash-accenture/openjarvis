@@ -68,6 +68,8 @@ def test_serve_defaults_tools_when_no_selection_is_configured():
         "remember",
         "recall_memory",
         "forget_memory",
+        "take_note",
+        "search_notes",
     }
     assert "web_search" not in allowed
     assert explicit is False

@@ -20,9 +20,7 @@ from shield.server.analytics_routes import (
     router as analytics_router,
 )
 from shield.server.api_routes import include_all_routes
-from shield.server.comparison import comparison_router
 from shield.server.connectors_router import create_connectors_router
-from shield.server.dashboard import dashboard_router
 from shield.server.digest_routes import create_digest_router
 from shield.server.research_router import router as research_router
 from shield.server.routes import router
@@ -475,8 +473,8 @@ def create_app(
                     pass
 
     app.include_router(router)
-    app.include_router(dashboard_router)
-    app.include_router(comparison_router)
+    # The original project's savings dashboard and cloud price comparison
+    # pages are not served: SHIELD doesn't use cloud models.
     app.include_router(create_connectors_router())
     app.include_router(create_digest_router())
     from shield.server.assistant_routes import router as assistant_router
@@ -488,6 +486,9 @@ def create_app(
     from shield.server.memory_routes import router as memory_router
 
     app.include_router(memory_router)
+    from shield.server.assistant_pages_routes import router as assistant_pages_router
+
+    app.include_router(assistant_pages_router)
     app.include_router(upload_router)
     app.include_router(research_router)
     app.include_router(analytics_router)

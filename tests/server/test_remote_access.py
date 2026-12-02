@@ -86,7 +86,7 @@ def test_tailscale_names_can_be_disabled_and_extra_hosts_added() -> None:
     assert host_allowed("shield.home.arpa", extra_hosts=["shield.home.arpa"])
 
 
-@pytest.mark.parametrize("path", ["/health", "/v1/models", "/", "/dashboard"])
+@pytest.mark.parametrize("path", ["/health", "/v1/models", "/", "/notes"])
 def test_rebinding_host_is_refused_before_anything_runs(path: str) -> None:
     client = _client("evil.example")
     resp = client.get(path, headers=AUTH)

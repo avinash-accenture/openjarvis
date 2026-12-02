@@ -29,6 +29,8 @@ architecture, not by good intentions:
 | **Morning briefing** | Calendar, birthdays and important mail at 9:10, spoken in a British English female voice (Serena). Built from your data, not invented by the model. |
 | **Ask anything** | "What are my events tomorrow?", "When is Priya's birthday?", "Read my latest email from Walgreens". Common questions are answered straight from your data in about a second; the rest go to the local model. |
 | **Actions you approve** | "Email Sam I'm late", "move my dentist to Thursday", "remind me at 6". SHIELD prepares it; you approve each one with a tap. |
+| **Notes** | "Note: call the plumber". Search them later by asking, or on the Notes page. |
+| **Reminders** | "Remind me to call mum tomorrow at 6pm" goes to Apple Reminders once you approve it. |
 | **Memory you control** | "Remember that Priya lives in Boston." Kept on your Mac, cited when used, editable and deletable on the Memory page. Never passwords or account numbers; never trusted from email. |
 | **iPhone and iPad** | A home-screen web app over your tailnet, plus a Shortcut for Siri. |
 | **Voice** | Talk mode: speak, pause, hear the answer in Serena's voice, keep going. Transcribed on your Mac. |
@@ -55,6 +57,7 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - [Morning briefing](docs/personal/morning-briefing.md)
 - [Remote access](docs/personal/remote-access.md)
 - [Personal agent](docs/personal/personal-agent.md)
+- [The three assistants: briefing, notes, reminders](docs/personal/assistants.md)
 - [Actions you approve](docs/personal/actions.md)
 - [Memory](docs/personal/memory.md)
 - [Voice and talk mode](docs/personal/voice.md)

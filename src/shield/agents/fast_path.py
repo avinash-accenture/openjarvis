@@ -361,7 +361,7 @@ def _mail_line(ref: Any) -> str:
 
 _REMEMBER_THAT = re.compile(
     r"^(?:please\s+|can you\s+|could you\s+)?"
-    r"(?:remember|keep in mind|make a note|note|don'?t forget)"
+    r"(?:remember|keep in mind|don'?t forget)"
     r"(?:\s+that|\s*:|\s*,)?\s+(?P<text>.+?)[.!]*$",
     re.IGNORECASE,
 )
@@ -460,6 +460,138 @@ def _memory_answer(question: str) -> Optional[FastAnswer]:
     )
 
 
+# ---------------------------------------------------------------------------
+# Notes: "note: ...", "take a note ...", "what did I note about ..."
+# ---------------------------------------------------------------------------
+
+_NOTE = re.compile(
+    r"^(?:please\s+)?(?:take a note|make a note|add a note|note(?: down)?(?!s)|"
+    r"jot(?: down)?|write down)\b\s*(?:that\b|:|,|-)?\s*(?P<text>.+?)\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+_NOTES_LIST = re.compile(
+    r"^(?:(?:show|list|read)(?: me)?|what are)(?: all)? (?:my )?(?:recent |latest |last )?"
+    r"notes?(?: (?:about|on|for) (?P<topic>.+?))?\s*\??$"
+    r"|^what did i (?:note|write down|jot down)(?: (?:about|on) (?P<topic2>.+?))?\s*\??$",
+    re.IGNORECASE,
+)
+
+
+def _notes_answer(question: str) -> Optional[FastAnswer]:
+    from shield.notes import NoteRefused, get_store
+    from shield.tools.note_tools import describe
+
+    listing = _NOTES_LIST.match(question)
+    if listing:
+        topic = (listing.group("topic") or listing.group("topic2") or "").strip()
+        store = get_store()
+        found = store.search(topic, limit=10) if topic else store.list(limit=10)
+        if not found:
+            about = f" about {topic}" if topic else ""
+            return FastAnswer(f"You have no notes{about}.", "notes")
+        heading = f"Your notes about {topic}:" if topic else "Your latest notes:"
+        return FastAnswer(
+            heading + "\n" + "\n".join(f"- {describe(n)}" for n in found),
+            "notes",
+            [n.ref for n in found],
+        )
+    match = _NOTE.match(question)
+    if not match or question.rstrip().endswith("?"):
+        return None
+    try:
+        note = get_store().add(
+            match.group("text"), source="you", provenance={"question": question[:500]}
+        )
+    except NoteRefused as exc:
+        return FastAnswer(str(exc), "notes")
+    return FastAnswer(f"Noted [{note.ref}]: {note.text}", "notes", [note.ref])
+
+
+# ---------------------------------------------------------------------------
+# Reminders: "remind me to call mum tomorrow at 6pm"
+# ---------------------------------------------------------------------------
+
+
+def _reminder_answer(question: str, now: Optional[datetime]) -> Optional[FastAnswer]:
+    from shield.agents.reminder_parse import parse
+
+    if not re.match(
+        r"^(?:hey\s+\w+[,\s]+)?(?:please\s+|can you\s+|could you\s+)?"
+        r"(?:remind me|set a reminder|add a reminder|create a reminder)\b",
+        question.strip(),
+        re.IGNORECASE,
+    ):
+        return None
+    if now is None:
+        from shield.tools.personal_data import _tz
+
+        now = datetime.now(_tz())
+    parsed = parse(question, now)
+    if parsed is None:
+        return None  # unclear: let the assistant ask
+    from shield.tools.action_tools import ProposeReminderTool
+
+    result = ProposeReminderTool().execute(
+        title=parsed.title, due=parsed.due.isoformat() if parsed.due else ""
+    )
+    if not result.success:
+        return FastAnswer(result.content, "error")
+    when = (
+        f" for {parsed.due.strftime('%a %b')} {parsed.due.day}, "
+        f"{parsed.due.strftime('%I:%M %p').lstrip('0')}"
+        if parsed.due
+        else ""
+    )
+    action_id = result.metadata.get("action_id", "")
+    done = _auto_approve_reminder(action_id)
+    if done is not None:
+        return FastAnswer(done, "reminder", [action_id])
+    return FastAnswer(
+        f"Reminder \u201c{parsed.title}\u201d{when} is ready. Approve it from the bell "
+        f"(or: shield actions approve {action_id}).",
+        "reminder",
+        [action_id],
+    )
+
+
+def _auto_approve_reminder(action_id: str) -> Optional[str]:
+    """Carry out a reminder straight away when the user opted in.
+
+    Only for reminders the user asked for in this message, with no email
+    read in the same turn. Returns the outcome text, or None to leave the
+    reminder waiting for approval.
+    """
+    from shield.actions import context
+
+    try:
+        from shield.core.config import load_config
+
+        if not load_config().actions.auto_approve_reminders:
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+    turn = context.current_turn()
+    if not action_id or turn is None or turn.read_email or not turn.asked_for_action:
+        return None
+    from shield.actions.execute import execute
+    from shield.actions.store import ActionError, get_store
+
+    store = get_store()
+    action = store.get(action_id)
+    if action is None or action.kind != "reminder_create" or action.warnings:
+        return None
+    try:
+        finished = store.approve(
+            action.id,
+            action.payload_hash,
+            execute,
+            actor="you (auto-approve reminders)",
+        )
+    except ActionError:
+        return None
+    return finished.result or finished.error
+
+
 #: Requests to do something (Phase 5 actions) are left to the agent.
 _ACTION_COMMAND = re.compile(
     r"^(?:hey\s+\w+[,\s]+)?(?:please\s+|can you\s+|could you\s+|would you\s+|"
@@ -475,6 +607,7 @@ def answer(
     *,
     today: date,
     summarize: Optional[Callable[[Any], Optional[str]]] = None,
+    now: Optional[datetime] = None,
 ) -> Optional[FastAnswer]:
     """A direct answer for a recognised question, or None to use the agent."""
     q = (question or "").strip()
@@ -484,6 +617,12 @@ def answer(
     remembered = _memory_answer(q)
     if remembered is not None:
         return remembered
+    noted = _notes_answer(q)
+    if noted is not None:
+        return noted
+    reminder = _reminder_answer(q, now)
+    if reminder is not None:
+        return reminder
     if _ACTION_COMMAND.search(lowered):
         return None  # "send/schedule/remind ..." needs the agent to propose it
     try:

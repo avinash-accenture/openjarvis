@@ -1826,6 +1826,10 @@ class ActionsConfig:
     expire_hours: float = 24.0
     # Show a Mac notification when something is waiting for approval.
     notify: bool = True
+    # Opt-in: reminders you ask for yourself ("remind me to ... at 6pm") are
+    # added without the approval step. Never when SHIELD read an email in the
+    # same turn, and never for email or calendar actions.
+    auto_approve_reminders: bool = False
 
 
 @dataclass

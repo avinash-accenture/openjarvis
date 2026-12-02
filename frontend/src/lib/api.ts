@@ -1361,3 +1361,75 @@ export async function deleteMemory(id: number): Promise<void> {
   const res = await apiFetch(`/api/memories/${id}`, { method: 'DELETE' });
   if (!res.ok) throw await actionError(res);
 }
+
+// ---------------------------------------------------------------------------
+// Notes and the briefing page
+// ---------------------------------------------------------------------------
+
+export interface ShieldNote {
+  id: number;
+  ref: string;
+  text: string;
+  source: string;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function fetchNotes(q = ''): Promise<ShieldNote[]> {
+  const res = await apiFetch(`/api/notes${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  if (!res.ok) throw await actionError(res);
+  return (await res.json()).notes || [];
+}
+
+export async function addNote(text: string): Promise<ShieldNote> {
+  const res = await apiFetch('/api/notes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function editNote(id: number, changes: { text?: string; pinned?: boolean }): Promise<ShieldNote> {
+  const res = await apiFetch(`/api/notes/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function deleteNote(id: number): Promise<void> {
+  const res = await apiFetch(`/api/notes/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw await actionError(res);
+}
+
+export interface BriefingStatus {
+  time: string;
+  timezone: string;
+  scheduled: boolean;
+  last: { ok?: boolean; started?: string; finished?: string; problems?: string[]; word_count?: number } | null;
+}
+
+export async function fetchBriefingStatus(): Promise<BriefingStatus> {
+  const res = await apiFetch('/api/briefing');
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function runBriefingNow(): Promise<void> {
+  const res = await apiFetch('/api/briefing/run', { method: 'POST' });
+  if (!res.ok) throw await actionError(res);
+}
+
+export async function setBriefingTime(time: string): Promise<void> {
+  const res = await apiFetch('/api/briefing/schedule', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ time }),
+  });
+  if (!res.ok) throw await actionError(res);
+}
