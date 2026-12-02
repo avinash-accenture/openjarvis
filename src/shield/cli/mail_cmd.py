@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """``shield mail doctor``: show what the local Apple Mail reader can see."""
 
 from __future__ import annotations
@@ -43,7 +44,15 @@ def doctor(days: int) -> None:
         click.echo("\nThe database exists but could not be opened (permissions?).")
         raise SystemExit(1)
     try:
-        click.echo(f"\nAccounts (messages in the last {days} days):")
+        scope = apple_mail.briefing_scope()
+        click.echo(
+            f"\nAccounts (messages in the last {days} days). The briefing reads "
+            + (
+                "all received mail, read or unread (not Sent, Drafts, Junk, Trash)."
+                if scope == "received"
+                else "the Inbox only ([mail] briefing_scope = \"inbox\")."
+            )
+        )
         for account in accounts:
             if account.gmail:
                 sql, params = gmail_inbox_sql(account)
@@ -51,17 +60,28 @@ def doctor(days: int) -> None:
                 everything = _count(
                     conn, "m.mailbox = ?", [account.all_mail_mailbox], since
                 )
+                unread = _count_or_none(
+                    conn, "m.mailbox = ? AND m.read = 0", [account.all_mail_mailbox], since
+                )
                 click.echo(
                     f"  {account.name:<20} Gmail  id={account.account_id}\n"
-                    f"      Inbox (by label): {inbox}   All Mail: {everything}"
+                    f"      Inbox (by label): {inbox}   All Mail: {everything} "
+                    f"({unread} unread; includes mail you sent)"
                 )
                 for label, n, url in _labels(conn, account.all_mail_mailbox, since):
                     click.echo(f"        label {label:>6}: {n:>5}  {url}")
             else:
+                from shield.connectors.apple_mail_accounts import received_mailbox_ids
+
                 n = _count(conn, "b.url = ?", [account.inbox_url], since)
+                ids = received_mailbox_ids(conn, account) or [-1]
+                marks = ",".join("?" * len(ids))
+                received = _count(conn, f"m.mailbox IN ({marks})", ids, since)
+                unread = _count_or_none(conn, f"m.mailbox IN ({marks}) AND m.read = 0", ids, since)
                 click.echo(
                     f"  {account.name:<20} {account.inbox_url.split(':', 1)[0]:<6} "
-                    f"id={account.account_id}\n      Inbox: {n}"
+                    f"id={account.account_id}\n      Inbox: {n}   "
+                    f"All received: {received} ({unread} unread)"
                 )
     finally:
         conn.close()
@@ -82,6 +102,13 @@ def _count(conn: sqlite3.Connection, condition: str, params: list, since: float)
         [*params, since],
     ).fetchone()
     return int(row[0] if row else 0)
+
+
+def _count_or_none(conn: sqlite3.Connection, condition: str, params: list, since: float):
+    try:
+        return _count(conn, condition, params, since)
+    except sqlite3.Error:
+        return "?"
 
 
 def _labels(conn: sqlite3.Connection, mailbox: int, since: float) -> list:

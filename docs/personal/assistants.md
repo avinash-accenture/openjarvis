@@ -13,6 +13,11 @@ Your calendar, birthdays and important mail, read to you in Serena's voice.
   the Mac shows a notification when it's ready.
 - Today's briefing (text and **Play**) is on the Briefing page and on the
   empty chat screen.
+- It covers **all mail that arrived in the last 24 hours, read or unread**,
+  wherever it is now (Inbox, Archive or your own folders), leaving out Sent,
+  Drafts, Junk and Trash. For Inbox only:
+  `shield config set mail.briefing_scope inbox`. `shield mail doctor --days 1`
+  shows the counts per account.
 
 ## Notes (menu → Notes)
 

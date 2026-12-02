@@ -192,11 +192,28 @@ _GMAIL_SELECT = """
 """
 
 
+def briefing_scope() -> str:
+    """ "received" (default) or "inbox": see [mail] briefing_scope."""
+    config = _mail_config()
+    scope = str(getattr(config, "briefing_scope", "received") or "received").lower()
+    return scope if scope in ("received", "inbox") else "received"
+
+
+def _own_addresses() -> set:
+    from shield.connectors.apple_mail_accounts import own_addresses
+
+    try:
+        return own_addresses()
+    except Exception:  # noqa: BLE001
+        return set()
+
+
 def _read_gmail_inbox(
     since: datetime,
     max_messages: int,
     account: Optional[MailAccount] = None,
     notes: Optional[list] = None,
+    scope: str = "inbox",
 ) -> list[Document]:
     """Recent Gmail Inbox messages from local All Mail and its emlx files.
 
@@ -229,12 +246,17 @@ def _read_gmail_inbox(
 
     fallback = False
     try:
-        condition, params = gmail_inbox_sql(account)
+        if scope == "received":
+            # All Mail holds everything once (Spam and Trash are separate);
+            # messages you sent are dropped below.
+            condition, params = "m.mailbox = ?", [account.all_mail_mailbox]
+        else:
+            condition, params = gmail_inbox_sql(account)
         rows = conn.execute(
             _GMAIL_SELECT.format(condition=condition),
             [*params, since.timestamp(), total_limit],
         ).fetchall()
-        if not rows and account.inbox_label is not None:
+        if not rows and scope != "received" and account.inbox_label is not None:
             all_rows = conn.execute(
                 _GMAIL_SELECT.format(condition="m.mailbox = ?"),
                 [account.all_mail_mailbox, since.timestamp(), total_limit],
@@ -251,8 +273,11 @@ def _read_gmail_inbox(
     finally:
         conn.close()
 
+    own = _own_addresses() if scope == "received" else set()
     for row in rows:
         mail_id = str(row["row_id"])
+        if own and parseaddr(row["sender"] or "")[1].lower() in own:
+            continue  # you sent it
 
         try:
             timestamp = datetime.fromtimestamp(
@@ -297,7 +322,11 @@ def _read_gmail_inbox(
                     "body_available": body_available,
                     "sender_name": headers.get("from_name", "") or sender_name,
                     "mail_headers": headers,
-                    "mailbox": "All Mail" if not fallback else "All Mail (unfiltered)",
+                    "mailbox": (
+                        "All Mail"
+                        if scope == "received" or not fallback
+                        else "All Mail (unfiltered)"
+                    ),
                     "message_id": rfc_message_id,
                     "mail_id": mail_id,
                 },
@@ -479,6 +508,8 @@ class AppleMailConnector(BaseConnector):
             since = since.replace(tzinfo=_LOCAL_TZ)
 
         cutoff = since.timestamp()
+        scope = briefing_scope()
+        own = _own_addresses() if scope == "received" else set()
 
         query = """
             SELECT
@@ -494,7 +525,7 @@ class AppleMailConnector(BaseConnector):
             JOIN subjects s ON s.ROWID = m.subject
             LEFT JOIN addresses a ON a.ROWID = m.sender
             JOIN mailboxes b ON b.ROWID = m.mailbox
-            WHERE b.url = ?
+            WHERE {where}
               AND m.deleted = 0
               AND COALESCE(m.date_received, m.date_sent) >= ?
             ORDER BY COALESCE(m.date_received, m.date_sent) DESC
@@ -527,6 +558,7 @@ class AppleMailConnector(BaseConnector):
                             self.max_per_account,
                             account,
                             self.notes,
+                            scope=scope,
                         )
                     except RuntimeError as exc:
                         self._error = str(exc)
@@ -547,10 +579,22 @@ class AppleMailConnector(BaseConnector):
                     continue
 
                 # All other accounts use the local Mail database.
-                rows = conn.execute(
-                    query,
-                    (inbox_url, cutoff, self.max_per_account),
-                ).fetchall()
+                if scope == "received":
+                    from shield.connectors.apple_mail_accounts import (
+                        received_mailbox_ids,
+                    )
+
+                    box_ids = received_mailbox_ids(conn, account) or [-1]
+                    marks = ",".join("?" * len(box_ids))
+                    rows = conn.execute(
+                        query.format(where=f"m.mailbox IN ({marks})"),
+                        (*box_ids, cutoff, self.max_per_account),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        query.format(where="b.url = ?"),
+                        (inbox_url, cutoff, self.max_per_account),
+                    ).fetchall()
 
                 documents: list[Document] = []
 
@@ -566,8 +610,17 @@ class AppleMailConnector(BaseConnector):
                     mail_id = path.name.removesuffix(".emlx")
                     emlx_by_id[mail_id] = path
 
+                seen_keys: set = set()
                 for row in rows:
                     row_id = int(row["row_id"])
+                    sender_addr = parseaddr(str(row["sender"] or ""))[1].lower()
+                    if own and sender_addr in own:
+                        continue  # you sent it
+                    # The same message can sit in two folders (IMAP copies).
+                    key = (row["subject"], sender_addr, row["date_received"])
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
                     emlx_path = emlx_by_id.get(str(row_id))
 
 
@@ -634,7 +687,9 @@ class AppleMailConnector(BaseConnector):
                                     headers.get("from_name", "") or sender_name
                                 ),
                                 "mail_headers": headers,
-                                "mailbox": "Inbox",
+                                "mailbox": (
+                                    "Inbox" if scope == "inbox" else "Received"
+                                ),
                             },
                         )
                     )

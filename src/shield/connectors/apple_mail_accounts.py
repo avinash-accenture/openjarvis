@@ -160,3 +160,45 @@ def gmail_inbox_sql(account: MailAccount) -> tuple[str, list[Any]]:
         sql += " AND NOT " + label_exists
         params.append(account.exclude_label)
     return sql, params
+
+
+#: Folders whose mail didn't "arrive" for you: what you sent or wrote, and
+#: what Mail or the server set aside as junk or deleted.
+_NOT_RECEIVED = re.compile(
+    r"^(sent|sent items|sent messages|sent mail|drafts|trash|deleted items|"
+    r"deleted messages|bin|junk|junk e-?mail|spam|bulk mail|outbox)$",
+    re.IGNORECASE,
+)
+
+
+def own_addresses(path: Path = _ACCOUNTS_DB) -> set:
+    """Your own email addresses (from macOS's account list), lower-case."""
+    try:
+        uri = path.resolve().as_uri() + "?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=2)
+    except (sqlite3.Error, OSError):
+        return set()
+    try:
+        rows = conn.execute("SELECT ZUSERNAME FROM ZACCOUNT").fetchall()
+    except sqlite3.Error:
+        return set()
+    finally:
+        conn.close()
+    return {str(r[0]).strip().lower() for r in rows if r[0] and "@" in str(r[0])}
+
+
+def received_mailbox_ids(conn: sqlite3.Connection, account: "MailAccount") -> List[int]:
+    """Every folder of *account* that holds mail you received (Inbox,
+    archives, your own folders), leaving out Sent, Drafts, Junk and Trash."""
+    from urllib.parse import unquote
+
+    prefix = account.inbox_url.rsplit("/", 1)[0] + "/"
+    ids = []
+    for row_id, url in conn.execute("SELECT ROWID, url FROM mailboxes"):
+        url = str(url or "")
+        if not url.startswith(prefix):
+            continue
+        name = unquote(url.rstrip("/").rsplit("/", 1)[-1])
+        if not _NOT_RECEIVED.match(name.strip()):
+            ids.append(int(row_id))
+    return ids
