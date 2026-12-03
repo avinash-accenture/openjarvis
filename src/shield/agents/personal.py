@@ -162,7 +162,8 @@ def personal_rules() -> str:
     also = f" (also called {', '.join(names[1:])})" if len(names) > 1 else ""
     return PERSONAL_RULES.replace(
         "You are SHIELD, a private assistant",
-        f"You are {names[0]}{also}, the user's private assistant in SHIELD,",
+        f"You are {names[0]}{also}, the user's private assistant in SHIELD "
+        "(Smart Hub for Intelligence, Execution, Logistics, and Daily-digest),",
         1,
     )
 

@@ -35,7 +35,7 @@ def _should_skip_update_check(ctx: click.Context, argv: list[str]) -> bool:
 
 
 @click.group(
-    help="SHIELD — modular AI assistant backend",
+    help="SHIELD — Smart Hub for Intelligence, Execution, Logistics, and Daily-digest. A private assistant on your Mac.",
     invoke_without_command=True,
 )
 @click.version_option(version=shield.__version__, prog_name="shield")

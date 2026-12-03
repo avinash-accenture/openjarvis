@@ -1,10 +1,24 @@
 <div align="center">
   <img alt="SHIELD" src="assets/Shield_Horizontal_Logo.png" width="400">
 
+  <p><b>Smart Hub for Intelligence, Execution, Logistics, and Daily-digest</b></p>
   <p><i>A private personal assistant that lives on your Mac.</i></p>
 </div>
 
 ---
+
+**SHIELD** stands for **S**mart **H**ub for **I**ntelligence, **E**xecution,
+**L**ogistics, and **D**aily-digest:
+
+| | |
+|---|---|
+| **Smart Hub** | One private place on your Mac for your mail, calendar, notes, reminders and memory, reachable from your iPhone. |
+| **Intelligence** | A local model answers questions about your day and the world; common questions are answered instantly from your data. |
+| **Execution** | SHIELD prepares emails, events and reminders; nothing is sent or changed until you approve it. |
+| **Logistics** | Schedules, birthdays, weather against your plans, reminders: the day-to-day organising. |
+| **Daily-digest** | A spoken morning briefing of your calendar and important mail. |
+
+Your assistant inside SHIELD is called Sam (or Samantha).
 
 SHIELD reads your Apple Mail and Calendar, briefs you every morning at 9:10,
 answers questions by text or voice, and is reachable from your iPhone. All of

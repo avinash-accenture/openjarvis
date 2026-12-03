@@ -1,6 +1,6 @@
 ---
 title: SHIELD
-description: Personal AI, On Personal Devices
+description: Smart Hub for Intelligence, Execution, Logistics, and Daily-digest
 search:
   boost: 2
 hide:
@@ -10,7 +10,9 @@ hide:
 # Personal AI, On Personal Devices
 
 <p class="hero-tagline">
-SHIELD is a research framework for composable, on-device AI systems.
+<b>SHIELD: Smart Hub for Intelligence, Execution, Logistics, and Daily-digest.</b>
+For the personal assistant (Sam), start with the <a href="https://github.com/avinash-accenture/SHIELD#readme">README</a>.
+SHIELD is built on a research framework for composable, on-device AI systems.
 Build personal AI that runs on your hardware. Cloud APIs are optional.
 </p>
 

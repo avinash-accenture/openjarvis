@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "SHIELD"
 dynamic = ["version"]
-description = "SHIELD — modular AI assistant backend with composable intelligence primitives"
+description = "SHIELD (Smart Hub for Intelligence, Execution, Logistics, and Daily-digest): a private, local-first personal assistant for your Mac"
 readme = "README.md"
 # Upper bound: numpy 2.2.x (pinned transitively via datasets/pandas) ships no
 # cp314 Windows wheel, so under Python 3.14 uv would compile numpy from source

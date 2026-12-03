@@ -761,7 +761,7 @@ export function SettingsPage() {
           <Section title="About">
             <div className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
               <p className="mb-2">
-                <span className="font-semibold" style={{ color: 'var(--color-text)' }}>SHIELD</span> — your private assistant, running on your own Mac.
+                <span className="font-semibold" style={{ color: 'var(--color-text)' }}>SHIELD</span> (Smart Hub for Intelligence, Execution, Logistics, and Daily-digest) — your private assistant, running on your own Mac.
               </p>
               <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
                 Mail, calendar, notes, memory and reminders stay on this Mac. Actions need your approval.

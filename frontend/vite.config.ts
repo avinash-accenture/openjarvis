@@ -27,7 +27,7 @@ export default defineConfig({
       manifest: {
         name: 'SHIELD',
         short_name: 'SHIELD',
-        description: 'On-device AI assistant',
+        description: 'Smart Hub for Intelligence, Execution, Logistics, and Daily-digest',
         theme_color: '#161618',
         background_color: '#161618',
         display: 'standalone',
