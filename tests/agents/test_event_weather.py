@@ -101,10 +101,11 @@ def test_calendar_answer_has_forecast_at_the_event(weather, sunday) -> None:
     assert result.intent == "calendar"
     lines = result.text.splitlines()
     shop = next(line for line in lines if "Bass Pro" in line)
-    assert "@ Bass Pro Shops, 100 Bass Pro Dr, Sayreville, NJ 08872, United States" in shop
-    assert shop.endswith(". Forecast: 32°F, clear skies")  # 0°C at 4 PM there
+    assert result.text.startswith("There are 2 upcoming events on Sun:")
+    assert "- 4:30p: Fishing gear shopping at Bass Pro Shops, 100 Bass Pro Dr, Sayreville, NJ 08872, United States [e" in shop
+    assert shop.endswith(". The forecast is 32°F with clear skies")  # 0°C at 4 PM there
     zoom = next(line for line in lines if "Zoom" in line)
-    assert "Forecast" not in zoom  # not an address
+    assert "forecast" not in zoom  # not an address
 
 
 def test_only_the_town_is_sent(weather, sunday) -> None:
@@ -118,7 +119,7 @@ def test_only_the_town_is_sent(weather, sunday) -> None:
 def test_off_without_weather_set_up(monkeypatch, sunday) -> None:
     monkeypatch.setattr(event_weather, "enabled", lambda: (False, "metric"))
     text = fast_path.answer("what are my calendar events this Sunday", today=TODAY).text
-    assert "Forecast" not in text
+    assert "forecast" not in text
 
 
 def test_birthdays_get_no_forecast(weather, monkeypatch) -> None:
@@ -128,7 +129,7 @@ def test_birthdays_get_no_forecast(weather, monkeypatch) -> None:
     monkeypatch.setattr(digest_collect, "is_special_event", lambda d: d.title.endswith("Birthday"))
     monkeypatch.setattr("shield.tools.personal_data.events_between", lambda a, b: [birthday])
     text = fast_path.answer("what's on my calendar this Sunday", today=TODAY).text
-    assert "Forecast" not in text
+    assert "forecast" not in text
 
 
 def test_unknown_town_or_offline_just_skips(monkeypatch, tmp_path, sunday) -> None:
@@ -140,7 +141,7 @@ def test_unknown_town_or_offline_just_skips(monkeypatch, tmp_path, sunday) -> No
     monkeypatch.setattr(event_weather, "enabled", lambda: (True, "imperial"))
     event_weather._failed.clear()
     text = fast_path.answer("what are my calendar events this Sunday", today=TODAY).text
-    assert "Bass Pro" in text and "Forecast" not in text
+    assert "Bass Pro" in text and "forecast" not in text
 
 
 def test_briefing_speaks_the_forecast(weather) -> None:

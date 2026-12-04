@@ -42,3 +42,14 @@ describe('speaking forecasts', () => {
     expect(toSpeakableText('Forecast: 32°F, clear skies.')).toBe('Forecast: 32 degrees, clear skies.');
   });
 });
+
+describe('speaking short calendar style', () => {
+  it('reads times, days and months in full', () => {
+    expect(toSpeakableText('There is 1 upcoming event on Sun at 4:30p at Bass Pro Shops, Sayreville, NJ: Fishing [e0f360b3c]. The forecast is 32°F with clear skies.'))
+      .toBe('There is 1 upcoming event on Sunday at 4:30 PM at Bass Pro Shops, Sayreville, NJ: Fishing. The forecast is 32 degrees with clear skies.');
+    expect(toSpeakableText('Sun, Dec 13 at 10a')).toBe('Sunday, December 13 at 10 AM');
+  });
+  it('leaves ordinary words alone', () => {
+    expect(toSpeakableText('The sun is out. I am at 5 pm, about 4 apples.')).toBe('The sun is out. I am at 5 pm, about 4 apples.');
+  });
+});

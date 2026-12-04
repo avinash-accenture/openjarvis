@@ -25,6 +25,9 @@ answers questions by text or voice, and is reachable from your iPhone. All of
 it runs on your own Mac with a local model. Privacy is enforced by the
 architecture, not by good intentions:
 
+- **Only town names go out for weather.** Forecasts (Open-Meteo, no account)
+  are fetched by town name and coordinates only, and only once you set your
+  town; event titles, venues, streets and your questions never leave the Mac.
 - **Local inference only.** A process-wide latch refuses any engine that is
   not on this machine. Cloud model providers cannot be enabled by accident.
 - **You approve every action.** An allowlist decides which tools can run at
@@ -41,13 +44,16 @@ architecture, not by good intentions:
 | | |
 |---|---|
 | **Morning briefing** | Calendar, birthdays and important mail at 9:10, spoken in a British English female voice (Serena). Built from your data, not invented by the model. |
-| **Ask anything** | "What are my events tomorrow?", "When is Priya's birthday?", "Read my latest email from Walgreens". Common questions are answered straight from your data in about a second; the rest go to the local model. |
+| **Ask Sam anything** | "Hey Sam, what are my events this Sunday?", "When is Priya's birthday?", "What's 15% of 80?". Common questions (calendar, mail, notes, reminders, maths, weather) are answered straight from your data in about a second; the rest go to the local model. |
+| **Calendar with forecasts** | "There is 1 upcoming event on Sun at 4:30p at Bass Pro Shops, Sayreville, NJ: Fishing. The forecast is 32°F with clear skies." Every event with an address gets the forecast for that town at that hour, in answers and in the briefing. |
+| **Weather and your plans** | "What's the weather this Saturday, and will it affect my plans?" The forecast next to that day's events, flagging outdoor plans in rain and travel in snow. |
+| **Your mail, read aloud** | "Read my last sent email from Avi Gmail account", "What was the last email I sent to Priya?", "Any unread email in my Work account?". Accounts by the names you gave them; received or sent. |
 | **Actions you approve** | "Email Sam I'm late", "move my dentist to Thursday", "remind me at 6". SHIELD prepares it; you approve each one with a tap. |
 | **Notes** | "Note: call the plumber". Search them later by asking, or on the Notes page. |
 | **Reminders** | "Remind me to call mum tomorrow at 6pm" goes to Apple Reminders once you approve it. |
 | **Memory you control** | "Remember that Priya lives in Boston." Kept on your Mac, cited when used, editable and deletable on the Memory page. Never passwords or account numbers; never trusted from email. |
 | **iPhone and iPad** | A home-screen web app over your tailnet, plus a Shortcut for Siri. |
-| **Voice** | Talk mode: speak, pause, hear the answer in Serena's voice, keep going. Transcribed on your Mac. |
+| **Voice** | Talk mode: speak, pause, hear the answer in Serena's voice, keep going. Sam starts speaking while the answer is still being written. Optionally she answers only when you say "Sam". Transcribed on your Mac. `shield voice speed` finds the quickest voice edition for your Mac. |
 | **Always on** | `shield autostart install` keeps Ollama, the server, Tailscale and the briefing running across restarts; `shield health` checks it all. |
 | **Diagnostics** | `shield health`, `shield mail doctor`, `shield calendar doctor`, `shield bench personal` (which model suits this Mac). |
 
@@ -64,6 +70,30 @@ ollama pull qwen3.5:4b
 uv run shield mail doctor && uv run shield calendar doctor
 uv run shield remote install-server && uv run shield remote setup --apply
 ```
+
+## Recent changes
+
+- **Sam.** The assistant answers to "Sam" or "Samantha" ("Hey Sam, …"); her
+  name is taken off the question so quick answers stay quick. Talk mode can
+  ignore speech that doesn't say her name; "Bye Sam" ends it.
+- **Calendar answers in short form**: "There are 2 upcoming events on Sun:
+  10a …, 4:30p …", read aloud as "Sunday at 4:30 PM".
+- **Forecast at each event with an address**, in calendar answers, the
+  morning briefing and its written report
+  (`shield config set tools.weather.event_weather false` to turn off).
+- **Weather questions**: "Will it rain tomorrow?", "Weather in London on
+  Friday", "Will the weather affect my plans on Saturday?". Set your town once:
+  `shield config set tools.weather.default_location "Your Town, NJ"` and
+  `shield config set tools.weather.units imperial`.
+- **Mail by account and sent mail**: "Read my last sent email from Avi Gmail
+  account". "Read …" reads the whole message (without the quoted thread);
+  "What did … say?" gives a summary.
+- **Faster replies**: instant arithmetic; Sam's rules are kept at the start of
+  the prompt so Ollama can reuse them; an optional smaller `agent.quick_model`
+  for general questions.
+- **Faster voice**: speaking starts on the first short phrase, the voice is
+  loaded when the app opens, and each sentence takes one process instead of
+  two. Source codes like [m1234] aren't read out.
 
 ## Documentation
 

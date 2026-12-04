@@ -21,6 +21,12 @@ export function toSpeakableText(text: string): string {
   t = t.replace(/\s*\[(?:[a-z]{1,3}[0-9a-f]{3,}(?:,\s*)?)+\](?!\()/gi, '');
   t = t.replace(/\s@\s/g, ' at ');
   t = t.replace(/(\d)\s?°[FC]\b/g, '$1 degrees');
+  // Short calendar style, read naturally: "4:30p" -> "4:30 PM", "Sun" -> "Sunday".
+  t = t.replace(/\b(\d{1,2}(?::\d{2})?)([ap])\b(?!\.?m\b)/gi, (_m, time: string, ap: string) => `${time} ${ap.toLowerCase() === 'a' ? 'AM' : 'PM'}`);
+  const DAYS: Record<string, string> = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
+  t = t.replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b(?!-)/g, (d: string) => DAYS[d]);
+  const MONTHS: Record<string, string> = { Jan: 'January', Feb: 'February', Mar: 'March', Apr: 'April', Jun: 'June', Jul: 'July', Aug: 'August', Sep: 'September', Sept: 'September', Oct: 'October', Nov: 'November', Dec: 'December' };
+  t = t.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?(?=\s+\d)/g, (m: string) => MONTHS[m.replace('.', '')]);
   t = t.replace(/https?:\/\/\S+/g, '');
   t = t.replace(/^\s{0,3}#{1,6}\s*/gm, '');
   t = t.replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, '');

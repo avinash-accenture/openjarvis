@@ -145,10 +145,17 @@ def _time(dt: datetime) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _calendar_answer(start: date, end: date, label: str) -> FastAnswer:
+def _calendar_answer(
+    start: date, end: date, label: str, today: Optional[date] = None
+) -> FastAnswer:
+    """"There is 1 upcoming event on Sun at 4:30p at Bass Pro Shops,
+    Sayreville, NJ: Fishing. The forecast is 32°F with clear skies." """
     from shield.tools.digest_collect import is_special_event
     from shield.tools.personal_data import event_id, events_between
 
+    today = today or date.today()
+    if start == end:
+        label = _short_day_label(start, today)
     docs = [d for d in events_between(start, end) if not is_special_event(d)]
     special = [d for d in events_between(start, end) if is_special_event(d)]
     if not docs and not special:
@@ -161,39 +168,87 @@ def _calendar_answer(start: date, end: date, label: str) -> FastAnswer:
             for d in docs
         ]
     )
+
+    def slot(meta: dict) -> str:
+        when = _parse(meta.get("start", ""))
+        if meta.get("all_day"):
+            return "all day"
+        return _short_time(when) if when else "time unknown"
+
+    def forecast(doc: Any) -> str:
+        text = weather.get(doc.doc_id)
+        if not text:
+            return ""
+        if not text.startswith("high "):
+            text = text.replace(", ", " with ", 1)  # "32°F with clear skies"
+        return f". The forecast is {text}"
+
+    events = docs + special
+    count = len(events)
+    upcoming = "upcoming " if end >= today else ""
+    noun = f"{count} {upcoming}event{'s' if count != 1 else ''}"
+    if count == 1:
+        doc = events[0]
+        meta = doc.metadata or {}
+        when = slot(meta)
+        place = f" at {_one_line(meta['location'])}" if meta.get("location") else ""
+        timing = " (all day)" if when == "all day" else f" at {when}"
+        day = ""
+        if start != end:  # "this weekend on Sat at 4:30p"
+            began = _parse(meta.get("start", ""))
+            day = " " + _short_day_label(began.date() if began else start, today)
+        text = (
+            f"There is {noun} {label}{day}{timing}{place}: {doc.title} "
+            f"[{event_id(doc.doc_id)}]{forecast(doc)}."
+        )
+        return FastAnswer(text, "calendar", [event_id(doc.doc_id)])
+
     lines = []
     multi_day = start != end
     current_day = None
-    for doc in docs + special:
+    for doc in events:
         meta = doc.metadata or {}
         when = _parse(meta.get("start", ""))
         day = when.date() if when else start
         if multi_day and day != current_day:
             current_day = day
-            lines.append(f"{_day_label(day)}:")
-        if meta.get("all_day"):
-            slot = "All day"
-        elif when:
-            end_dt = _parse(meta.get("end", ""))
-            slot = _time(when) + (
-                f"–{_time(end_dt)}" if end_dt and end_dt.date() == when.date() else ""
-            )
-        else:
-            slot = "Time unknown"
-        item = f"- {slot}: {doc.title}"
+            lines.append(f"{_short_day_label(day, today, bare=True)}:")
+        item = f"- {slot(meta)}: {doc.title}"
         if meta.get("location"):
-            item += f" @ {_one_line(meta['location'])}"
-        item += f" [{event_id(doc.doc_id)}]"
-        if doc.doc_id in weather:
-            item += f". Forecast: {weather[doc.doc_id]}"
+            item += f" at {_one_line(meta['location'])}"
+        item += f" [{event_id(doc.doc_id)}]{forecast(doc)}"
         lines.append(item)
-    count = len(docs) + len(special)
-    head = f"{label[0].upper()}{label[1:]} you have {count} item{'s' if count != 1 else ''}:"
+    head = f"There are {noun} {label}:"
     return FastAnswer(
         head + "\n" + "\n".join(lines),
         "calendar",
-        [event_id(d.doc_id) for d in docs + special],
+        [event_id(d.doc_id) for d in events],
     )
+
+
+def _short_time(dt: datetime) -> str:
+    """4:30 PM -> "4:30p", 10:00 AM -> "10a"."""
+    hour = dt.hour % 12 or 12
+    minutes = f":{dt.minute:02d}" if dt.minute else ""
+    return f"{hour}{minutes}{'a' if dt.hour < 12 else 'p'}"
+
+
+def _short_day_label(d: date, today: date, bare: bool = False) -> str:
+    """"today", "tomorrow", "on Sun", "on Sun, Dec 13" (bare: without "on")."""
+    delta = (d - today).days
+    if delta == 0:
+        text = "today"
+    elif delta == 1:
+        text = "tomorrow"
+    elif delta == -1:
+        text = "yesterday"
+    elif 0 < delta < 7:
+        text = d.strftime("%a")
+    else:
+        text = f"{d.strftime('%a, %b')} {d.day}"
+    if bare:
+        return text[0].upper() + text[1:]
+    return text if delta in (0, 1, -1) else f"on {text}"
 
 
 def _one_line(text: str) -> str:
@@ -897,7 +952,7 @@ def answer(
         if _CALENDAR_WORDS.search(lowered):
             span = date_range(q, today)
             if span:
-                return _calendar_answer(*span)
+                return _calendar_answer(*span, today=today)
     except PermissionError as exc:
         return FastAnswer(str(exc), "error")
     except RuntimeError as exc:

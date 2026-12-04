@@ -90,7 +90,8 @@ shield config set tools.weather.units imperial
 the forecast for that town at the event's time, in calendar answers and in
 the morning briefing:
 
-> - 4:30 PM: Fishing @ Bass Pro Shops, Sayreville, NJ. Forecast: 32°F, clear skies
+> There is 1 upcoming event on Sun at 4:30p at Bass Pro Shops, Sayreville, NJ:
+> Fishing. The forecast is 32°F with clear skies.
 
 The town is read from the address ("Sayreville, NJ"). Events without an
 address (Zoom, a meeting room), birthdays and anniversaries get none. Turn

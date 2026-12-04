@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Fast path: common personal questions answered without the model."""
 
 from __future__ import annotations
@@ -39,20 +40,20 @@ def test_date_ranges(question, expected) -> None:
 def test_calendar_question_is_answered_directly(calendar) -> None:
     result = answer("What are my events for tomorrow?", today=TODAY)
     assert result.intent == "calendar"
-    assert result.text.startswith("Tomorrow you have 2 items:")
-    assert "- All day: Thanksgiving" in result.text
-    assert "- 2:00 PM–3:00 PM: Dentist @ Main St Dental [e" in result.text
+    assert result.text.startswith("There are 2 upcoming events tomorrow:")
+    assert "- all day: Thanksgiving" in result.text
+    assert "- 2p: Dentist at Main St Dental [e" in result.text
     assert len(result.sources) == 2
 
 
 def test_empty_day(calendar) -> None:
     result = answer("what's on my calendar on Saturday?", today=TODAY)
-    assert result.text == "You have nothing on your calendar on Saturday, November 28."
+    assert result.text == "You have nothing on your calendar on Sat."
 
 
 def test_multi_day_range_groups_by_day(calendar) -> None:
     text = answer("calendar for the next 7 days", today=TODAY).text
-    assert "Wednesday, November 25:" in text and "Thursday, November 26:" in text
+    assert "Today:" in text and "Tomorrow:" in text
     assert "Mom's Birthday" in text
 
 
@@ -224,3 +225,28 @@ def test_not_arithmetic_or_unsafe_goes_elsewhere(question) -> None:
     from shield.agents.quick_math import solve
 
     assert solve(question) is None
+
+
+def test_one_event_reads_as_a_sentence(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    event = SimpleNamespace(
+        doc_id="cal-1",
+        title="Fishing",
+        content="",
+        metadata={"start": "2026-11-29T16:30:00", "end": "2026-11-29T18:00:00", "location": "Bass Pro Shops, Sayreville, NJ", "all_day": False, "calendar": "Home"},
+    )
+    monkeypatch.setattr("shield.tools.personal_data.events_between", lambda a, b: [event])
+    text = answer("what are my calendar events this Sunday", today=TODAY).text
+    assert text.startswith("There is 1 upcoming event on Sun at 4:30p at Bass Pro Shops, Sayreville, NJ: Fishing [e")
+
+
+def test_short_times_and_days() -> None:
+    from shield.agents.fast_path import _short_day_label, _short_time
+
+    assert _short_time(datetime(2026, 1, 1, 16, 30)) == "4:30p"
+    assert _short_time(datetime(2026, 1, 1, 10, 0)) == "10a"
+    assert _short_time(datetime(2026, 1, 1, 12, 0)) == "12p"
+    assert _short_time(datetime(2026, 1, 1, 0, 15)) == "12:15a"
+    assert _short_day_label(date(2026, 12, 6), date(2026, 12, 4)) == "on Sun"
+    assert _short_day_label(date(2026, 12, 13), date(2026, 12, 4)) == "on Sun, Dec 13"
