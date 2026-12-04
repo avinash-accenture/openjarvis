@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -158,7 +158,7 @@ def _forecast_data(place: Place) -> Dict[str, Any]:
             "longitude": place.longitude,
             "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
             "precipitation_probability_max,precipitation_sum,snowfall_sum,wind_speed_10m_max",
-            "hourly": "precipitation_probability,weather_code",
+            "hourly": "precipitation_probability,weather_code,temperature_2m",
             "timezone": "auto",
             "forecast_days": FORECAST_DAYS,
         },
@@ -222,3 +222,50 @@ _US_STATES = {
     "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington",
     "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming", "DC": "District of Columbia",
 }
+
+
+@dataclass
+class HourForecast:
+    """Conditions at one hour of one day, in the place's own time."""
+
+    temp_c: float
+    code: int
+    rain_chance: int
+
+    @property
+    def description(self) -> str:
+        return _CODES.get(self.code, "mixed conditions")
+
+
+def hour_forecast(place: Place, when: datetime) -> Optional[HourForecast]:
+    """The forecast for the hour *when* starts in, or None if outside the
+    forecast (past, or more than 16 days ahead). A timezone-aware *when* is
+    converted to the place's own time."""
+    data = _forecast_data(place)
+    zone = data.get("timezone")
+    if when.tzinfo is not None and zone:
+        try:
+            from zoneinfo import ZoneInfo
+
+            when = when.astimezone(ZoneInfo(str(zone)))
+        except Exception:  # noqa: BLE001
+            pass
+    stamp = when.strftime("%Y-%m-%dT%H:00")
+    hourly = data.get("hourly") or {}
+    times = hourly.get("time") or []
+    if stamp not in times:
+        return None
+    i = times.index(stamp)
+
+    def pick(name: str) -> Optional[float]:
+        values = hourly.get(name) or []
+        return values[i] if i < len(values) else None
+
+    temp = pick("temperature_2m")
+    if temp is None:
+        return None
+    return HourForecast(
+        temp_c=float(temp),
+        code=int(pick("weather_code") or 0),
+        rain_chance=int(pick("precipitation_probability") or 0),
+    )

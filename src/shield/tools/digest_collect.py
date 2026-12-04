@@ -727,6 +727,24 @@ def _mail_entry(doc: Document, item: ClassifiedMailItem) -> Dict[str, Any]:
     }
 
 
+def _add_event_weather(events: List[Dict[str, Any]]) -> None:
+    """Forecast at each event that has an address (see event_weather)."""
+    try:
+        from shield.agents.event_weather import forecasts
+
+        found = forecasts(
+            [
+                (e["doc_id"], str(e.get("location") or ""), e.get("start", ""), e["all_day"])
+                for e in events
+            ]
+        )
+    except Exception:  # noqa: BLE001 - weather never breaks the briefing
+        return
+    for event in events:
+        if event["doc_id"] in found:
+            event["weather"] = found[event["doc_id"]]
+
+
 def _event_entry(doc: Document) -> Dict[str, Any]:
     metadata = doc.metadata or {}
     return {
@@ -795,12 +813,12 @@ def _briefing_payload(
         if doc.doc_id in summaries:
             entry["summary"] = summaries[doc.doc_id]
         entries.append(entry)
+    events = [_event_entry(doc) for doc in calendar_docs if not is_special_event(doc)]
+    _add_event_weather(events)
     return {
         "mail": entries,
         "mail_stats": mail_stats,
-        "calendar": [
-            _event_entry(doc) for doc in calendar_docs if not is_special_event(doc)
-        ],
+        "calendar": events,
         "special_events": [_event_entry(doc) for doc in special_events],
     }
 

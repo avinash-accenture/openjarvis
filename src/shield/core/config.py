@@ -1132,6 +1132,9 @@ class WeatherToolConfig:
     default_location: str = ""
     units: str = "metric"
     lang: str = "en"
+    # Add the forecast to calendar events that have an address (calendar
+    # answers and the briefing). Needs default_location set.
+    event_weather: bool = True
 
 
 @dataclass(slots=True)
@@ -2603,6 +2606,7 @@ enabled = true
 # [tools.weather]
 # default_location = "Boston, MA"
 # units = "imperial"           # imperial (°F, mph) or metric (°C, km/h)
+# event_weather = true         # forecast for events with an address
 # lang = "en"                  # OpenWeatherMap language code
 
 [server]

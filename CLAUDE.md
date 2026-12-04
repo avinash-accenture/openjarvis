@@ -9,7 +9,7 @@ project (README, package description, app text, docs).
 - **Smart Hub**: one private place for mail, calendar, notes, reminders and memory.
 - **Intelligence**: a local model plus instant answers from your own data.
 - **Execution**: actions (email, events, reminders) prepared, then approved by you.
-- **Logistics**: schedules, birthdays, weather against plans, reminders.
+- **Logistics**: schedules, birthdays, the forecast at each event with an address, reminders.
 - **Daily-digest**: the spoken morning briefing.
 
 The assistant inside SHIELD is called **Sam** (also Samantha).

@@ -246,7 +246,25 @@ class GetCalendarEventsTool(BaseTool):
             return ToolResult(
                 tool_name=self.tool_id, content=f"{header}\nNo events found."
             )
-        lines = [header, *(_format_event(doc) for doc in docs)]
+        from shield.agents.event_weather import forecasts
+
+        weather = forecasts(
+            [
+                (
+                    d.doc_id,
+                    str((d.metadata or {}).get("location") or ""),
+                    (d.metadata or {}).get("start", ""),
+                    bool((d.metadata or {}).get("all_day")),
+                )
+                for d in docs
+            ]
+        )
+        lines = [header]
+        for doc in docs:
+            line = _format_event(doc)
+            if doc.doc_id in weather:
+                line += f" | forecast there: {weather[doc.doc_id]}"
+            lines.append(line)
         return ToolResult(
             tool_name=self.tool_id,
             content="\n".join(lines),

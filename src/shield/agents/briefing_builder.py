@@ -353,7 +353,15 @@ def _event_phrase(event: Dict[str, Any], today: date) -> str:
     phrase = f"{when}: {title}"
     if location:
         phrase += f", at {location}"
-    return _sentence(phrase)
+    sentence = _sentence(phrase)
+    if event.get("weather"):
+        sentence += " " + _sentence("Forecast there: " + _spoken_weather(str(event["weather"])))
+    return sentence
+
+
+def _spoken_weather(text: str) -> str:
+    """"32°F, clear skies" -> "32 degrees, clear skies" (say reads it better)."""
+    return re.sub(r"(-?\d+)\s*°[FC]", r"\1 degrees", text)
 
 
 def _calendar_section(
@@ -667,6 +675,7 @@ def _report(
             + (" (all day)" if event.get("all_day") else "")
             + f" — **{_md(event.get('title'))}** [{_md(event.get('calendar'))}]"
             + (f" — {_md(event.get('location'))}" if event.get("location") else "")
+            + (f" — forecast: {_md(event.get('weather'))}" if event.get("weather") else "")
         )
     if not payload.get("calendar"):
         out.append("No events in the window.")

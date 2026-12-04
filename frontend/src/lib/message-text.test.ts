@@ -36,3 +36,9 @@ describe('speaking answers with sources', () => {
       .toBe('10 AM: Soccer at Riverside Park: rain likely. Mail from Sam.');
   });
 });
+
+describe('speaking forecasts', () => {
+  it('reads temperatures as degrees', () => {
+    expect(toSpeakableText('Forecast: 32°F, clear skies.')).toBe('Forecast: 32 degrees, clear skies.');
+  });
+});

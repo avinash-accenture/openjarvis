@@ -20,6 +20,7 @@ export function toSpeakableText(text: string): string {
   // Source ids like [m12345] or [e1a2b3c4d] are for reading, not hearing.
   t = t.replace(/\s*\[(?:[a-z]{1,3}[0-9a-f]{3,}(?:,\s*)?)+\](?!\()/gi, '');
   t = t.replace(/\s@\s/g, ' at ');
+  t = t.replace(/(\d)\s?°[FC]\b/g, '$1 degrees');
   t = t.replace(/https?:\/\/\S+/g, '');
   t = t.replace(/^\s{0,3}#{1,6}\s*/gm, '');
   t = t.replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, '');

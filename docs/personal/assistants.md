@@ -86,9 +86,20 @@ shield config set tools.weather.default_location "Boston, MA"
 shield config set tools.weather.units imperial
 ```
 
+**Forecast at your events.** Any event whose location is an address gets
+the forecast for that town at the event's time, in calendar answers and in
+the morning briefing:
+
+> - 4:30 PM: Fishing @ Bass Pro Shops, Sayreville, NJ. Forecast: 32°F, clear skies
+
+The town is read from the address ("Sayreville, NJ"). Events without an
+address (Zoom, a meeting room), birthdays and anniversaries get none. Turn
+it off with `shield config set tools.weather.event_weather false`.
+
 The forecast comes from Open-Meteo (free, no account or key), up to 16 days
-ahead. Only your town's coordinates are sent; your calendar and questions
-never leave the Mac. Nothing is sent at all until you set a town.
+ahead. Only town names and coordinates are sent (never an event's title,
+venue or street); your calendar and questions never leave the Mac. Nothing
+is sent at all until you set your town.
 
 ## Reading your mail
 

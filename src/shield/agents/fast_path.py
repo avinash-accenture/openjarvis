@@ -153,6 +153,14 @@ def _calendar_answer(start: date, end: date, label: str) -> FastAnswer:
     special = [d for d in events_between(start, end) if is_special_event(d)]
     if not docs and not special:
         return FastAnswer(f"You have nothing on your calendar {label}.", "calendar")
+    from shield.agents.event_weather import forecasts
+
+    weather = forecasts(
+        [
+            (d.doc_id, str((d.metadata or {}).get("location") or ""), (d.metadata or {}).get("start", ""), bool((d.metadata or {}).get("all_day")))
+            for d in docs
+        ]
+    )
     lines = []
     multi_day = start != end
     current_day = None
@@ -174,8 +182,11 @@ def _calendar_answer(start: date, end: date, label: str) -> FastAnswer:
             slot = "Time unknown"
         item = f"- {slot}: {doc.title}"
         if meta.get("location"):
-            item += f" @ {meta['location']}"
-        lines.append(f"{item} [{event_id(doc.doc_id)}]")
+            item += f" @ {_one_line(meta['location'])}"
+        item += f" [{event_id(doc.doc_id)}]"
+        if doc.doc_id in weather:
+            item += f". Forecast: {weather[doc.doc_id]}"
+        lines.append(item)
     count = len(docs) + len(special)
     head = f"{label[0].upper()}{label[1:]} you have {count} item{'s' if count != 1 else ''}:"
     return FastAnswer(
@@ -183,6 +194,11 @@ def _calendar_answer(start: date, end: date, label: str) -> FastAnswer:
         "calendar",
         [event_id(d.doc_id) for d in docs + special],
     )
+
+
+def _one_line(text: str) -> str:
+    """An address on one line: lines joined with commas."""
+    return ", ".join(p.strip() for p in str(text).splitlines() if p.strip())
 
 
 def _parse(value: str) -> Optional[datetime]:
