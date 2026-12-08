@@ -8,7 +8,7 @@
 #
 # Expects the Life IOS root folder to hold both repos side by side:
 #   <root>/shield          (this repo, branch lifeios)
-#   <root>/life-ios-core   (branch lifeios-local-inference)
+#   <root>/life-ios-core   (branch main, with the local tier from PR #1)
 # <root> defaults to the folder that contains this repo; override with LIFEIOS=.
 #
 set -eu
@@ -24,7 +24,7 @@ for d in "$SHIELD_REPO" "$CORE_REPO"; do
   [ -d "$d/.git" ] || { echo "Missing git repo: $d" >&2; exit 1; }
 done
 grep -q '"local_inference"' "$CORE_REPO/config/cos-config.json" || {
-  echo "life-ios-core is not on branch lifeios-local-inference (no local_inference in cos-config.json)." >&2
+  echo "life-ios-core has no local_inference block in config/cos-config.json: run git switch main && git pull in it." >&2
   exit 1
 }
 [ -f "$SHIELD_REPO/src/shield/lifeios/__init__.py" ] || {

@@ -23,7 +23,7 @@ other SHIELD install. Nothing here schedules a briefing or any other job.
 ```
 /Users/avimac/Documents/lifeios/      ← Life IOS root (any folder works)
 ├── shield/          this repo, branch lifeios
-├── life-ios-core/   branch lifeios-local-inference
+├── life-ios-core/   branch main
 └── bin/lshield      launcher (created by the setup script)
 ```
 
@@ -43,25 +43,27 @@ git clone -b lifeios https://github.com/avinash-accenture/SHIELD.git shield
 git clone https://github.com/lifeios-labs/life-ios-core.git
 ```
 
-## 2. Put life-ios-core on the local-inference branch
+## 2. Make sure life-ios-core is current
 
-The commit is carried in this repo as a patch, because it isn't pushed to
-`lifeios-labs/life-ios-core` yet.
-
-```bash
-cd /Users/avimac/Documents/lifeios/life-ios-core && git switch -c lifeios-local-inference
-```
-```bash
-git am ../shield/scripts/lifeios/patches/life-ios-core-local-inference.patch
-```
-
-It changes `config/cos-config.json` (new `local_inference` block),
-`scripts/_llm.py` (new `call_local`), `config/secrets.env.example`, and adds
-`tests/test_llm_local.py`. Push the branch if you have access to that repo:
+The Life IOS side of this integration is on life-ios-core's `main`
+(lifeios-labs/life-ios-core#1): `_llm.call_local`, the `local_inference`
+block in `config/cos-config.json`, the S-13 local-tier report and
+`tools/triage_bench.py`. A fresh clone from step 1 already has it. If you
+cloned earlier, or applied the old patch on a `lifeios-local-inference`
+branch, switch back and update:
 
 ```bash
-git push -u origin lifeios-local-inference
+cd /Users/avimac/Documents/lifeios/life-ios-core && git switch main && git pull
 ```
+
+Check that it's there (prints `local_inference`):
+
+```bash
+grep -o '"local_inference"' config/cos-config.json
+```
+
+The old `lifeios-local-inference` branch is no longer needed; delete it with
+`git branch -D lifeios-local-inference` if you have it.
 
 ## 3. Install SHIELD's dependencies
 
@@ -121,6 +123,32 @@ cd /Users/avimac/Documents/lifeios/shield && uv run pytest tests/lifeios -q
 ```bash
 cd /Users/avimac/Documents/lifeios/life-ios-core && python3 -m unittest discover -s tests
 ```
+
+## 7. Pick a model (optional, manual)
+
+`shield bench personal` shows which models are quick on this Mac.
+life-ios-core's triage benchmark shows which one sorts Life IOS captures
+correctly. Write your labelled captures as JSONL (one per line, like
+`tools/triage_sample.jsonl`; aim for 200 real ones), start SHIELD with the
+model to test, then run:
+
+```bash
+/Users/avimac/Documents/lifeios/bin/lshield serve --port 8100 -m qwen3.5:4b
+```
+```bash
+. ~/.life-ios/secrets.env && cd /Users/avimac/Documents/lifeios/life-ios-core && python3 tools/triage_bench.py ~/captures.jsonl
+```
+
+Repeat per model. Results are saved in `~/.life-ios/bench` (readable only by
+you). The number that matters most is the accuracy of answers the model rated
+0.9 or more confident: those are the ones Life IOS would act on by itself.
+The benchmark only measures; whether the Engine may use a local model at all
+is still an open decision (`lifeios-labs/life-ios` →
+`architecture/shield-integration.md`).
+
+Keep `ANTHROPIC_API_KEY` unset in `~/.life-ios/secrets.env` for now: the
+Chief of Staff scripts still send unredacted vault text to Claude when it is
+set.
 
 ## macOS notes
 
