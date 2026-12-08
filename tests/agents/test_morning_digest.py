@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Tests for MorningDigestAgent."""
 
 from __future__ import annotations
@@ -218,12 +219,59 @@ def test_collection_failure_does_not_call_llm(tmp_path):
     with patch.object(
         agent._executor,
         "execute",
-        side_effect=[failed_collect_result, mock_tts_result],
+        side_effect=[failed_collect_result, failed_collect_result, mock_tts_result],
     ):
         result = agent.run("Generate morning digest")
 
     assert "couldn't complete data collection" in result.content
+    assert "shield briefing status" in result.content
+    assert "timed out" in result.metadata["collect_errors"][0]
     mock_engine.generate.assert_not_called()
+
+
+def test_slow_collection_falls_back_to_quick_version(tmp_path):
+    """A full run that runs out of time is retried without the local model's
+    email summaries or forecasts, so there is still a briefing."""
+    import json
+
+    from shield.agents.morning_digest import MorningDigestAgent
+
+    timed_out = ToolResult(
+        tool_name="digest_collect",
+        content="Tool 'digest_collect' timed out after 300s.",
+        success=False,
+        metadata={},
+    )
+    quick = ToolResult(
+        tool_name="digest_collect",
+        content="=== CALENDAR ===\n[apple_calendar] Tuesday, December 8 at 4:30 PM — Fishing\n",
+        success=True,
+        metadata={"sources_ok": ["apple_calendar"], "sources_failed": [], "errors": []},
+    )
+    tts = ToolResult(
+        tool_name="text_to_speech",
+        content=str(tmp_path / "digest.mp3"),
+        success=True,
+        metadata={"audio_path": str(tmp_path / "digest.mp3")},
+    )
+    agent = MorningDigestAgent(
+        MagicMock(),
+        "test-model",
+        tools=[],
+        persona="shield",
+        sections=["calendar"],
+        section_sources={"calendar": ["apple_calendar"]},
+        digest_store_path=str(tmp_path / "digest.db"),
+    )
+    with patch.object(agent._executor, "execute", side_effect=[timed_out, quick, tts]) as execute:
+        result = agent.run("Generate morning digest")
+
+    retry_args = json.loads(execute.call_args_list[1].args[0].arguments)
+    assert retry_args["quick"] is True and retry_args["max_summaries"] == 0
+    assert "couldn't complete" not in result.content
+    assert "Fishing" in result.content
+    assert result.metadata["collect_ok"] is True
+    assert "timed out after 300s" in result.metadata["collect_note"]
 
 
 def test_load_persona():

@@ -166,7 +166,8 @@ def _calendar_answer(
         [
             (d.doc_id, str((d.metadata or {}).get("location") or ""), (d.metadata or {}).get("start", ""), bool((d.metadata or {}).get("all_day")))
             for d in docs
-        ]
+        ],
+        today=today,
     )
 
     def slot(meta: dict) -> str:

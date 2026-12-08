@@ -191,6 +191,7 @@ def run(play: bool, notify: bool, catch_up: bool, wait_for_ollama: int) -> None:
                     "estimated_seconds": metadata.get("estimated_seconds"),
                     "emails_spoken": metadata.get("emails_spoken"),
                     "issues": metadata.get("issues", []),
+                    "note": metadata.get("collect_note", ""),
                 }
             )
         except Exception as exc:  # noqa: BLE001
@@ -230,6 +231,8 @@ def _print_status(status: Dict[str, Any]) -> None:
     click.echo(f"Result:   {'OK' if status.get('ok') else 'FAILED'}")
     for problem in status.get("problems") or []:
         click.echo(f"Problem:  {problem}")
+    if status.get("note"):
+        click.echo(f"Note:     {status['note']}")
     if status.get("word_count") is not None:
         click.echo(
             f"Length:   {status['word_count']} words, "

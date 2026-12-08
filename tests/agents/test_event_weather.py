@@ -57,6 +57,7 @@ def weather(monkeypatch, tmp_path):
     open_meteo._forecast_cache.clear()
     event_weather._failed.clear()
     monkeypatch.setattr(event_weather, "enabled", lambda: (True, "imperial"))
+    monkeypatch.setattr(event_weather, "_today", lambda: TODAY)
     return calls
 
 

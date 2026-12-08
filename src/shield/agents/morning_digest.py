@@ -278,6 +278,29 @@ class MorningDigestAgent(ToolUsingAgent):
             ),
         )
         collect_result = self._executor.execute(collect_call)
+        fallback_note = ""
+        if not collect_result.success:
+            # A full run can be slowed by the local model (email summaries)
+            # or a stalled lookup. Fall back to the quick version: the same
+            # mail and calendar, without summaries or forecasts.
+            first_failure = str(collect_result.content or "").strip()[:200]
+            quick_args = json.loads(collect_call.arguments)
+            quick_args.update({"quick": True, "max_summaries": 0})
+            quick_call = ToolCall(
+                id="digest-collect-2",
+                name="digest_collect",
+                arguments=json.dumps(quick_args),
+            )
+            retry = self._executor.execute(quick_call)
+            if retry.success:
+                fallback_note = (
+                    f"Full collection failed ({first_failure}); used the quick "
+                    "version without email summaries or forecasts."
+                )
+                collect_result = retry
+            else:
+                retry_failure = str(retry.content or "").strip()[:200]
+                collect_result.content = f"{first_failure} Quick retry: {retry_failure}"
         collected_data = collect_result.content
 
         
@@ -298,7 +321,8 @@ class MorningDigestAgent(ToolUsingAgent):
             )
             narrative = (
                 f"{prefix}I couldn't complete data collection, "
-                "so I can't provide a reliable briefing."
+                "so I can't provide a reliable briefing. "
+                "Run shield briefing status on the Mac for the reason."
             )
 
         elif configured_sections and all(
@@ -468,9 +492,12 @@ class MorningDigestAgent(ToolUsingAgent):
                     "" if tts_result.success else str(tts_result.content)[:300]
                 ),
                 "collect_ok": bool(collect_result.success),
-                "collect_errors": list(
-                    (collect_result.metadata or {}).get("errors") or []
-                )[:5],
+                "collect_note": fallback_note,
+                "collect_errors": (
+                    list((collect_result.metadata or {}).get("errors") or [])[:5]
+                    if collect_result.success
+                    else [str(collect_result.content or "unknown error")[:400]]
+                ),
                 **extra,
             },
         )

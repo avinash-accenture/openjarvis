@@ -115,13 +115,17 @@ def forecast_for(location: str, start: Any, all_day: bool, units: str) -> Option
         return None
 
 
+def _today() -> date:
+    return date.today()
+
+
 def forecasts(events: Sequence[Tuple[str, str, Any, bool]], today: Optional[date] = None) -> Dict[str, str]:
     """{key: forecast} for (key, location, start, all_day) events, looked up
     together and given up after a few seconds so answers stay quick."""
     on, units = enabled()
     if not on:
         return {}
-    today = today or date.today()
+    today = today or _today()
     wanted: List[Tuple[str, str, Any, bool]] = []
     for key, location, start, all_day in events:
         when = start if isinstance(start, datetime) else _parse(start)

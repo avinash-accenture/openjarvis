@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import time
 import unicodedata
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
@@ -800,6 +801,7 @@ def _briefing_payload(
     mail_stats: Dict[str, Any],
     special_events: List[Document],
     summaries: Optional[Dict[str, str]] = None,
+    weather: bool = True,
 ) -> Dict[str, Any]:
     """Structured data for the deterministic briefing builder."""
     mail_docs = collected_docs.get("apple_mail", [])
@@ -814,7 +816,8 @@ def _briefing_payload(
             entry["summary"] = summaries[doc.doc_id]
         entries.append(entry)
     events = [_event_entry(doc) for doc in calendar_docs if not is_special_event(doc)]
-    _add_event_weather(events)
+    if weather:
+        _add_event_weather(events)
     return {
         "mail": entries,
         "mail_stats": mail_stats,
@@ -900,7 +903,8 @@ class DigestCollectTool(BaseTool):
                 "required": ["sources"],
             },
             category="data",
-            timeout_seconds=120.0,
+            # Collection keeps its own time budget (time_limit) well inside this.
+            timeout_seconds=300.0,
         )
 
     def execute(self, **params: Any) -> ToolResult:
@@ -922,6 +926,14 @@ class DigestCollectTool(BaseTool):
         max_summaries = max(0, int(params.get("max_summaries", 0) or 0))
         summary_model = str(params.get("summary_model") or "")
         summary_budget = float(params.get("summary_time_budget", 150) or 0)
+        # quick: no local-model work (email refinement, summaries) and no
+        # weather; the briefing falls back to this if a full run fails.
+        quick = bool(params.get("quick", False))
+        started = time.monotonic()
+        time_limit = float(params.get("time_limit", 240) or 240)
+
+        def remaining() -> float:
+            return time_limit - (time.monotonic() - started)
 
         # Collect raw documents per source
         collected_docs: Dict[str, List[Document]] = {}
@@ -1055,7 +1067,7 @@ class DigestCollectTool(BaseTool):
                     llm_refinements = 0
                     # One local inference attempt per digest keeps collection
                     # within the outer tool timeout.
-                    max_llm_refinements = 1
+                    max_llm_refinements = 0 if quick or remaining() < 120 else 1
 
                     for d in docs:
                         item = classified_mail[d.doc_id]
@@ -1075,13 +1087,16 @@ class DigestCollectTool(BaseTool):
                             if refined_item.status == "unclassified-timeout":
                                 break
 
-                    if max_summaries and summary_model:
+                    # Summaries get what's left of the time budget, keeping a
+                    # minute for the calendar and the forecasts.
+                    budget = min(summary_budget, remaining() - 60)
+                    if max_summaries and summary_model and not quick and budget > 10:
                         summaries = _summarize_selected(
                             docs,
                             classified_mail,
                             max_summaries=max_summaries,
                             model=summary_model,
-                            time_budget=summary_budget,
+                            time_budget=budget,
                         )
 
                 if source == "apple_calendar" and special_days_ahead:
@@ -1163,6 +1178,7 @@ class DigestCollectTool(BaseTool):
                     mail_stats,
                     special_events,
                     summaries,
+                    weather=not quick and remaining() > 20,
                 ),
             },
         )
