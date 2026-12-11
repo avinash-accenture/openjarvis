@@ -7,6 +7,8 @@ import { ActionsPage } from './pages/ActionsPage';
 import { MemoryPage } from './pages/MemoryPage';
 import { BriefingPage } from './pages/BriefingPage';
 import { NotesPage } from './pages/NotesPage';
+import { ListsPage } from './pages/ListsPage';
+import { isListsOnlyKey } from './lib/lists';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
 import { Toaster } from './components/ui/sonner';
@@ -14,7 +16,25 @@ import { useAppStore } from './lib/store';
 import { fetchModels, fetchServerInfo, fetchSavings, isTauri } from './lib/api';
 import { track, hashId } from './lib/analytics';
 
+/**
+ * A family link (https://<mac>.ts.net/lists#key=shield_lists_...) saves the
+ * lists key on that phone. The key sits after "#", so it never reaches a
+ * server log, and it is removed from the address bar at once.
+ */
+function adoptKeyFromLink(): void {
+  try {
+    const match = window.location.hash.match(/(?:^#|&)key=([\w-]+)/);
+    if (!match) return;
+    useAppStore.getState().updateSettings({ apiKey: match[1] });
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch {}
+}
+
 export default function App() {
+  const [listsOnly] = useState(() => {
+    adoptKeyFromLink();
+    return isListsOnlyKey(useAppStore.getState().settings.apiKey || '');
+  });
   const [setupDone, setSetupDone] = useState(!isTauri());
   const handleSetupReady = useCallback(() => {
     setSetupDone(true);
@@ -140,6 +160,15 @@ export default function App() {
   }, [commandPaletteOpen, setCommandPaletteOpen, toggleSystemPanel]);
 
 
+  if (listsOnly) {
+    // Someone you share the lists with: their key opens the lists only.
+    return (
+      <div className="h-full" style={{ background: 'var(--color-bg)' }}>
+        <ListsPage standalone />
+      </div>
+    );
+  }
+
   if (!setupDone) {
     return <SetupScreen onReady={handleSetupReady} />;
   }
@@ -150,6 +179,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<ChatPage />} />
           <Route path="briefing" element={<BriefingPage />} />
+          <Route path="lists" element={<ListsPage />} />
           <Route path="notes" element={<NotesPage />} />
           <Route path="actions" element={<ActionsPage />} />
           <Route path="memory" element={<MemoryPage />} />

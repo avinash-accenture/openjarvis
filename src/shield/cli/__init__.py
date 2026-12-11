@@ -231,7 +231,10 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
 
     cli.add_command(memories, "memories")
 
+    from shield.cli.lists_cmd import lists
     from shield.cli.notes_cmd import notes
+
+    cli.add_command(lists, "lists")
 
     cli.add_command(notes, "notes")
 

@@ -340,7 +340,41 @@ def _coerce_value(value: str, target_type: type) -> object:
         return int(value)
     if target_type is float:
         return float(value)
+    from typing import get_origin
+
+    container = get_origin(target_type) or target_type
+    if container in (list, dict):
+        return parse_container(value, container)
     return value
+
+
+def parse_container(value: str, kind: type) -> object:
+    """A list or table typed on the command line.
+
+    Accepts TOML (``["a", "b"]``, ``{ "x@y.com" = "Priya" }``), JSON, or for a
+    list a plain comma-separated ``a, b``.
+    """
+    import json
+
+    try:
+        import tomllib
+    except ImportError:  # pragma: no cover
+        import tomli as tomllib  # type: ignore[no-redef]
+    text = value.strip()
+    parsed: object = None
+    try:
+        parsed = tomllib.loads(f"v = {text}")["v"]
+    except Exception:  # noqa: BLE001
+        try:
+            parsed = json.loads(text)
+        except ValueError:
+            parsed = None
+    if parsed is None and kind is list:
+        parsed = [part.strip() for part in text.split(",") if part.strip()]
+    if not isinstance(parsed, kind):
+        shape = '["a", "b"]' if kind is list else '{ "key" = "value" }'
+        raise ValueError(f"expected a {kind.__name__} such as {shape}")
+    return parsed
 
 
 @click.command("set")

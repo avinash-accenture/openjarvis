@@ -487,6 +487,9 @@ def create_app(
 
     app.include_router(memory_router)
     from shield.server.assistant_pages_routes import router as assistant_pages_router
+    from shield.server.lists_routes import router as lists_router
+
+    app.include_router(lists_router)
 
     app.include_router(assistant_pages_router)
     # Life IOS: protected window + /api/lifeios routes (no-op unless enabled).
@@ -543,6 +546,9 @@ def create_app(
         allow_tailscale_hosts=bool(getattr(_server_cfg, "allow_tailscale_hosts", True)),
         tailscale_allowed_logins=list(
             getattr(_server_cfg, "tailscale_allowed_logins", []) or []
+        ),
+        tailscale_list_only_logins=list(
+            getattr(_server_cfg, "tailscale_list_only_logins", []) or []
         ),
     )
 

@@ -73,13 +73,34 @@ def actions() -> None:
 @click.option("--all", "show_all", is_flag=True, help="Include finished ones.")
 def list_cmd(show_all: bool) -> None:
     """Actions waiting for you (or all recent ones)."""
+    from datetime import datetime, timedelta, timezone
+
     console = Console()
     items = _store().list(None if show_all else ["pending", "failed"])
-    if not items:
+    lapsed = []
+    if not show_all:
+        # Recently expired ones explain "where is my event?": it was prepared
+        # but never approved, so nothing was added.
+        since = datetime.now(timezone.utc) - timedelta(days=3)
+        for action in _store().list(["expired"]):
+            try:
+                expired_at = datetime.fromisoformat(action.expires_at)
+            except ValueError:
+                continue
+            if expired_at >= since:
+                lapsed.append(action)
+    if not items and not lapsed:
         console.print("Nothing waiting for approval.")
         return
     for action in items:
         _print_action(console, action)
+    if lapsed:
+        console.print(
+            "\n[yellow]Expired without approval (nothing was done). "
+            "Ask again to prepare a fresh one:[/yellow]"
+        )
+        for action in lapsed:
+            _print_action(console, action)
 
 
 @actions.command("show")

@@ -823,7 +823,21 @@ def _briefing_payload(
         "mail_stats": mail_stats,
         "calendar": events,
         "special_events": [_event_entry(doc) for doc in special_events],
+        "waiting": _waiting_actions(),
     }
+
+
+def _waiting_actions() -> List[Dict[str, Any]]:
+    """Proposals still waiting for approval (e.g. an event you asked for)."""
+    try:
+        from shield.actions.store import get_store
+
+        return [
+            {"id": a.id, "summary": a.summary, "expires_at": a.expires_at}
+            for a in get_store().list(["pending"], limit=10)
+        ]
+    except Exception:  # noqa: BLE001 - the briefing must not fail over this
+        return []
 
 
 @ToolRegistry.register("digest_collect")

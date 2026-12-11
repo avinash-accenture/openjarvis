@@ -1212,6 +1212,11 @@ class ServerConfig:
     # If set, requests forwarded by Tailscale Serve must come from these
     # Tailscale logins (the Tailscale-User-Login header).
     tailscale_allowed_logins: list = field(default_factory=list)
+    # Tailscale logins (family) that may use only the shared Lists, never
+    # your mail, calendar, notes or chat. They are let in even when
+    # tailscale_allowed_logins is set, and sign in with the lists key
+    # (`shield lists key`), not your API key.
+    tailscale_list_only_logins: list = field(default_factory=list)
     # How an iPhone/iPad home-screen icon opens the app: "browser" (in
     # Safari; reliable over Tailscale) or "standalone" (full-screen app).
     web_app_display: str = "browser"
@@ -1825,6 +1830,27 @@ class MemoriesConfig:
 
 
 @dataclass
+class ListsConfig:
+    """Shopping and other lists (~/.shield/lists.db), shared live by everyone
+    you let in. Adding to or ticking off a list is your own SHIELD data, so it
+    happens straight away; nothing outside SHIELD changes."""
+
+    enabled: bool = True
+    # Your usual shops. Each gets its own list; "Trader Joe's" also answers
+    # to "traders joe", "TJ's"; "Patel Brothers" to "Patel Bros", "Patel".
+    stores: list = field(
+        default_factory=lambda: ["Costco", "Trader Joe's", "Patel Brothers"]
+    )
+    # Where "add milk to my grocery list" goes when no shop is named.
+    default_list: str = "Groceries"
+    # Extra names, e.g. {"bj" = "BJ's Wholesale"}.
+    aliases: dict = field(default_factory=dict)
+    # Show who added an item: Tailscale login -> name, e.g.
+    # {"partner@example.com" = "Priya"}.
+    people: dict = field(default_factory=dict)
+
+
+@dataclass
 class ActionsConfig:
     """Controlled actions: the assistant proposes, only you approve."""
 
@@ -1942,6 +1968,7 @@ class ShieldConfig:
     calendar: CalendarConfig = field(default_factory=CalendarConfig)
     actions: ActionsConfig = field(default_factory=ActionsConfig)
     memories: MemoriesConfig = field(default_factory=MemoriesConfig)
+    lists: ListsConfig = field(default_factory=ListsConfig)
     proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
     mining: Optional["MiningConfig"] = None
 
@@ -2353,6 +2380,7 @@ def load_config(path: Optional[Path] = None) -> ShieldConfig:
             "calendar",
             "actions",
             "memories",
+            "lists",
             "proactive",
             "memory_files",
             "system_prompt",
@@ -2481,6 +2509,10 @@ timezone = "America/New_York"
 
 [memories]                    # what SHIELD remembers; see the Memory page
 enabled = true
+
+[lists]                       # shopping lists, one per shop; see the Lists page
+stores = ["Costco", "Trader Joe's", "Patel Brothers"]
+default_list = "Groceries"
 
 [actions]                     # SHIELD proposes; nothing runs until you approve
 enabled = true

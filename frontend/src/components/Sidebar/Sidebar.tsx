@@ -16,6 +16,7 @@ import {
   Brain,
   Sunrise,
   NotebookPen,
+  ShoppingCart,
 } from 'lucide-react';
 import { ConversationList } from './ConversationList';
 import { useAppStore } from '../../lib/store';
@@ -54,6 +55,7 @@ export function Sidebar() {
   const navItems = [
     { path: '/', icon: MessageSquare, label: 'Chat' },
     { path: '/briefing', icon: Sunrise, label: 'Briefing' },
+    { path: '/lists', icon: ShoppingCart, label: 'Lists' },
     { path: '/notes', icon: NotebookPen, label: 'Notes' },
     { path: '/actions', icon: ShieldCheck, label: 'Actions' },
     { path: '/memory', icon: Brain, label: 'Memory' },

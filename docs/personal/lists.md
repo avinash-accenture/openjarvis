@@ -1,0 +1,123 @@
+# Lists: shopping lists shared live
+
+One list per shop (Costco, Trader Joe's and Patel Brothers to start), plus any
+list you name. Kept on your Mac in `~/.shield/lists.db`. Everyone you share
+them with sees each change on their phone within about a second.
+
+## Ask Sam
+
+In chat, talk mode, or the phone Shortcut below. These are answered instantly
+by SHIELD itself, without the model:
+
+| You say | Sam does |
+|---|---|
+| "What do I need to buy from Costco?" | "From Costco you need 3 things: milk, eggs and paper towels." |
+| "What do I need to buy?" / "What's on my grocery list?" | Everything, shop by shop |
+| "Add milk, eggs and paper towels to Costco" | Adds three items |
+| "Put ghee on my Patel Bros list", "we need olive oil from Costco" | Adds them |
+| "We're out of dish soap" | Adds to Groceries (unless a shop's list already has it) |
+| "I bought the eggs", "cross off milk", "remove bananas from TJ's" | Ticks them off |
+| "Clear my Costco list" | Empties it |
+| "Add nails to the Home Depot list" | Makes a Home Depot list and adds them |
+
+Shop names are forgiving: "traders joe", "Trader Joe's", "TJ's" and "TJs" are
+all Trader Joe's; "Patel", "Patel Bros" are Patel Brothers. Adding something
+already on the list doesn't add it twice. A ticked item stays (struck through)
+until you clear it, so a wrong tick can be undone by anyone.
+
+Your shops are a setting:
+
+```bash
+shield config set lists.stores '["Costco", "Trader Joe'"'"'s", "Patel Brothers", "Wegmans"]'
+```
+
+### Why lists change without approval
+
+Emails, events and reminders change things outside SHIELD, so they wait for
+your approval. A list lives only in SHIELD, so adding or ticking happens at
+once. Words that came from an email never change a list: in a turn where an
+email was read, list commands are ignored.
+
+## The Lists page
+
+**Lists** in the sidebar (or `/lists` on your phone). Tap a shop, type
+"milk, eggs" and press Add; tap the circle to tick an item off. "Live" in the
+corner means changes are arriving as they happen; after a dropped connection
+it catches up by itself, so nothing is missed.
+
+## From the command line
+
+```bash
+shield lists                      # everything still to buy
+shield lists show costco --all    # including ticked-off items
+shield lists add costco "milk, eggs" bananas
+shield lists done milk
+shield lists clear costco         # remove ticked-off items
+shield lists say what do I need from costco
+```
+
+## Sharing with your family
+
+Two ways to share, and neither opens your mail, calendar, notes, memory or chat.
+
+**1. A lists key** (simplest). On the Mac:
+
+```bash
+shield lists key
+```
+
+It prints a key starting `shield_lists_`. It opens only `/api/lists` and
+`/api/quick`. On their phone (on your tailnet, see
+[Remote access](remote-access.md)), open:
+
+```
+https://<your-mac>.<tailnet>.ts.net/lists#key=<the key>
+```
+
+The app saves the key, removes it from the address bar and shows only the
+lists. Add it to the home screen. `shield lists key --new` replaces the key
+(the old one stops working at once); `shield lists key --remove` turns it off.
+
+**2. Their Tailscale login.** If you use `server.tailscale_allowed_logins`,
+add them as list-only people. Tailscale proves who they are, and SHIELD holds
+them to the lists even if they had your API key:
+
+```bash
+shield config set server.tailscale_list_only_logins '["priya@example.com"]'
+shield config set lists.people '{"priya@example.com" = "Priya"}'
+```
+
+Items then show "added by Priya" / "ticked by Priya".
+
+## Quick-add from the iPhone (Siri and Shortcuts)
+
+One Shortcut does both: adding and asking.
+
+1. Shortcuts > **+** > name it **Ask Sam**.
+2. **Dictate Text**.
+3. **Get Contents of URL**
+   - URL: `https://<your-mac>.<tailnet>.ts.net/api/quick`
+   - Method: **POST**
+   - Headers: `Authorization` = `Bearer <your API key or the lists key>`
+   - Request Body: **JSON**, key `text`, value **Dictated Text**
+4. **Get Dictionary Value**: key `text` from **Contents of URL**.
+5. **Speak Text** (or **Show Result**).
+
+Then: "Hey Siri, Ask Sam", followed by "add milk to Costco" or "what do I need
+from Costco?". The answer comes back in about a second; it never waits for
+the model. With your own API key the same shortcut also takes notes ("note:
+…"), reminders and other instant answers; anything else says to use the app.
+
+For the shop itself, make a second shortcut with **Text** "what do I need
+from Costco?" instead of Dictate Text, and add it to the home screen.
+
+The same shortcut works on the Mac (Shortcuts app, "Hey Siri").
+
+## How the sync works
+
+Each change gets a number in `lists.db`, with the item as it now is. The app
+opens `/api/lists/stream?since=<last number>` (Server-Sent Events over your
+tailnet) and applies changes as they come; after a dropped connection it asks
+again from the last number it saw. Changes from the CLI, Sam or another phone
+all go through the same log. An edit made from an older copy of an item is
+refused instead of overwriting someone else's.

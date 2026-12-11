@@ -434,6 +434,24 @@ def _special_section(events: List[Dict[str, Any]], today: date) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _waiting_section(waiting: List[Dict[str, Any]]) -> str:
+    """Actions you asked for that still need your approval (they expire)."""
+    if not waiting:
+        return ""
+    shown = [_sentence(_clean(str(w.get("summary") or ""), 90)).rstrip(".") for w in waiting[:3]]
+    shown = [s for s in shown if s]
+    if not shown:
+        return ""
+    count = len(waiting)
+    head = (
+        "One action is waiting for your approval"
+        if count == 1
+        else f"{count} actions are waiting for your approval"
+    )
+    more = f", and {count - len(shown)} more" if count > len(shown) else ""
+    return f"{head}: {_join(shown)}{more}. Approve from the bell, or they expire."
+
+
 def build_briefing(
     payload: Dict[str, Any],
     *,
@@ -496,6 +514,7 @@ def build_briefing(
             special_text = _special_section(special, today)
             if special_text:
                 parts.append(special_text)
+        parts.append(_waiting_section(payload.get("waiting") or []))
         parts.append("That's your briefing.")
         return " ".join(p for p in parts if p)
 
@@ -698,5 +717,9 @@ def _report(
     if not special:
         out.append("None in the lookahead window.")
 
+    waiting = payload.get("waiting") or []
+    if waiting:
+        out += ["", "## Waiting for your approval", ""]
+        out += [f"- {_md(w.get('summary'))} ({_md(w.get('id'))})" for w in waiting]
     out += ["", "## Spoken text", "", spoken, ""]
     return "\n".join(out)

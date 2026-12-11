@@ -45,7 +45,7 @@ draft opens in Mail for you to edit and send yourself.
 | No accidental double sends | Approving is a single atomic step: a double tap, two devices or a retried request can only run it once. If SHIELD is interrupted mid-way, the action is marked "interrupted, check before retrying" and is never re-run automatically. An identical action repeated within an hour is flagged. |
 | Emails can't give orders | Email text is treated as untrusted. If SHIELD read an email just before proposing something, or your own message didn't ask for an action, the card warns you. Recipients you've never exchanged email with are flagged. |
 | No code injection | Email text is passed to Mail as plain values, never as script. |
-| Old proposals die | Unapproved proposals expire after 24 hours. |
+| Old proposals die | Unapproved proposals expire after 24 hours. The morning briefing mentions any still waiting, and `shield actions list` shows ones that expired in the last three days. |
 | Everything is recorded | `~/.shield/logs/actions.jsonl` records every proposal and decision (without email bodies), hash-chained: `shield actions log --verify` detects edits. |
 | You choose what's possible | `[actions]` in `config.toml` turns kinds on or off. |
 

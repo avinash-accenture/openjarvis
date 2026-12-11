@@ -819,6 +819,29 @@ def _notes_answer(question: str) -> Optional[FastAnswer]:
 
 
 # ---------------------------------------------------------------------------
+# Lists: "what do I need to buy from Costco?", "add milk to Trader Joe's"
+# ---------------------------------------------------------------------------
+
+
+def _lists_answer(question: str) -> Optional[FastAnswer]:
+    """Shopping lists, read and changed at once (they are SHIELD's own data,
+    so no approval is needed; nothing outside SHIELD changes)."""
+    try:
+        from shield.actions import context
+        from shield.lists.commands import handle
+
+        turn = context.current_turn()
+        if turn is not None and turn.read_email:
+            return None  # never act on words that came from an email
+        reply = handle(question)
+    except Exception:  # noqa: BLE001 - lists must never break answering
+        return None
+    if reply is None:
+        return None
+    return FastAnswer(reply.text, "error" if reply.kind == "error" else "lists", reply.refs)
+
+
+# ---------------------------------------------------------------------------
 # Reminders: "remind me to call mum tomorrow at 6pm"
 # ---------------------------------------------------------------------------
 
@@ -934,6 +957,9 @@ def answer(
     reminder = _reminder_answer(q, now)
     if reminder is not None:
         return reminder
+    listed = _lists_answer(q)
+    if listed is not None:
+        return listed
     from shield.agents.quick_math import solve
 
     arithmetic = solve(q)

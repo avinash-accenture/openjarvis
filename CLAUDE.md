@@ -6,7 +6,7 @@
 The owner chose the name for that meaning; use it when describing the
 project (README, package description, app text, docs).
 
-- **Smart Hub**: one private place for mail, calendar, notes, reminders and memory.
+- **Smart Hub**: one private place for mail, calendar, notes, shopping lists, reminders and memory.
 - **Intelligence**: a local model plus instant answers from your own data.
 - **Execution**: actions (email, events, reminders) prepared, then approved by you.
 - **Logistics**: schedules, birthdays, the forecast at each event with an address, reminders.

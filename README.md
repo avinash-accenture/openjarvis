@@ -12,10 +12,10 @@
 
 | | |
 |---|---|
-| **Smart Hub** | One private place on your Mac for your mail, calendar, notes, reminders and memory, reachable from your iPhone. |
+| **Smart Hub** | One private place on your Mac for your mail, calendar, notes, shopping lists, reminders and memory, reachable from your iPhone and shared live with your family. |
 | **Intelligence** | A local model answers questions about your day and the world; common questions are answered instantly from your data. |
 | **Execution** | SHIELD prepares emails, events and reminders; nothing is sent or changed until you approve it. |
-| **Logistics** | Schedules, birthdays, weather against your plans, reminders: the day-to-day organising. |
+| **Logistics** | Schedules, birthdays, weather against your plans, shopping lists, reminders: the day-to-day organising. |
 | **Daily-digest** | A spoken morning briefing of your calendar and important mail. |
 
 Your assistant inside SHIELD is called Sam (or Samantha).
@@ -49,6 +49,8 @@ architecture, not by good intentions:
 | **Weather and your plans** | "What's the weather this Saturday, and will it affect my plans?" The forecast next to that day's events, flagging outdoor plans in rain and travel in snow. |
 | **Your mail, read aloud** | "Read my last sent email from Avi Gmail account", "What was the last email I sent to Priya?", "Any unread email in my Work account?". Accounts by the names you gave them; received or sent. |
 | **Actions you approve** | "Email Sam I'm late", "move my dentist to Thursday", "remind me at 6". SHIELD prepares it; you approve each one with a tap. |
+| **Shopping lists, shared live** | "What do I need to buy from Costco?", "add ghee and toor dal to Patel Bros", "I bought the eggs". One list per shop (Costco, Trader Joe's, Patel Brothers), on the Lists page and your family's phones, updated within a second. A lists key or a list-only Tailscale login lets family use the lists and nothing else. |
+| **Quick-add from Siri** | One "Ask Sam" Shortcut adds to lists, takes notes and answers list questions in about a second, without opening the app. |
 | **Notes** | "Note: call the plumber". Search them later by asking, or on the Notes page. |
 | **Reminders** | "Remind me to call mum tomorrow at 6pm" goes to Apple Reminders once you approve it. |
 | **Memory you control** | "Remember that Priya lives in Boston." Kept on your Mac, cited when used, editable and deletable on the Memory page. Never passwords or account numbers; never trusted from email. |
@@ -73,6 +75,13 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **Shopping lists** for Costco, Trader Joe's and Patel Brothers (and any
+  list you name), shared live with your family and the iPhone Shortcut. Sam
+  answers "What do I need to buy from Costco?" instantly. See
+  [Lists](docs/personal/lists.md).
+- **Actions waiting for approval** are now mentioned in the morning briefing,
+  and `shield actions list` shows ones that expired unapproved in the last
+  three days, so an event you asked for can't quietly go missing.
 - **Sam.** The assistant answers to "Sam" or "Samantha" ("Hey Sam, …"); her
   name is taken off the question so quick answers stay quick. Talk mode can
   ignore speech that doesn't say her name; "Bye Sam" ends it.
@@ -103,6 +112,7 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - [Personal agent](docs/personal/personal-agent.md)
 - [The three assistants: briefing, notes, reminders](docs/personal/assistants.md)
 - [Actions you approve](docs/personal/actions.md)
+- [Shopping lists, shared live, and Siri quick-add](docs/personal/lists.md)
 - [Memory](docs/personal/memory.md)
 - [Voice and talk mode](docs/personal/voice.md)
 - [The iPhone app](docs/personal/iphone.md)

@@ -54,6 +54,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
                     status_code=401,
                 )
             scheme, _, token = auth.partition(" ")
+            # The lists key opens the shared lists and nothing else.
+            path = request.url.path
+            if scheme.lower() == "bearer" and self._is_lists_key(token, path):
+                request.scope.setdefault("state", {})["lists_only"] = True
+                return await call_next(request)
             # Constant-time comparison to avoid leaking the key via timing.
             if scheme.lower() != "bearer" or not _api_keys_match(token, self._api_key):
                 return JSONResponse(
@@ -61,6 +66,13 @@ class AuthMiddleware(BaseHTTPMiddleware):
                     status_code=401,
                 )
         return await call_next(request)
+
+    @staticmethod
+    def _is_lists_key(token: str, path: str) -> bool:
+        from shield.lists.access import is_list_path, lists_key
+
+        key = lists_key()
+        return bool(key) and is_list_path(path) and _api_keys_match(token, key)
 
     @staticmethod
     def _is_cors_preflight(request: Request) -> bool:
