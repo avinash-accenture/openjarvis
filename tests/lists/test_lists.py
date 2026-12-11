@@ -51,6 +51,12 @@ def test_costco_question(store):
         ("add dish soap to my grocery list", "Groceries"),
         ("we're out of dish soap", "Groceries"),
         ("add nails to the Home Depot list", "Home Depot"),
+        ("add Amul milk to buy from Costco", "Costco"),
+        ("Ask Sam to add Amul milk to buy from Costco", "Costco"),
+        ("to add Amul milk to buy at Costco", "Costco"),
+        ("add Amul paneer for Patel Brothers", "Patel Brothers"),
+        ("add bananas from trader joes", "Trader Joe's"),
+        ("add eggs to the shopping list for Costco", "Costco"),
     ],
 )
 def test_adding(store, said, where):
@@ -92,6 +98,8 @@ def test_overview_of_all_lists(store):
     "said",
     [
         "add lunch with Bob to my calendar",
+        "add lunch with Bob at Olive Garden",
+        "add dentist on Friday at 3",
         "add dentist on Friday",
         "what's on Saturday?",
         "show my notes",

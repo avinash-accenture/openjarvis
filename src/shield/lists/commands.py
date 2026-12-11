@@ -193,7 +193,29 @@ def handle(text: str, *, actor: str = "you", store: Optional[ListsStore] = None)
         return Reply(str(exc), "error")
 
 
+def _plain(q: str) -> str:
+    """Say the same thing more simply, for the patterns below.
+
+    "Ask Sam to add Amul milk to buy from Costco" -> "add Amul milk to Costco"
+    "add eggs to the shopping list for Costco"   -> "add eggs to Costco"
+    """
+    q = re.sub(r"^(?:(?:hey\s+)?(?:ask|tell)\s+(?:sam|samantha)\s+)?to\s+(?=(?:add|put)\b)", "", q, flags=re.I)
+    q = re.sub(r"^(?:ask|tell)\s+(?:sam|samantha)\s+(?:to\s+)?", "", q, flags=re.I)
+    if re.match(_LEAD + r"(?:add|put|throw|stick|pop|include)\b", q, re.I):
+        q = re.sub(
+            r"\s+(?:to|on|onto|in|into)\s+(?:(?:my|the|our)\s+)?(?:(?:shopping|grocery)\s+)?list\s+(?:for|at|from)\s+",
+            " to ", q, flags=re.I,
+        )
+        q = re.sub(
+            r"\s+(?:to|that i need to|we need to|i need to)\s+(?:buy|get|pick up|grab)\s+(?:from|at)\s+",
+            " to ", q, flags=re.I,
+        )
+        q = re.sub(r"\s+(?:for|from|at)\s+(?=[\w'\u2019&. -]+$)", " to ", q, count=1, flags=re.I) if not re.search(r"\s(?:to|on|onto|into)\s", q, re.I) else q
+    return q
+
+
 def _handle(q: str, actor: str, store: ListsStore) -> Optional[Reply]:
+    q = _plain(q)
     question = q.endswith("?") or re.match(r"^(?:what|which|do|does|is|are|show|read|tell|list)\b", q, re.I)
 
     m = _SHOW.match(q)

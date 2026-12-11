@@ -103,7 +103,7 @@ One Shortcut does both: adding and asking.
 4. **Get Dictionary Value**: key `text` from **Contents of URL**.
 5. **Speak Text** (or **Show Result**).
 
-Then: "Hey Siri, Ask Sam", followed by "add milk to Costco" or "what do I need
+Then: "Hey Siri, Ask Sam", wait for the prompt, and say "add Amul milk to buy from Costco" or "what do I need
 from Costco?". The answer comes back in about a second; it never waits for
 the model. With your own API key the same shortcut also takes notes ("note:
 …"), reminders and other instant answers; anything else says to use the app.
