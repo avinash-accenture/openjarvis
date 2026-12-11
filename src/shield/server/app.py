@@ -612,6 +612,22 @@ def create_app(
         @app.get("/{full_path:path}")
         async def spa_catch_all(full_path: str):
             """Serve static files directly, fall back to index.html for SPA routes."""
+            if full_path.startswith(("api/", "v1/")):
+                from fastapi.responses import JSONResponse
+
+                # An API path this server doesn't have: say so in JSON. The
+                # app page here made phones fail with "The string did not
+                # match the expected pattern" when SHIELD was out of date.
+                return JSONResponse(
+                    {
+                        "detail": f"This SHIELD server has no /{full_path}. "
+                        "Update SHIELD on the Mac (git pull) and restart it.",
+                        "text": "SHIELD on your Mac needs updating. Run git "
+                        "pull there and restart SHIELD.",
+                    },
+                    status_code=404,
+                    headers=_NO_CACHE_HEADERS,
+                )
             if full_path:
                 candidate = (static_dir / full_path).resolve()
                 # Path traversal prevention

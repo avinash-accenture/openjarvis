@@ -64,3 +64,16 @@ describe('isListsOnlyKey', () => {
     expect(isListsOnlyKey('shield_sk_abc')).toBe(false);
   });
 });
+
+describe('an out-of-date server', () => {
+  it('explains instead of failing to read the app page as data', async () => {
+    const { fetchLists } = await import('./lists');
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('<!doctype html><html></html>', { status: 200, headers: { 'content-type': 'text/html' } })) as typeof fetch;
+    try {
+      await expect(fetchLists()).rejects.toThrow(/doesn’t have Lists yet/);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});

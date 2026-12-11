@@ -71,8 +71,17 @@ export function openCount(state: ListsState, list: string): number {
   return state.items.filter((i) => i.list === list && !i.done).length;
 }
 
+const OUT_OF_DATE =
+  'SHIELD on your Mac doesn’t have Lists yet. On the Mac run “git pull” in the SHIELD folder, then restart SHIELD.';
+
 async function check(res: Response): Promise<Response> {
+  const type = res.headers.get('content-type') || '';
+  if (res.ok && !type.includes('json') && !type.includes('event-stream')) {
+    // An older server answers unknown addresses with the app page.
+    throw new Error(OUT_OF_DATE);
+  }
   if (res.ok) return res;
+  if (res.status === 404 || res.status === 405) throw new Error(OUT_OF_DATE);
   let detail = `${res.status}`;
   try {
     const body = await res.json();

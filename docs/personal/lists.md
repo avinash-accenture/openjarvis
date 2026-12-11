@@ -121,3 +121,34 @@ tailnet) and applies changes as they come; after a dropped connection it asks
 again from the last number it saw. Changes from the CLI, Sam or another phone
 all go through the same log. An edit made from an older copy of an item is
 refused instead of overwriting someone else's.
+
+## If nothing happens
+
+**The Lists page says "The string did not match the expected pattern"** (or,
+after this update, "SHIELD on your Mac doesn't have Lists yet"), **and the
+Shortcut says nothing.** The SHIELD server on the Mac is running code from
+before Lists. Update it and restart it:
+
+```bash
+cd ~/SHIELD && git pull
+```
+
+```bash
+launchctl kickstart -k gui/$(id -u)/com.shield.server
+```
+
+Then check it from the Mac (put your API key after `Bearer `):
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/quick -H "Authorization: Bearer shield_sk_..." -H "Content-Type: application/json" -d '{"text": "what do I need to buy from Costco?"}'
+```
+
+It should print `{"text": "From Costco you need …", …}`.
+
+**Still silent?** Temporarily add **Show Result** with **Contents of URL**
+right after Get Contents of URL; it shows what SHIELD answered:
+
+- `Missing Authorization header` / `Invalid API key`: check the header is
+  `Authorization` = `Bearer <key>` (one space, no quotes, no line break).
+- `Not Found` or a web page: SHIELD on the Mac still needs the update above.
+- A connection error: turn Tailscale on on the iPhone.

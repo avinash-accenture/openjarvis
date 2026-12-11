@@ -122,3 +122,10 @@ def test_stream_sends_snapshot_then_live_changes(store, monkeypatch):
     assert events[0].startswith("event: snapshot")
     change = json.loads(events[1].split("data: ", 1)[1])
     assert change["data"]["text"] == "milk" and change["data"]["added_by"] == "priya"
+
+
+def test_unknown_api_path_is_json_not_the_app_page(store):
+    r = _client().get("/api/no-such-thing", headers=AUTH)
+    assert r.status_code == 404
+    assert r.headers["content-type"].startswith("application/json")
+    assert "Update SHIELD" in r.json()["detail"]
