@@ -93,7 +93,9 @@ Items then show "added by Priya" / "ticked by Priya".
 
 One Shortcut does both: adding and asking.
 
-1. Shortcuts > **+** > name it **Ask Sam**.
+1. Shortcuts > **+** > name it **Shield**. (Not "Ask Sam": Siri reads
+   "Ask …", "Tell …" and "Message …" as a message to a contact with that
+   name. Pick a name no contact has.)
 2. **Dictate Text**.
 3. **Get Contents of URL**
    - URL: `https://<your-mac>.<tailnet>.ts.net/api/quick`
@@ -103,7 +105,7 @@ One Shortcut does both: adding and asking.
 4. **Get Dictionary Value**: key `text` from **Contents of URL**.
 5. **Speak Text** (or **Show Result**).
 
-Then: "Hey Siri, Ask Sam", wait for the prompt, and say "add Amul milk to buy from Costco" or "what do I need
+Then: "Hey Siri, Shield", wait for the prompt, and say "add Amul milk to buy from Costco" or "what do I need
 from Costco?". The answer comes back in about a second; it never waits for
 the model. With your own API key the same shortcut also takes notes ("note:
 …"), reminders and other instant answers; anything else says to use the app.

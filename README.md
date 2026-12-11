@@ -50,7 +50,7 @@ architecture, not by good intentions:
 | **Your mail, read aloud** | "Read my last sent email from Avi Gmail account", "What was the last email I sent to Priya?", "Any unread email in my Work account?". Accounts by the names you gave them; received or sent. |
 | **Actions you approve** | "Email Sam I'm late", "move my dentist to Thursday", "remind me at 6". SHIELD prepares it; you approve each one with a tap. |
 | **Shopping lists, shared live** | "What do I need to buy from Costco?", "add ghee and toor dal to Patel Bros", "I bought the eggs". One list per shop (Costco, Trader Joe's, Patel Brothers), on the Lists page and your family's phones, updated within a second. A lists key or a list-only Tailscale login lets family use the lists and nothing else. |
-| **Quick-add from Siri** | One "Ask Sam" Shortcut adds to lists, takes notes and answers list questions in about a second, without opening the app. |
+| **Quick-add from Siri** | One Siri Shortcut ("Hey Siri, Shield") adds to lists, takes notes and answers list questions in about a second, without opening the app. |
 | **Notes** | "Note: call the plumber". Search them later by asking, or on the Notes page. |
 | **Reminders** | "Remind me to call mum tomorrow at 6pm" goes to Apple Reminders once you approve it. |
 | **Memory you control** | "Remember that Priya lives in Boston." Kept on your Mac, cited when used, editable and deletable on the Memory page. Never passwords or account numbers; never trusted from email. |
