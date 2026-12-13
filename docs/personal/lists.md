@@ -110,8 +110,12 @@ One Shortcut does both: adding and asking.
 
 Then: "Hey Siri, Sam", wait for the prompt, and say "add Amul milk to buy from Costco" or "what do I need
 from Costco?". The answer comes back in about a second; it never waits for
-the model. With your own API key the same shortcut also takes notes ("note:
-…"), reminders and other instant answers; anything else says to use the app.
+the model. With your own API key the same Shortcut also prepares calendar
+events ("add dentist on Friday at 3pm", "schedule lunch with Priya tomorrow
+at noon at Olive Garden"), reminders ("remind me to call mum at 6pm") and
+notes ("note: …"). Events and reminders wait for your approval, and your
+iPhone gets a notification for them (see [Notifications](notifications.md)).
+A sentence without a clear day and time is left for the app.
 
 For the shop itself, make a second shortcut with **Text** "what do I need
 from Costco?" instead of Dictate Text, and add it to the home screen.

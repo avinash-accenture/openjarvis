@@ -271,7 +271,9 @@ def test_action_requests_skip_the_fast_path_and_get_action_tools() -> None:
 
     for question in (
         "Send an email about the lease to sam@example.com",
-        "please schedule lunch with Priya on Friday at noon",
+        # A clear "on Friday at noon" is prepared without the model (see
+        # tests/agents/test_event_parse.py); an unclear time still goes to it.
+        "please schedule lunch with Priya sometime next week",
         "move my dentist appointment to Thursday",
     ):
         assert fast_path.answer(question, today=datetime(2026, 11, 30).date()) is None

@@ -842,6 +842,56 @@ def _lists_answer(question: str) -> Optional[FastAnswer]:
 
 
 # ---------------------------------------------------------------------------
+# Calendar events: "add dentist on Friday at 3pm" (prepared for approval)
+# ---------------------------------------------------------------------------
+
+
+def _event_answer(question: str, now: Optional[datetime]) -> Optional[FastAnswer]:
+    """Prepare a clearly stated event at once; it still waits for approval."""
+    from shield.actions import context
+    from shield.agents.event_parse import parse
+
+    turn = context.current_turn()
+    if turn is not None and turn.read_email:
+        return None  # never act on words that came from an email
+    if now is None:
+        from shield.tools.personal_data import _tz
+
+        now = datetime.now(_tz())
+    parsed = parse(question, now)
+    if parsed is None:
+        return None
+    from shield.tools.action_tools import ProposeCalendarEventTool
+
+    args = {"title": parsed.title, "all_day": parsed.all_day}
+    if parsed.all_day:
+        args["start"] = parsed.start.date().isoformat()
+    else:
+        args["start"] = parsed.start.strftime("%Y-%m-%dT%H:%M")
+        if parsed.end is not None:
+            args["end"] = parsed.end.strftime("%Y-%m-%dT%H:%M")
+    if parsed.location:
+        args["location"] = parsed.location
+    if parsed.calendar:
+        args["calendar"] = parsed.calendar
+    result = ProposeCalendarEventTool().execute(**args)
+    if not result.success:
+        return FastAnswer(result.content, "error")
+    action_id = result.metadata.get("action_id", "")
+    from shield.actions.store import get_store
+
+    action = get_store().get(action_id) if action_id else None
+    what = action.summary if action is not None else f"Add '{parsed.title}'"
+    where = f" at {parsed.location}" if parsed.location else ""
+    return FastAnswer(
+        f"Ready for your approval: {what}{where}. Approve it from the bell "
+        f"(or: shield actions approve {action_id}).",
+        "calendar_proposal",
+        [action_id] if action_id else [],
+    )
+
+
+# ---------------------------------------------------------------------------
 # Reminders: "remind me to call mum tomorrow at 6pm"
 # ---------------------------------------------------------------------------
 
@@ -960,6 +1010,9 @@ def answer(
     listed = _lists_answer(q)
     if listed is not None:
         return listed
+    event = _event_answer(q, now)
+    if event is not None:
+        return event
     from shield.agents.quick_math import solve
 
     arithmetic = solve(q)

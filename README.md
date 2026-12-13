@@ -79,6 +79,9 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **Events by voice**: "Hey Siri, Sam" then "add dentist on Friday at 3pm"
+  prepares the event at once (no model wait); approve it from the
+  notification. Sentences without a clear day and time still go to the app.
 - **Notifications** for approvals and the morning briefing on your iPhone
   (Home Screen app) or any browser. See
   [Notifications](docs/personal/notifications.md).

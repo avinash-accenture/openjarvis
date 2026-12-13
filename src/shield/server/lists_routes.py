@@ -252,12 +252,17 @@ async def quick(body: Quick, request: Request) -> Dict[str, Any]:
         answer = await run_in_threadpool(_instant_answer, text)
         if answer is not None:
             return {"text": answer, "kind": "answer", "handled": True}
-    hint = (
-        f'I heard: "{text}". I can do lists from here, like "add milk to '
-        'Costco" or "what do I need from Costco?".'
-    )
-    if not _lists_only(request):
-        hint += " For anything else, ask me in the SHIELD app."
+    if _lists_only(request):
+        hint = (
+            f'I heard: "{text}". I can do lists from here, like "add milk to '
+            'Costco" or "what do I need from Costco?".'
+        )
+    else:
+        hint = (
+            f'I heard: "{text}". From here I can do lists, events like "add '
+            'dentist on Friday at 3pm", reminders and notes. For anything '
+            "else, ask me in the SHIELD app."
+        )
     return {"text": hint, "kind": "unknown", "handled": False, "heard": text}
 
 
