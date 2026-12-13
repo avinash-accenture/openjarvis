@@ -68,6 +68,34 @@ the state with:
 shield actions doctor
 ```
 
+## Approved, but the event isn't on my calendar
+
+After approval the card (and `shield actions list --all`) says what happened:
+
+- **"Added 'Dentist' on Fri Dec 18, 3:00 PM to your Home calendar (iCloud)."**
+  The event is there. If you don't see it, that calendar is probably hidden
+  on your phone (Calendar app → Calendars) or the account hasn't synced yet.
+- **"… That calendar is only on this Mac"**: it went to an "On My Mac"
+  calendar, which never reaches your iPhone. Pick a synced one.
+- **"Failed — nothing happened"** with an access message: the background
+  server isn't allowed to change Calendar. Follow the message, restart
+  SHIELD, and approve again.
+
+See where new events go, and which calendars SHIELD can add to:
+
+```bash
+shield calendar doctor
+```
+
+Send them to a calendar that syncs to your phone (the name as Calendar shows it):
+
+```bash
+shield config set calendar.default_calendar Family
+```
+
+You can also name one when asking: "add dentist on Friday at 3pm on my
+Family calendar".
+
 ## Settings
 
 Change them with `shield config set` (safer than editing the file by hand):
@@ -84,6 +112,7 @@ shield config set actions.email_send false
 | `actions.calendar` | `true` | New events and changes to events |
 | `actions.reminders` | `true` | Apple Reminders |
 | `actions.expire_hours` | `24` | Unapproved proposals expire |
+| `calendar.default_calendar` | empty | Calendar for new events; empty uses the macOS default |
 
 If you edit `~/.shield/config.toml` by hand and SHIELD reports it can't read
 it, run `shield config check --fix`. It repairs curly quotes from pasting and

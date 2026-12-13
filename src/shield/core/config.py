@@ -1898,6 +1898,11 @@ class CalendarConfig:
     # "auto": EventKit on macOS 14+ (Calendar's old database is gone there),
     # the Calendar Cache SQLite file on older macOS. Or "eventkit"/"sqlite".
     backend: str = "auto"
+    # Calendar that approved new events go into when none is named. Empty:
+    # the calendar macOS uses for new events (Calendar > Settings > General
+    # > Default Calendar). Pick one that syncs to your phone (iCloud,
+    # Google, Exchange), not "On My Mac".
+    default_calendar: str = ""
 
 
 @dataclass

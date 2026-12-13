@@ -334,3 +334,82 @@ def test_cli_approve_needs_confirmation(tmp_path, monkeypatch) -> None:
     assert done.exit_code == 0, done.output
     assert "Hello" in done.output and executed == [action.id]
     assert CliRunner().invoke(actions, ["log", "--verify"]).exit_code in (0, 1)
+
+
+class _Source:
+    def __init__(self, title, kind):
+        self._title, self._kind = title, kind
+
+    def title(self):
+        return self._title
+
+    def sourceType(self):  # noqa: N802
+        return self._kind
+
+
+class _Calendar:
+    def __init__(self, title, account, kind):
+        self._title, self._source = title, _Source(account, kind)
+
+    def title(self):
+        return self._title
+
+    def source(self):
+        return self._source
+
+
+_DENTIST = {
+    "title": "Dentist",
+    "start": "2027-01-05T14:00:00-05:00",
+    "end": "2027-01-05T15:00:00-05:00",
+}
+
+
+def test_create_event_says_which_calendar_and_account(fake_eventkit, monkeypatch) -> None:
+    saved = fake_eventkit["saved"]
+    home = _Calendar("Home", "iCloud", 2)
+    monkeypatch.setattr(calendar_exec, "_configured_calendar", lambda: "")
+
+
+    store_cls = calendar_exec.ek._eventkit().EKEventStore
+    monkeypatch.setattr(store_cls, "defaultCalendarForNewEvents", lambda self: home)
+    text = calendar_exec.create_event(dict(_DENTIST))
+    assert "Home calendar (iCloud)" in text and "only on this Mac" not in text
+    assert saved
+
+
+def test_mac_only_calendar_is_flagged(fake_eventkit, monkeypatch) -> None:
+    local = _Calendar("Calendar", "On My Mac", 0)
+    monkeypatch.setattr(calendar_exec, "_configured_calendar", lambda: "")
+    store_cls = calendar_exec.ek._eventkit().EKEventStore
+    monkeypatch.setattr(store_cls, "defaultCalendarForNewEvents", lambda self: local)
+    text = calendar_exec.create_event(dict(_DENTIST))
+    assert "only on this Mac" in text
+
+
+def test_configured_default_calendar_is_used(fake_eventkit, monkeypatch) -> None:
+    family = _Calendar("Family", "iCloud", 2)
+    store_cls = calendar_exec.ek._eventkit().EKEventStore
+    monkeypatch.setattr(store_cls, "calendarsForEntityType_", lambda self, k: [family])
+    monkeypatch.setattr(calendar_exec, "_configured_calendar", lambda: "family")
+    text = calendar_exec.create_event(dict(_DENTIST))
+    event, _ = fake_eventkit["saved"][0]
+    assert event.values["calendar"] is family and "Family calendar" in text
+
+
+def test_event_missing_after_save_is_a_failure(fake_eventkit, monkeypatch) -> None:
+    monkeypatch.setattr(calendar_exec, "_configured_calendar", lambda: "")
+    store_cls = calendar_exec.ek._eventkit().EKEventStore
+    monkeypatch.setattr(store_cls, "eventWithIdentifier_", lambda self, i: None, raising=False)
+    with pytest.raises(calendar_exec.ActionNotPerformed):
+        calendar_exec.create_event(dict(_DENTIST))
+
+
+def test_add_only_access_can_still_add_but_not_change(fake_eventkit, monkeypatch) -> None:
+    monkeypatch.setattr(calendar_exec, "_configured_calendar", lambda: "")
+    fake_eventkit["status"][0] = 4
+    assert "Dentist" in calendar_exec.create_event(dict(_DENTIST))
+    with pytest.raises(calendar_exec.ActionNotPerformed, match="add-only"):
+        calendar_exec.update_event(
+            {"target": {"uid": "x", "start": _DENTIST["start"]}, "changes": {"title": "y"}}
+        )

@@ -12,9 +12,11 @@ _EVENTS = 0  # EKEntityTypeEvent
 _REMINDERS = 1  # EKEntityTypeReminder
 _THIS_EVENT = 0  # EKSpanThisEvent: change only this occurrence
 _GRANTED = (3,)  # full access
+_WRITE_ONLY = 4  # may add events but not read or change them
+_LOCAL_SOURCE = 0  # EKSourceTypeLocal: "On My Mac", never leaves this Mac
 
 
-def _store(entity: int) -> Any:
+def _store(entity: int, write_only_ok: bool = False) -> Any:
     if not ek.available():
         raise ActionNotPerformed(
             "Calendar and Reminders actions need EventKit on macOS."
@@ -25,13 +27,17 @@ def _store(entity: int) -> Any:
     if status == 0:
         _request(store, entity)
         status = int(kit.EKEventStore.authorizationStatusForEntityType_(entity))
-    if status not in _GRANTED:
-        what = "Reminders" if entity == _REMINDERS else "Calendars"
-        raise ActionNotPerformed(
-            f"SHIELD does not have full access to {what}. Allow it in System "
-            f"Settings > Privacy & Security > {what}."
-        )
-    return store
+    if status in _GRANTED or (write_only_ok and status == _WRITE_ONLY):
+        return store
+    what = "Reminders" if entity == _REMINDERS else "Calendars"
+    state = {0: "was never asked", 1: "is restricted", 2: "was denied",
+             4: "is add-only"}.get(status, f"has status {status}")
+    raise ActionNotPerformed(
+        f"Nothing was added: {what} access for SHIELD {state}. On the Mac, "
+        f"open System Settings > Privacy & Security > {what} and set the "
+        f"entry for SHIELD's Python (or Terminal) to Full Access, then "
+        f"restart SHIELD and approve again."
+    )
 
 
 def _request(store: Any, entity: int) -> None:
@@ -69,8 +75,66 @@ def _save_event(store: Any, event: Any) -> None:
         raise ActionNotPerformed(f"Calendar refused the change: {error}")
 
 
+def _text(obj: Any, method: str) -> str:
+    try:
+        value = getattr(obj, method)()
+    except Exception:  # noqa: BLE001
+        return ""
+    return "" if value is None else str(value)
+
+
+def describe_calendar(calendar: Any) -> Dict[str, Any]:
+    """Name, account and whether it stays on this Mac, for a calendar."""
+    if isinstance(calendar, str):
+        return {"title": calendar, "account": "", "mac_only": False}
+    source = None
+    try:
+        source = calendar.source()
+    except Exception:  # noqa: BLE001
+        pass
+    kind = None
+    if source is not None:
+        try:
+            kind = int(source.sourceType())
+        except Exception:  # noqa: BLE001
+            kind = None
+    return {
+        "title": _text(calendar, "title"),
+        "account": _text(source, "title") if source is not None else "",
+        "mac_only": kind == _LOCAL_SOURCE,
+    }
+
+
+def _configured_calendar() -> str:
+    try:
+        from shield.core.config import load_config
+
+        return str(load_config().calendar.default_calendar or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _confirm_saved(store: Any, event: Any) -> None:
+    """Read the event back so "added" means it is really in Calendar."""
+    finder = getattr(store, "eventWithIdentifier_", None)
+    ident = _text(event, "eventIdentifier")
+    if finder is None or not ident:
+        return
+    try:
+        found = finder(ident)
+    except Exception:  # noqa: BLE001
+        return
+    if found is None:
+        raise ActionNotPerformed(
+            "Calendar accepted the event but it could not be found afterwards. "
+            "Run `shield calendar doctor` on the Mac to check access."
+        )
+
+
 def create_event(payload: Dict[str, Any]) -> str:
-    store = _store(_EVENTS)
+    named = (payload.get("calendar") or "").strip()
+    chosen = named or _configured_calendar()
+    store = _store(_EVENTS, write_only_ok=not chosen)
     kit = ek._eventkit()
     start = datetime.fromisoformat(payload["start"])
     end = datetime.fromisoformat(payload["end"])
@@ -83,10 +147,33 @@ def create_event(payload: Dict[str, Any]) -> str:
         event.setLocation_(payload["location"])
     if payload.get("notes"):
         event.setNotes_(payload["notes"])
-    calendar = _calendar_named(store, payload.get("calendar") or "", _EVENTS)
-    event.setCalendar_(calendar or store.defaultCalendarForNewEvents())
+    calendar = _calendar_named(store, chosen, _EVENTS)
+    calendar = calendar or store.defaultCalendarForNewEvents()
+    if calendar is None:
+        raise ActionNotPerformed(
+            "Nothing was added: this Mac has no default calendar for new events. "
+            "Set one in Calendar > Settings > General, or run "
+            "`shield config set calendar.default_calendar <name>`."
+        )
+    event.setCalendar_(calendar)
     _save_event(store, event)
-    return f"Added '{payload['title']}' on {start.strftime('%a %b %-d, %-I:%M %p')}."
+    _confirm_saved(store, event)
+    when = (
+        start.strftime("%a %b %-d")
+        if payload.get("all_day")
+        else start.strftime("%a %b %-d, %-I:%M %p")
+    )
+    where = describe_calendar(calendar)
+    place = f" to your {where['title']} calendar" if where["title"] else ""
+    if where["account"] and where["account"] != where["title"]:
+        place += f" ({where['account']})"
+    text = f"Added '{payload['title']}' on {when}{place}."
+    if where["mac_only"]:
+        text += (
+            " That calendar is only on this Mac, so it won't show on your "
+            "phone. Pick a synced one: shield calendar doctor lists them."
+        )
+    return text
 
 
 def _find_occurrence(store: Any, uid: str, start: datetime) -> Any:
