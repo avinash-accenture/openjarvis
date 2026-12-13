@@ -126,6 +126,11 @@ def _parse_dt(value: str) -> Optional[datetime]:
             return None
 
 
+# Mail stored nothing newer than this: the Mail app has probably stopped
+# syncing (same threshold as digest_collect and shield mail doctor).
+MAIL_STALE_SECONDS = 6 * 3600
+
+
 def _time(dt: datetime) -> str:
     return dt.strftime("%I:%M %p").lstrip("0")
 
@@ -221,10 +226,27 @@ def _mail_section(
     today: date,
     summaries: Dict[str, str],
     report_only: int,
+    now: Optional[datetime] = None,
 ) -> str:
     in_window = int(stats.get("in_window", len(lines) + report_only))
     spoken = len(lines)
     if in_window == 0:
+        newest = stats.get("newest_stored")
+        if isinstance(newest, (int, float)) and now is not None:
+            behind = now.timestamp() - float(newest)
+            if behind > MAIL_STALE_SECONDS:
+                last = datetime.fromtimestamp(float(newest), now.tzinfo)
+                when = (
+                    f"{last:%A} at {_time(last)}"
+                    if behind < 6 * 86400
+                    else f"{last:%B} {last.day}"
+                )
+                return (
+                    "I found no new email, but Mail on your Mac hasn't "
+                    f"downloaded anything since {when}, so it may have stopped "
+                    "syncing. Open Mail on the Mac and check your accounts are "
+                    "online."
+                )
         return "No new email arrived in the last 24 hours."
 
     opener = (
@@ -504,7 +526,9 @@ def build_briefing(
                 parts.append("I could not retrieve your email this morning.")
             else:
                 parts.append(
-                    _mail_section(lines, stats, today, summaries, len(report_only))
+                    _mail_section(
+                        lines, stats, today, summaries, len(report_only), now
+                    )
                 )
         if "calendar" in wanted:
             if "calendar" in failed and not events:

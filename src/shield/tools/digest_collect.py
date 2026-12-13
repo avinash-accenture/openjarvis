@@ -840,6 +840,11 @@ def _waiting_actions() -> List[Dict[str, Any]]:
         return []
 
 
+# Mail stored nothing newer than this: the Mail app has probably stopped
+# syncing, so an empty window is not "no email".
+MAIL_STALE_SECONDS = 6 * 3600
+
+
 @ToolRegistry.register("digest_collect")
 class DigestCollectTool(BaseTool):
     """Collect recent data from multiple connectors for digest synthesis."""
@@ -1075,6 +1080,18 @@ class DigestCollectTool(BaseTool):
                         "accounts": dict(getattr(connector, "account_stats", {}) or {}),
                         "duplicate_shipments_removed": duplicate_shipments,
                     }
+                    newest = getattr(connector, "newest_stored", None)
+                    if isinstance(newest, (int, float)):
+                        mail_stats["newest_stored"] = float(newest)
+                        behind = datetime.now().timestamp() - float(newest)
+                        if behind > MAIL_STALE_SECONDS:
+                            last = datetime.fromtimestamp(float(newest))
+                            errors.append(
+                                "Apple Mail: the Mail app hasn't stored a new "
+                                f"message since {last:%a %b %-d %-I:%M %p}. Open "
+                                "Mail and check your accounts are online "
+                                "(shield mail doctor)."
+                            )
 
                     # Refine at most one retained REVIEW/unclassified email.
                     # All other emails keep their deterministic classifications.

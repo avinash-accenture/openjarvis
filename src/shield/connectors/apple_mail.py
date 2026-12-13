@@ -551,6 +551,7 @@ class AppleMailConnector(BaseConnector):
         self._items_synced = 0
         self._items_total = 0
         self.account_stats = {}
+        self.newest_stored: Optional[float] = None
 
         conn = _open_mail_db()
         if conn is None:
@@ -563,6 +564,13 @@ class AppleMailConnector(BaseConnector):
             since = since.replace(tzinfo=_LOCAL_TZ)
 
         mail_time = MailTime.detect(conn)
+        # When the Mail app last stored a message: if it stopped syncing,
+        # an empty window means "Mail is behind", not "no email".
+        self.newest_stored = (
+            mail_time.to_unix(mail_time.newest)
+            if mail_time.newest and mail_time.newest > 0
+            else None
+        )
         cutoff = since.timestamp()
         db_cutoff = mail_time.to_db(cutoff)
         scope = briefing_scope()
