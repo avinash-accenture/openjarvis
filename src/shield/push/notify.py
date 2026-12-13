@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -117,8 +118,15 @@ def briefing_message(status: Dict[str, Any], details: bool) -> Dict[str, Any]:
     if status.get("ok"):
         minutes = round((status.get("estimated_seconds") or 0) / 60)
         length = f" (about {minutes} min)" if minutes else ""
-        body = f"Your morning briefing is ready{length}. Tap to listen."
-        return {"title": "Good morning", "body": body, "url": "/briefing", "tag": "briefing"}
+        from shield.agents.briefing_builder import greeting
+
+        try:
+            now = datetime.fromisoformat(str(status.get("finished")))
+        except ValueError:
+            now = datetime.now()
+        kind = "morning briefing" if greeting(now) == "Good morning" else "briefing"
+        body = f"Your {kind} is ready{length}. Tap to listen."
+        return {"title": greeting(now), "body": body, "url": "/briefing", "tag": "briefing"}
     problem = ""
     if details and status.get("problems"):
         problem = " " + str(status["problems"][0])[:140].rstrip(".") + "."

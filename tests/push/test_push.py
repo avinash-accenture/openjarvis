@@ -140,8 +140,12 @@ def test_no_details_on_the_lock_screen_when_turned_off():
 
 
 def test_briefing_messages():
-    ok = notify.briefing_message({"ok": True, "estimated_seconds": 150}, True)
+    morning = "2026-12-14T06:30:00-05:00"
+    ok = notify.briefing_message({"ok": True, "estimated_seconds": 150, "finished": morning}, True)
+    assert ok["title"] == "Good morning"
     assert ok["body"] == "Your morning briefing is ready (about 2 min). Tap to listen."
+    evening = notify.briefing_message({"ok": True, "finished": "2026-12-14T18:24:00-05:00"}, True)
+    assert evening["title"] == "Good evening" and evening["body"].startswith("Your briefing is ready")
     bad = notify.briefing_message({"ok": False, "problems": ["data collection failed"]}, True)
     assert bad["title"] == "Briefing didn't finish" and "data collection failed" in bad["body"]
 

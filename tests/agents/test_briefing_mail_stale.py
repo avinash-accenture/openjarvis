@@ -52,3 +52,17 @@ def test_collector_reports_a_stalled_mail_app(monkeypatch) -> None:
     result = digest_collect.DigestCollectTool().execute(sources=["apple_mail"])
     errors = " ".join(result.metadata.get("errors") or [])
     assert "hasn't stored a new message" in errors
+
+
+def test_greeting_follows_the_time_of_day() -> None:
+    from shield.agents.briefing_builder import greeting, part_of_day
+
+    at = lambda h, m=0: NOW.replace(hour=h, minute=m)  # noqa: E731
+    assert greeting(at(6, 30)) == "Good morning"
+    assert greeting(at(13)) == "Good afternoon"
+    assert greeting(at(18, 24)) == "Good evening"
+    assert greeting(at(1)) == "Good evening"
+    assert part_of_day(at(23)) == "tonight"
+    payload = {"mail": [], "mail_stats": {"in_window": 0}, "calendar": []}
+    text = build_briefing(payload, now=at(18, 24), sections=("messages",)).spoken
+    assert text.startswith("Good evening, sir.")

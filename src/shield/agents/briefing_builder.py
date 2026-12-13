@@ -131,6 +131,24 @@ def _parse_dt(value: str) -> Optional[datetime]:
 MAIL_STALE_SECONDS = 6 * 3600
 
 
+def greeting(now: datetime) -> str:
+    """"Good morning" before noon, then afternoon, then evening."""
+    if 5 <= now.hour < 12:
+        return "Good morning"
+    if 12 <= now.hour < 17:
+        return "Good afternoon"
+    return "Good evening"
+
+
+def part_of_day(now: datetime) -> str:
+    """"this morning" / "this afternoon" / "this evening" / "tonight"."""
+    if 5 <= now.hour < 12:
+        return "this morning"
+    if 12 <= now.hour < 17:
+        return "this afternoon"
+    return "this evening" if 17 <= now.hour < 22 else "tonight"
+
+
 def _time(dt: datetime) -> str:
     return dt.strftime("%I:%M %p").lstrip("0")
 
@@ -509,7 +527,7 @@ def build_briefing(
 
     greeting_name = honorific.strip()
     opening = (
-        f"Good morning{', ' + greeting_name if greeting_name else ''}. "
+        f"{greeting(now)}{', ' + greeting_name if greeting_name else ''}. "
         f"It's {now.strftime('%A, %B')} {now.day}."
     )
 
@@ -523,7 +541,7 @@ def build_briefing(
         parts = [opening]
         if "messages" in wanted:
             if "messages" in failed and not mail:
-                parts.append("I could not retrieve your email this morning.")
+                parts.append(f"I could not retrieve your email {part_of_day(now)}.")
             else:
                 parts.append(
                     _mail_section(
@@ -532,7 +550,7 @@ def build_briefing(
                 )
         if "calendar" in wanted:
             if "calendar" in failed and not events:
-                parts.append("I could not retrieve your calendar this morning.")
+                parts.append(f"I could not retrieve your calendar {part_of_day(now)}.")
             else:
                 parts.append(_calendar_section(events, today, calendar_horizon_days))
             special_text = _special_section(special, today)
