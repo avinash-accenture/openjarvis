@@ -199,6 +199,9 @@ def run(play: bool, notify: bool, catch_up: bool, wait_for_ollama: int) -> None:
             metadata = {}
         status["finished"] = datetime.now(tz).isoformat()
         _write_status(status)
+        from shield.push.notify import briefing_finished
+
+        briefing_finished(status)
 
     _print_status(status)
     if status["ok"]:

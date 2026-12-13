@@ -158,3 +158,32 @@ def test_edit_conflict(store):
 def test_reading_a_shop_list(store, said):
     store.add("Costco", ["milk"])
     assert handle(said, store=store).text == "From Costco you need 1 thing: milk."
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "What\u2019s on my Costco list?",
+        "Read my Costco list.",
+        "Costco list.",
+        "What do I still need to buy at Costco today",
+        "Read me what I need to get at Costco please.",
+        "Costco shopping, what do I need",
+    ],
+)
+def test_dictated_list_questions(store, said):
+    store.add("Costco", ["milk"])
+    assert handle(said, store=store).text == "From Costco you need 1 thing: milk."
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "What time does Costco open?",
+        "read my email from Costco",
+        "When is my Costco appointment?",
+        "what's the weather at Costco on Saturday",
+    ],
+)
+def test_loose_questions_leave_other_things_alone(store, said):
+    assert handle(said, store=store) is None

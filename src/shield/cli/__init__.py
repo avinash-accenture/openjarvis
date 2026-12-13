@@ -235,6 +235,9 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
     from shield.cli.notes_cmd import notes
 
     cli.add_command(lists, "lists")
+    from shield.cli.notify_cmd import notify
+
+    cli.add_command(notify, "notify")
 
     cli.add_command(notes, "notes")
 

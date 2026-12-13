@@ -247,18 +247,18 @@ async def quick(body: Quick, request: Request) -> Dict[str, Any]:
     actor = _actor(request)
     reply = await run_in_threadpool(lambda: handle(text, actor=actor))
     if reply is not None:
-        return {"text": reply.text, "kind": reply.kind, "handled": True}
+        return {"text": reply.text, "kind": reply.kind, "handled": True, "heard": text}
     if not _lists_only(request):
         answer = await run_in_threadpool(_instant_answer, text)
         if answer is not None:
             return {"text": answer, "kind": "answer", "handled": True}
     hint = (
-        'I can do lists from here, like "add milk to Costco" or '
-        '"what do I need from Costco?".'
+        f'I heard: "{text}". I can do lists from here, like "add milk to '
+        'Costco" or "what do I need from Costco?".'
     )
     if not _lists_only(request):
         hint += " For anything else, ask me in the SHIELD app."
-    return {"text": hint, "kind": "unknown", "handled": False}
+    return {"text": hint, "kind": "unknown", "handled": False, "heard": text}
 
 
 def _instant_answer(text: str) -> Optional[str]:

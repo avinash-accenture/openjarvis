@@ -222,6 +222,9 @@ def _plain(q: str) -> str:
 
 
 def _handle(q: str, actor: str, store: ListsStore) -> Optional[Reply]:
+    # Dictation types curly quotes ("What’s") and full stops.
+    q = q.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+    q = re.sub(r"[.!]+$", "", q.strip()).strip()
     q = _plain(q)
     question = q.endswith("?") or re.match(r"^(?:what|which|do|does|is|are|show|read|tell|list)\b", q, re.I)
 
@@ -308,6 +311,47 @@ def _handle(q: str, actor: str, store: ListsStore) -> Optional[Reply]:
         if not count:
             return Reply(f"{where[0].upper() + where[1:]} was already empty.", "clear")
         return Reply(f"Cleared {_things(count)} from {where}.", "clear", [], True)
+    return _loose_question(q, store)
+
+
+_ASKING = re.compile(r"\b(?:what|read|show|tell|list|need|buy|get|pick up|grab)\b", re.I)
+_CHANGING = re.compile(
+    r"\b(?:add|put|remove|delete|cross|tick|check off|clear|empty|bought|got|picked up|mark)\b", re.I
+)
+_OTHER_THINGS = re.compile(
+    r"\b(?:e-?mails?|mail|messages?|inbox|calendar|events?|appointments?|meetings?|"
+    r"notes?|reminders?|remind|weather|forecast|time|when|where|open|hours|directions)\b",
+    re.I,
+)
+
+
+def mentioned_list(text: str, store: ListsStore) -> Optional[str]:
+    """A shop or list named anywhere in *text* ("... from Costco today")."""
+    words = names._words(text)
+    candidates = list(getattr(names.settings(), "stores", []) or []) + store.list_names()
+    default = (getattr(names.settings(), "default_list", "") or "").casefold()
+    for candidate in candidates:
+        if candidate.casefold() == default:
+            continue
+        for key in names._keys(candidate):
+            n = len(key)
+            if n and any(words[i : i + n] == key for i in range(len(words) - n + 1)):
+                if len(key) == 1 and len(key[0]) <= 2:
+                    continue  # "tj" inside a sentence is too easy to mishear
+                return candidate
+    return None
+
+
+def _loose_question(q: str, store: ListsStore) -> Optional[Reply]:
+    """Dictation rarely matches a pattern exactly: "what do I still need to
+    buy at Costco today" or "Costco shopping please" still mean the list."""
+    if not _ASKING.search(q) or _CHANGING.search(q) or _OTHER_THINGS.search(q):
+        return None
+    target = mentioned_list(q, store)
+    if target:
+        return show(store, target)
+    if re.search(r"\b(?:shopping|grocery|groceries)\b", q, re.I):
+        return show(store, "")
     return None
 
 

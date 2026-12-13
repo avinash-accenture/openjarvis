@@ -28,6 +28,9 @@ architecture, not by good intentions:
 - **Only town names go out for weather.** Forecasts (Open-Meteo, no account)
   are fetched by town name and coordinates only, and only once you set your
   town; event titles, venues, streets and your questions never leave the Mac.
+- **Notifications are encrypted for your device.** Only once you turn them
+  on: approvals and the briefing go through your phone's push service
+  (Apple's), which can't read them.
 - **Local inference only.** A process-wide latch refuses any engine that is
   not on this machine. Cloud model providers cannot be enabled by accident.
 - **You approve every action.** An allowlist decides which tools can run at
@@ -51,6 +54,7 @@ architecture, not by good intentions:
 | **Actions you approve** | "Email Sam I'm late", "move my dentist to Thursday", "remind me at 6". SHIELD prepares it; you approve each one with a tap. |
 | **Shopping lists, shared live** | "What do I need to buy from Costco?", "add ghee and toor dal to Patel Bros", "I bought the eggs". One list per shop (Costco, Trader Joe's, Patel Brothers), on the Lists page and your family's phones, updated within a second. A lists key or a list-only Tailscale login lets family use the lists and nothing else. |
 | **Quick-add from Siri** | One Siri Shortcut ("Hey Siri, Shield") adds to lists, takes notes and answers list questions in about a second, without opening the app. |
+| **Notifications** | Your iPhone buzzes when an email, event or reminder waits for your approval, and when the morning briefing is ready (or fails). Encrypted end to end. |
 | **Notes** | "Note: call the plumber". Search them later by asking, or on the Notes page. |
 | **Reminders** | "Remind me to call mum tomorrow at 6pm" goes to Apple Reminders once you approve it. |
 | **Memory you control** | "Remember that Priya lives in Boston." Kept on your Mac, cited when used, editable and deletable on the Memory page. Never passwords or account numbers; never trusted from email. |
@@ -75,6 +79,12 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **Notifications** for approvals and the morning briefing on your iPhone
+  (Home Screen app) or any browser. See
+  [Notifications](docs/personal/notifications.md).
+- **List questions as Siri dictates them**: "Read my Costco list.",
+  "What’s on my Costco list?", "what do I still need to buy at Costco
+  today". When Sam doesn't understand, the Shortcut says what it heard.
 - **Shopping lists** for Costco, Trader Joe's and Patel Brothers (and any
   list you name), shared live with your family and the iPhone Shortcut. Sam
   answers "What do I need to buy from Costco?" instantly. See
@@ -113,6 +123,7 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - [The three assistants: briefing, notes, reminders](docs/personal/assistants.md)
 - [Actions you approve](docs/personal/actions.md)
 - [Shopping lists, shared live, and Siri quick-add](docs/personal/lists.md)
+- [Notifications](docs/personal/notifications.md)
 - [Memory](docs/personal/memory.md)
 - [Voice and talk mode](docs/personal/voice.md)
 - [The iPhone app](docs/personal/iphone.md)

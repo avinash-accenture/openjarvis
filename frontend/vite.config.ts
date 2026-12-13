@@ -39,6 +39,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/dashboard/, /^\/api\//],
+        // Shows SHIELD's notifications (approvals, the morning briefing).
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

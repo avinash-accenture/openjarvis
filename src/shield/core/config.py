@@ -1851,6 +1851,25 @@ class ListsConfig:
 
 
 @dataclass
+class NotificationsConfig:
+    """Notifications on your devices (Web Push). Nothing is sent until a
+    device turns them on in Settings; messages are encrypted for the device,
+    so the push service (Apple's, for an iPhone) can't read them."""
+
+    enabled: bool = True
+    # An action (email, event, reminder) is waiting for your approval.
+    approvals: bool = True
+    # The morning briefing is ready, or couldn't be made.
+    briefing: bool = True
+    # Say what is waiting ("Add 'Dentist' on Fri Dec 18"). Off: just
+    # "Something is waiting for your approval" on the lock screen.
+    details: bool = True
+    # Contact the push service may use if SHIELD misbehaves (VAPID "sub").
+    # Not your address by default.
+    contact: str = "mailto:shield@example.com"
+
+
+@dataclass
 class ActionsConfig:
     """Controlled actions: the assistant proposes, only you approve."""
 
@@ -1969,6 +1988,7 @@ class ShieldConfig:
     actions: ActionsConfig = field(default_factory=ActionsConfig)
     memories: MemoriesConfig = field(default_factory=MemoriesConfig)
     lists: ListsConfig = field(default_factory=ListsConfig)
+    notifications: NotificationsConfig = field(default_factory=NotificationsConfig)
     proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
     mining: Optional["MiningConfig"] = None
 
@@ -2381,6 +2401,7 @@ def load_config(path: Optional[Path] = None) -> ShieldConfig:
             "actions",
             "memories",
             "lists",
+            "notifications",
             "proactive",
             "memory_files",
             "system_prompt",

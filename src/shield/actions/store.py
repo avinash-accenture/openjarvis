@@ -294,6 +294,12 @@ class ActionStore:
             "assistant",
             {"kind": kind, "summary": summary, "hash": digest, "warnings": warnings},
         )
+        try:
+            from shield.push.notify import approval_waiting
+
+            approval_waiting(action)
+        except Exception:  # noqa: BLE001 - a notification never blocks a proposal
+            pass
         return action
 
     # -- deciding ---------------------------------------------------------

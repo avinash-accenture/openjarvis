@@ -488,8 +488,10 @@ def create_app(
     app.include_router(memory_router)
     from shield.server.assistant_pages_routes import router as assistant_pages_router
     from shield.server.lists_routes import router as lists_router
+    from shield.server.notification_routes import router as notification_router
 
     app.include_router(lists_router)
+    app.include_router(notification_router)
 
     app.include_router(assistant_pages_router)
     # Life IOS: protected window + /api/lifeios routes (no-op unless enabled).

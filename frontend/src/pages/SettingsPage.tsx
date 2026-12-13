@@ -19,6 +19,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAppStore, type ThemeMode } from '../lib/store';
+import { NotificationsSettings } from '../components/NotificationsSettings';
 import {
   checkHealth,
   fetchSpeechHealth,
@@ -714,6 +715,8 @@ export function SettingsPage() {
               </div>
             )}
           </Section>
+
+          <NotificationsSettings />
 
           {/* Data */}
           <Section title="Data">
