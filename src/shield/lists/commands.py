@@ -201,6 +201,13 @@ def _plain(q: str) -> str:
     """
     q = re.sub(r"^(?:(?:hey\s+)?(?:ask|tell)\s+(?:sam|samantha)\s+)?to\s+(?=(?:add|put)\b)", "", q, flags=re.I)
     q = re.sub(r"^(?:ask|tell)\s+(?:sam|samantha)\s+(?:to\s+)?", "", q, flags=re.I)
+    q = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:sam|samantha)\b[,.!]?\s*", "", q, flags=re.I)
+    # "read my list from Costco" -> "read my Costco list"
+    q = re.sub(
+        r"^((?:read|show|tell|give)(?:\s+me)?\s+|what(?:'s|\s+is|s)\s+(?:left\s+)?on\s+)"
+        r"(?:my|the|our)\s+(?:(?:shopping|grocery)\s+)?list\s+(?:from|for|at)\s+(.+?)(\s*\??)$",
+        lambda m: f"{m.group(1)}my {m.group(2)} list{m.group(3)}", q, flags=re.I,
+    )
     if re.match(_LEAD + r"(?:add|put|throw|stick|pop|include)\b", q, re.I):
         q = re.sub(
             r"\s+(?:to|on|onto|in|into)\s+(?:(?:my|the|our)\s+)?(?:(?:shopping|grocery)\s+)?list\s+(?:for|at|from)\s+",

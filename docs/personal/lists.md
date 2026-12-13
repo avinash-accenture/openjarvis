@@ -17,6 +17,7 @@ by SHIELD itself, without the model:
 | "Put ghee on my Patel Bros list", "we need olive oil from Costco" | Adds them |
 | "We're out of dish soap" | Adds to Groceries (unless a shop's list already has it) |
 | "I bought the eggs", "cross off milk", "remove bananas from TJ's" | Ticks them off |
+| "Read my list from Costco", "read my Costco list" | Reads it |
 | "Clear my Costco list" | Empties it |
 | "Add nails to the Home Depot list" | Makes a Home Depot list and adds them |
 
@@ -93,9 +94,11 @@ Items then show "added by Priya" / "ticked by Priya".
 
 One Shortcut does both: adding and asking.
 
-1. Shortcuts > **+** > name it **Shield**. (Not "Ask Sam": Siri reads
-   "Ask …", "Tell …" and "Message …" as a message to a contact with that
-   name. Pick a name no contact has.)
+1. Shortcuts > **+** > name it **Sam**, so you can say "Hey Siri, Sam".
+   Siri may still pick a contact named Sam: "Ask …", "Tell …" and
+   "Message …" always go to contacts, and a bare name sometimes does. If it
+   does, rename the Shortcut to something no contact is called, such as
+   **Hey Sam** ("Hey Siri, hey Sam"), **Sam please** or **Shield**.
 2. **Dictate Text**.
 3. **Get Contents of URL**
    - URL: `https://<your-mac>.<tailnet>.ts.net/api/quick`
@@ -105,7 +108,7 @@ One Shortcut does both: adding and asking.
 4. **Get Dictionary Value**: key `text` from **Contents of URL**.
 5. **Speak Text** (or **Show Result**).
 
-Then: "Hey Siri, Shield", wait for the prompt, and say "add Amul milk to buy from Costco" or "what do I need
+Then: "Hey Siri, Sam", wait for the prompt, and say "add Amul milk to buy from Costco" or "what do I need
 from Costco?". The answer comes back in about a second; it never waits for
 the model. With your own API key the same shortcut also takes notes ("note:
 …"), reminders and other instant answers; anything else says to use the app.

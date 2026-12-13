@@ -143,3 +143,18 @@ def test_edit_conflict(store):
     store.edit(item.id, "2% milk", version=item.version)
     with pytest.raises(Conflict):
         store.edit(item.id, "whole milk", version=item.version)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "read my list from Costco",
+        "Sam, read my list from Costco",
+        "read my Costco list",
+        "what's on the list for Costco?",
+        "show me my shopping list for costco",
+    ],
+)
+def test_reading_a_shop_list(store, said):
+    store.add("Costco", ["milk"])
+    assert handle(said, store=store).text == "From Costco you need 1 thing: milk."
