@@ -1,6 +1,7 @@
 # ruff: noqa: E501
-"""What gets a notification: an action waiting for approval, and the
-morning briefing (ready or failed). Never raises; never blocks answering."""
+"""What gets a notification: an action waiting for approval, the morning
+briefing (ready or failed), and an answer Siri couldn't wait for. Never
+raises; never blocks answering."""
 
 from __future__ import annotations
 
@@ -150,3 +151,31 @@ def briefing_finished(status: Dict[str, Any]) -> None:
         send_all(briefing_message(status, bool(getattr(settings, "details", True))), topic="briefing")
     except Exception:  # noqa: BLE001
         logger.exception("Briefing notification failed")
+
+
+# -- an answer Siri couldn't wait for ---------------------------------------------
+
+
+def answer_message(question: str, answer: str, details: bool) -> Dict[str, Any]:
+    if not details:
+        return {"title": "Sam", "body": "Your answer is ready. Tap to open SHIELD.", "url": "/", "tag": "answer"}
+    return {
+        "title": f"Sam: {question[:60]}",
+        "body": answer[:900],
+        "url": "/",
+        "tag": "answer",
+    }
+
+
+def answer_ready(question: str, answer: str) -> None:
+    """Send the answer to a question asked through Siri that took too long."""
+    try:
+        from shield.push import devices
+
+        settings = _settings()
+        if settings is None or not getattr(settings, "enabled", True) or not devices.devices():
+            return
+        message = answer_message(question, answer, bool(getattr(settings, "details", True)))
+        _in_background(lambda: send_all(message, topic="answer"))
+    except Exception:  # noqa: BLE001
+        logger.exception("Answer notification failed")

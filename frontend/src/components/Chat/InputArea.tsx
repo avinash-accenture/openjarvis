@@ -567,11 +567,27 @@ export function InputArea() {
     onUtterance: async (text) => (await sendMessage(text)) ?? null,
     onError: (message) => toast.error(message, { duration: 8000 }),
     needsName: () => useAppStore.getState().settings.talkNeedsName,
+    stayOn: () => useAppStore.getState().settings.talkHandsFree,
   });
+  const handsFree = useAppStore((s) => s.settings.talkHandsFree);
+  const canTalk = speechEnabled && speechAvailable && !!selectedModel;
+  // "Tap anywhere to talk": on opening the app, coming back to it, or after
+  // a rest. iPhone needs one tap before it lets a page play the replies.
+  const [tapDismissed, setTapDismissed] = useState(false);
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && setTapDismissed(false);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+  const showTapToTalk =
+    handsFree && canTalk && !conversation.active && !tapDismissed && !isCurrentChatStreaming &&
+    conversation.ended !== 'stopped' && conversation.ended !== 'error';
   const CONVERSATION_LABEL: Record<string, string> = {
-    listening: useAppStore.getState().settings.talkNeedsName
-      ? 'Listening… start with “Sam” when you want me'
-      : 'Listening… speak whenever you’re ready',
+    listening: handsFree
+      ? 'Listening… say “Sam…” anytime (follow-ups don’t need it)'
+      : useAppStore.getState().settings.talkNeedsName
+        ? 'Listening… start with “Sam” when you want me'
+        : 'Listening… speak whenever you’re ready',
     hearing: 'Listening…',
     transcribing: 'Got it…',
     thinking: 'Thinking…',
@@ -665,6 +681,37 @@ export function InputArea() {
           />
           <span>{CONVERSATION_LABEL[conversation.phase] || ''}</span>
           <button className="underline cursor-pointer" onClick={() => conversation.stop()}>End</button>
+        </div>
+      )}
+      {showTapToTalk && (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Tap anywhere to talk to Sam"
+          onClick={() => void conversation.start()}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && void conversation.start()}
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 cursor-pointer select-none"
+          style={{ background: 'color-mix(in srgb, var(--color-bg) 92%, transparent)', backdropFilter: 'blur(6px)' }}
+        >
+          <AudioLines size={56} style={{ color: 'var(--color-accent)' }} />
+          <div className="text-xl font-medium" style={{ color: 'var(--color-text)' }}>
+            {conversation.ended === 'standby' ? 'Sam is resting' : 'Tap anywhere to talk'}
+          </div>
+          <div className="text-sm text-center px-8" style={{ color: 'var(--color-text-secondary)' }}>
+            {conversation.ended === 'standby'
+              ? 'Nothing was said to Sam for 5 minutes. Tap to talk again.'
+              : 'Then just talk: say “Sam…” whenever you want me. Say “that’s all” to finish.'}
+          </div>
+          <button
+            className="mt-6 text-sm underline cursor-pointer"
+            style={{ color: 'var(--color-text-tertiary)' }}
+            onClick={(e) => {
+              e.stopPropagation();
+              setTapDismissed(true);
+            }}
+          >
+            Type instead
+          </button>
         </div>
       )}
       <div className="flex items-center justify-center mt-2 text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>

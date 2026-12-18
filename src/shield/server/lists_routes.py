@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
@@ -82,6 +83,24 @@ class Clear(BaseModel):
 
 class Quick(BaseModel):
     text: str = Field(..., min_length=1, max_length=300)
+    # Hand what isn't instant to the full assistant (your own API key only).
+    # Older shortcuts that leave this out get the full answer too; send
+    # false to keep a shortcut instant-only.
+    full: bool = True
+
+
+#: How long Siri waits for the assistant before Sam says it'll send the
+#: answer as a notification (Shortcuts gives up on slow requests).
+QUICK_WAIT_SECONDS = 20.0
+#: With no device set up for notifications there's nowhere to send a late
+#: answer, so wait longer.
+QUICK_WAIT_NO_PUSH_SECONDS = 50.0
+
+_STOP = re.compile(
+    r"^(?:ok(?:ay)?[,.]?\s+)?(?:thanks?(?: you)?[,.]?\s+)?(?:stop|goodbye|bye|that'?s all|that is all|"
+    r"nothing|no(?:pe)?|no thanks?|i'?m done|done|end|cancel|never ?mind)[.!]?$",
+    re.I,
+)
 
 
 def _list_name(spoken: str) -> str:
@@ -237,8 +256,10 @@ async def quick(body: Quick, request: Request) -> Dict[str, Any]:
     """One sentence in, one sentence out: for Siri, Shortcuts and widgets.
 
     List commands always work. With the full API key, notes ("note: ..."),
-    reminders and other instant answers work too; anything that needs the
-    model is left to the app, so this never keeps a shortcut waiting.
+    reminders and other instant answers work too, and anything else goes to
+    the full assistant: answered within QUICK_WAIT_SECONDS, or sent to your
+    phone as a notification when it's ready. "Stop" / "that's all" returns
+    ``end: true`` so a looping Shortcut knows to finish.
     """
     import time
 
@@ -253,6 +274,11 @@ async def quick(body: Quick, request: Request) -> Dict[str, Any]:
     def done(answered_by: str) -> None:
         _trace(text, route, answered_by, started)
 
+    if _STOP.match(text.strip()):
+        # The Siri loop ends here ("Sam, that's all").
+        done("not handled")
+        return {"text": "Okay.", "kind": "stop", "handled": True, "end": True, "heard": text}
+
     reply = await run_in_threadpool(lambda: handle(text, actor=actor))
     if reply is not None:
         done(f"fast_path:lists.{reply.kind}")
@@ -262,6 +288,10 @@ async def quick(body: Quick, request: Request) -> Dict[str, Any]:
         if answer is not None:
             done("fast_path:answer")
             return {"text": answer, "kind": "answer", "handled": True}
+        agent = getattr(request.app.state, "agent", None)
+        if body.full and agent is not None:
+            spoken = await _ask_assistant(agent, text, route, started)
+            return {"text": spoken, "kind": "answer", "handled": True, "heard": text}
     done("not handled")
     if _lists_only(request):
         hint = (
@@ -277,6 +307,54 @@ async def quick(body: Quick, request: Request) -> Dict[str, Any]:
     return {"text": hint, "kind": "unknown", "handled": False, "heard": text}
 
 
+async def _ask_assistant(agent, text: str, route, started: float) -> str:  # noqa: ANN001
+    """The full assistant, for Siri: wait a while, else answer by notification.
+
+    The answer is worked out in its own thread. If Siri has stopped waiting
+    by the time it's ready, that thread sends it to your phone itself.
+    """
+    import threading
+
+    from shield.push import devices
+    from shield.server.assistant_routes import spoken_text
+
+    can_push = bool(devices.devices())
+    lock = threading.Lock()
+    finished = threading.Event()
+    state: Dict[str, Any] = {"late": False, "answer": "", "error": None}
+
+    def run() -> None:
+        try:
+            result = agent.run(text)
+            state["answer"] = spoken_text((getattr(result, "content", "") or "").strip())
+            _trace(text, route, "model", started, model=str(getattr(agent, "_model", "") or ""))
+        except Exception as exc:  # noqa: BLE001
+            state["error"] = exc
+        with lock:
+            finished.set()
+            late = state["late"]
+        if late:
+            from shield.push.notify import answer_ready
+
+            if state["error"] is not None:
+                answer_ready(text, f"I couldn't answer that: {state['error']}")
+            else:
+                answer_ready(text, state["answer"] or "I don't have an answer for that.")
+
+    threading.Thread(target=run, name="shield-siri-answer", daemon=True).start()
+    wait = QUICK_WAIT_SECONDS if can_push else QUICK_WAIT_NO_PUSH_SECONDS
+    await run_in_threadpool(finished.wait, wait)
+    with lock:
+        if not finished.is_set():
+            state["late"] = can_push
+            if can_push:
+                return "That needs a little longer. I'll send the answer to your phone."
+            return "That's taking a while. Ask me again in the SHIELD app in a minute."
+    if state["error"] is not None:
+        return f"Sorry, that didn't work: {state['error']}"
+    return state["answer"] or "I don't have an answer for that."
+
+
 def _route(text: str):  # noqa: ANN202
     try:
         from shield.router import classify
@@ -286,7 +364,7 @@ def _route(text: str):  # noqa: ANN202
         return None
 
 
-def _trace(text: str, route, answered_by: str, started: float) -> None:  # noqa: ANN001
+def _trace(text: str, route, answered_by: str, started: float, model: str = "") -> None:  # noqa: ANN001
     import time
 
     from shield.router import trace
@@ -297,6 +375,7 @@ def _trace(text: str, route, answered_by: str, started: float) -> None:  # noqa:
         route=route,
         answered_by=answered_by,
         ms=(time.monotonic() - started) * 1000,
+        model=model,
     )
 
 
