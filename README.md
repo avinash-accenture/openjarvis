@@ -79,6 +79,16 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **About me**: tell SHIELD who's who (your partner, children, their school
+  and bus times, what you're each responsible for) in a file on your Mac;
+  Sam answers "what time is the bus?" or "what am I handling today?" at once.
+  See [About me](docs/personal/about-me.md).
+- **Request router**: each request is matched to a known kind first and
+  answered by plain code when possible; `shield router stats` shows where
+  time goes. See [How SHIELD routes a request](docs/personal/router.md).
+- **Network gate**: nothing leaves the Mac except weather (a town name) and
+  encrypted notifications; everything else is refused and logged. See
+  [What leaves your Mac](docs/personal/network.md).
 - **Events by voice**: "Hey Siri, Sam" then "add dentist on Friday at 3pm"
   prepares the event at once (no model wait); approve it from the
   notification. Sentences without a clear day and time still go to the app.
@@ -128,6 +138,8 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - [Shopping lists, shared live, and Siri quick-add](docs/personal/lists.md)
 - [Notifications](docs/personal/notifications.md)
 - [What leaves your Mac: the network gate](docs/personal/network.md)
+- [About me: people, places, responsibilities](docs/personal/about-me.md)
+- [How SHIELD routes a request](docs/personal/router.md)
 - [Memory](docs/personal/memory.md)
 - [Voice and talk mode](docs/personal/voice.md)
 - [The iPhone app](docs/personal/iphone.md)

@@ -196,6 +196,13 @@ def _mail(q: str) -> Optional[Route]:
     return None
 
 
+def _about(q: str, today: date) -> Optional[Route]:
+    from shield.ontology.answers import answer
+
+    found = answer(q, today)  # read-only lookups
+    return Route(found.intent) if found is not None else None
+
+
 def _model_route(q: str, reason: str) -> Route:
     """Tier 2: does it need your data (main model) or not (quick model)?"""
     try:
@@ -239,6 +246,7 @@ def classify(
     steps = (
         lambda: _memory(q),
         lambda: _notes(q),
+        lambda: _safe(_about, q, today),
         lambda: _reminder(q, now),
         lambda: (lambda k: Route(k) if k else None)(_safe(_list_kind, q)),
         lambda: _event(q, now),

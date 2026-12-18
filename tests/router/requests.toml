@@ -2,8 +2,28 @@
 # "Today" in these tests is Wednesday 16 December 2026, 10:00 New York.
 # Lists in the test store: Costco (milk, rice), Trader Joe's (bananas),
 # Patel Brothers (paneer, curry leaves), Groceries (eggs).
+# About me (placeholders): you, spouse Jordan ("my wife"), daughter Maya
+# who attends Lincoln Elementary and takes the 07:42 bus.
 
 [cases]
+"about.fact" = [
+  "what time is Maya's bus",
+  "when is my kid's bus?",
+  "where does my daughter go to school",
+  "what's my wife's work schedule",
+  "what does Jordan do?",
+  "when does school start for Maya?",
+  "is Maya allergic to anything?",
+]
+"about.person" = [
+  "who is Jordan?",
+  "tell me about Maya",
+]
+"about.today" = [
+  "what am I handling today",
+  "what do I need to take care of today?",
+  "what's on my plate today?",
+]
 "lists.show" = [
   "what's left on my Costco list?",
   "what do I need to get from Trader Joe's",
@@ -243,10 +263,6 @@
   "summarise my week",
   "what did Priya say about the party?",
   "when did I last see the dentist?",
-  "what's my wife's work schedule",
   "how much did I spend at Costco this month",
-  "what time is Maya's bus",
-  "where does my daughter go to school",
-  "what am I handling today",
   "tell me a joke",
 ]

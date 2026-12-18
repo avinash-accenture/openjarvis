@@ -36,6 +36,9 @@ _ALL: Tuple[Intent, ...] = (
     Intent("memory.forget", "memory", 0, "Forget a remembered fact", writes=True),
     Intent("note.create", "notes", 0, "Take a note", writes=True),
     Intent("note.search", "notes", 0, "Show or search your notes"),
+    Intent("about.fact", "about", 0, "A fact about someone: bus, school, job, birthday"),
+    Intent("about.person", "about", 0, "Who someone is and how they're connected"),
+    Intent("about.today", "about", 0, "Your responsibilities due today"),
     Intent("reminder.create", "reminders", 0, "Prepare a reminder", approval=True),
     Intent("lists.show", "lists", 0, "What's on a shopping list"),
     Intent("lists.add", "lists", 0, "Add items to a list", writes=True),
@@ -64,6 +67,7 @@ INTENTS: Dict[str, Intent] = {intent.name: intent for intent in _ALL}
 FAST_PATH_LABELS: Dict[str, str] = {
     "memory": "memory",
     "notes": "notes",
+    "about": "about",
     "reminder": "reminders",
     "lists": "lists",
     "calendar_proposal": "calendar",

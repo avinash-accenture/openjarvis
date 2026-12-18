@@ -41,8 +41,50 @@ GAPS: dict = {
     "write a haiku about winter": "general.chat: 'write' reads as an action",
     # Personal questions sent to the quick model WITHOUT your data: wrong answers.
     "what did Priya say about the party?": "personal.ask: no personal word, so no mail tools",
-    "what time is Maya's bus": "personal.ask: needs the about-me store (people, facts)",
 }
+
+
+ABOUT = """
+[me]
+name = "Alex Example"
+[[person]]
+name = "Jordan"
+relation = "spouse_of me"
+role = "Pharmacist"
+work_hours = { time = "09:00", days = "Mon-Fri", value = "9 to 5" }
+[[person]]
+name = "Maya"
+relation = "child_of me"
+allergy = "peanuts"
+[[school]]
+name = "Lincoln Elementary"
+relation = "Maya attends this"
+school_start = { time = "08:30", days = "Mon-Fri" }
+[[fact]]
+who = "Maya"
+attribute = "bus_pickup"
+time = "07:42"
+days = "Mon-Fri"
+[[responsibility]]
+title = "Walk Maya to the bus"
+owner = "me"
+cadence = "weekdays"
+time = "07:35"
+"""
+
+
+@pytest.fixture(autouse=True)
+def seeded_about(tmp_path, monkeypatch):
+    import shield.ontology.store as module
+    from shield.ontology.importer import import_file
+    from shield.ontology.store import OntologyStore
+
+    store = OntologyStore(tmp_path / "ontology.db")
+    (tmp_path / "about.toml").write_text(ABOUT)
+    assert not import_file(tmp_path / "about.toml", store).errors
+    monkeypatch.setattr(module, "get_store", lambda: store)
+    yield store
+    store.close()
 
 
 @pytest.fixture(autouse=True)
@@ -83,7 +125,7 @@ def test_classify_changes_nothing(seeded_lists) -> None:
     assert before["seq"] == after["seq"] and before["items"] == after["items"]
 
 
-_SAME_DOMAIN = ["lists.show", "lists.add", "lists.tick", "lists.clear", "note.create",
+_SAME_DOMAIN = ["about.fact", "about.person", "about.today", "lists.show", "lists.add", "lists.tick", "lists.clear", "note.create",
                 "note.search", "memory.remember", "memory.recall", "reminder.create",
                 "calendar.create", "math"]
 
