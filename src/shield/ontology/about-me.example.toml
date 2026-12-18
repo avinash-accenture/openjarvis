@@ -5,7 +5,13 @@
 [me]
 name = "Your Name"
 aliases = ["me"]
-role = "What you do"
+# One role, or a list: each becomes its own fact, and Sam can answer
+# "who's the decision maker?" or "who is the primary contact for school?"
+role = [
+  "Job title at Example Corp",
+  "Primary contact for school",
+  "Decision maker for finances",
+]
 
 [[person]]
 name = "Partner Name"
