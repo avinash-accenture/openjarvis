@@ -1,0 +1,196 @@
+# ruff: noqa: E501
+"""Phone reminders for your timed responsibilities ("meet Maya at the bus").
+
+A responsibility's time can be a clock time ("07:35") or one of the
+person's facts ("bus_dropoff"): then it follows that day's time, so a half
+day's earlier bus moves the reminder too. School responsibilities are
+skipped on days with no school (about-me or the school's calendar).
+
+The server checks every 30 seconds and sends each reminder once, a few
+minutes before (``notifications.reminder_minutes``), to the devices that
+turned notifications on. Everything is worked out on this Mac.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import threading
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any, Dict, List, Optional, Tuple
+
+from shield.ontology.store import OntologyStore, Responsibility, days_match
+
+logger = logging.getLogger(__name__)
+
+CHECK_SECONDS = 30.0
+_CLOCK = re.compile(r"^\d{1,2}:\d{2}$")
+
+
+@dataclass
+class Reminder:
+    key: str
+    at: datetime
+    title: str
+    body: str
+
+
+@dataclass
+class Plan:
+    """A responsibility on one day: when, and why it moved or was skipped."""
+
+    responsibility: Responsibility
+    at_time: str = ""  # "13:35"; "" = no time that day
+    note: str = ""  # "Half day"
+    skipped: str = ""  # "No school (Winter break)"
+
+
+def _attribute_time(store: OntologyStore, person_name: str, attribute: str, day: date) -> Tuple[str, bool]:
+    person = store.resolve(person_name) if person_name else None
+    if person is None:
+        return "", False
+    owners = [person, *store.related(person, "attends")]
+    for owner in owners:
+        for fact in store.facts(owner, attribute, on=day):
+            if fact.at_time and (fact.dated or days_match(fact.days, day)):
+                return fact.at_time, fact.dated
+    return "", False
+
+
+def plan_day(store: OntologyStore, day: date, events: Optional[List[Any]] = None) -> List[Plan]:
+    """Your responsibilities due on *day*, with that day's times."""
+    from shield.ontology import school_days
+
+    me = store.me()
+    plans = []
+    for r in store.responsibilities(day, owner=me):
+        plan = Plan(r)
+        raw = (r.at_time or "").strip()
+        person = store.resolve(r.for_whom) if r.for_whom else None
+        is_school = r.area == "school" or raw in school_days.SCHOOL_ATTRIBUTES
+        if person is not None and is_school:
+            info = school_days.day_info(store, person, day, events)
+            if info.no_school:
+                plan.skipped = f"No school: {info.label}"
+            elif info.special:
+                plan.note = info.label
+        if raw and not _CLOCK.match(raw):
+            plan.at_time, moved = _attribute_time(store, r.for_whom, raw, day)
+            if not plan.at_time and not plan.skipped:
+                plan.skipped = f"No {raw.replace('_', ' ')} that day"
+        elif raw:
+            plan.at_time = raw
+        plans.append(plan)
+    return plans
+
+
+def due(store: OntologyStore, now: datetime, lead_minutes: int, events: Optional[List[Any]] = None) -> List[Reminder]:
+    """Reminders that should go out now (from *lead_minutes* before, until the time)."""
+    from shield.ontology.answers import spoken_time
+
+    out = []
+    for plan in plan_day(store, now.date(), events):
+        if plan.skipped or not plan.at_time:
+            continue
+        h, m = (int(x) for x in plan.at_time.split(":"))
+        at = now.replace(hour=h, minute=m, second=0, microsecond=0)
+        if not at - timedelta(minutes=lead_minutes) <= now < at:
+            continue
+        r = plan.responsibility
+        body = f"{spoken_time(plan.at_time)}" + (f" for {r.for_whom}" if r.for_whom else "")
+        if plan.note:
+            body += f" ({plan.note})"
+        key = f"{now.date().isoformat()}|{r.title}|{plan.at_time}"
+        out.append(Reminder(key, at, r.title, body))
+    return out
+
+
+# -- sending ---------------------------------------------------------------
+
+
+def _sent_path():  # noqa: ANN202
+    from shield.core.paths import get_config_dir
+
+    return get_config_dir() / "run" / "reminders-sent.json"
+
+
+def _load_sent() -> Dict[str, str]:
+    try:
+        return dict(json.loads(_sent_path().read_text()))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_sent(sent: Dict[str, str], today: date) -> None:
+    keep = {k: v for k, v in sent.items() if k[:10] >= (today - timedelta(days=3)).isoformat()}
+    path = _sent_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        json.dump(keep, fh)
+
+
+def _settings() -> Tuple[bool, int]:
+    try:
+        from shield.core.config import load_config
+
+        n = load_config().notifications
+        return bool(n.enabled and n.reminders), int(n.reminder_minutes)
+    except Exception:  # noqa: BLE001
+        return True, 10
+
+
+def check_once(now: Optional[datetime] = None, store: Optional[OntologyStore] = None) -> List[Reminder]:
+    """Send what's due and not sent yet. Returns what was sent."""
+    from shield.push import devices
+    from shield.push.notify import send_all
+
+    enabled, lead = _settings()
+    if not enabled or not devices.devices():
+        return []
+    if now is None:
+        from shield.tools.personal_data import _tz
+
+        now = datetime.now(_tz())
+    if store is None:
+        from shield.ontology.store import get_store
+
+        store = get_store()
+    if not store.entities():
+        return []
+    sent = _load_sent()
+    fresh = [r for r in due(store, now, lead) if r.key not in sent]
+    for reminder in fresh:
+        send_all({"title": reminder.title, "body": reminder.body, "url": "/", "tag": f"reminder-{reminder.key}"},
+                 topic="reminders", urgency="high")
+        sent[reminder.key] = now.isoformat()
+    if fresh:
+        _save_sent(sent, now.date())
+    return fresh
+
+
+class ReminderService:
+    """Checks every CHECK_SECONDS in a background thread (started by `shield serve`)."""
+
+    def __init__(self) -> None:
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(target=self._run, name="shield-reminders", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        while not self._stop.wait(CHECK_SECONDS):
+            try:
+                check_once()
+            except Exception:  # noqa: BLE001 - try again next time
+                logger.exception("Reminder check failed")

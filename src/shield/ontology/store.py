@@ -103,6 +103,18 @@ class Fact:
     at_time: str = ""
     days: str = ""
     place: str = ""
+    # Set for one day or a few (a half day, a break): overrides the usual fact.
+    valid_from: str = ""
+    valid_to: str = ""
+
+    @property
+    def dated(self) -> bool:
+        return bool(self.valid_from)
+
+    def covers(self, day: date) -> bool:
+        if not self.valid_from:
+            return True
+        return self.valid_from <= day.isoformat() <= (self.valid_to or self.valid_from)
 
 
 @dataclass
@@ -230,14 +242,24 @@ class OntologyStore:
                 )
 
     def fact(self, entity: Entity, attribute: str, value: str = "", *, at_time: str = "", days: str = "",
-             place: Optional[Entity] = None, source: str = "you") -> None:
+             place: Optional[Entity] = None, source: str = "you", valid_from: str = "", valid_to: str = "") -> None:
         attribute = self.vocab.check("attributes", attribute)
         if at_time and not re.fullmatch(r"\d{1,2}:\d{2}", at_time.strip()):
             raise OntologyError(f"Times are 24-hour HH:MM, e.g. 07:42 (got {at_time!r}).")
+        for text in (valid_from, valid_to):
+            if text:
+                try:
+                    date.fromisoformat(text)
+                except ValueError:
+                    raise OntologyError(f"Dates are YYYY-MM-DD, e.g. 2026-12-23 (got {text!r}).") from None
+        if valid_to and valid_to < valid_from:
+            raise OntologyError(f"{valid_to} is before {valid_from}.")
         with self._lock, self._conn:
             self._conn.execute(
-                "INSERT INTO facts (entity_id, attribute, value, at_time, days, place_id, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (entity.id, attribute, value, at_time.strip(), days, place.id if place else None, source),
+                "INSERT INTO facts (entity_id, attribute, value, at_time, days, place_id, source, valid_from, valid_to) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (entity.id, attribute, value, at_time.strip(), days, place.id if place else None, source,
+                 valid_from, valid_to),
             )
 
     def responsibility(self, title: str, *, owner: Optional[Entity] = None, for_whom: Optional[Entity] = None,
@@ -316,14 +338,31 @@ class OntologyStore:
         )
         return [self._entity(r) for r in rows]
 
-    def facts(self, entity: Entity, attribute: str = "") -> List[Fact]:
+    def facts(self, entity: Entity, attribute: str = "", on: Optional[date] = None) -> List[Fact]:
+        """The usual facts; with *on*, that day's: a special day's facts
+        replace the usual ones for the attributes it sets."""
+        found = self._all_facts(entity, attribute)
+        usual = [f for f in found if not f.dated]
+        if on is None:
+            return usual
+        special = [f for f in found if f.dated and f.covers(on)]
+        replaced = {f.attribute for f in special}
+        return sorted([f for f in usual if f.attribute not in replaced] + special,
+                      key=lambda f: (f.attribute, f.at_time))
+
+    def dated_facts(self, entity: Entity, start: date, end: date) -> List[Fact]:
+        """Special-day facts overlapping [start, end]."""
+        lo, hi = start.isoformat(), end.isoformat()
+        return [f for f in self._all_facts(entity) if f.dated and f.valid_from <= hi and (f.valid_to or f.valid_from) >= lo]
+
+    def _all_facts(self, entity: Entity, attribute: str = "") -> List[Fact]:
         sql = ("SELECT f.*, p.name AS place FROM facts f LEFT JOIN entities p ON p.id = f.place_id "
                "WHERE f.entity_id = ? AND f.trusted = 1")
         args: tuple = (entity.id,)
         if attribute:
             sql, args = sql + " AND f.attribute = ?", args + (attribute,)
-        return [Fact(r["attribute"], r["value"], r["at_time"], r["days"], r["place"] or "")
-                for r in self._conn.execute(sql + " ORDER BY f.attribute, f.at_time", args)]
+        return [Fact(r["attribute"], r["value"], r["at_time"], r["days"], r["place"] or "", r["valid_from"], r["valid_to"])
+                for r in self._conn.execute(sql + " ORDER BY f.valid_from, f.attribute, f.at_time", args)]
 
     def profile(self, entity: Entity) -> Profile:
         aliases = [r["alias"] for r in self._conn.execute(

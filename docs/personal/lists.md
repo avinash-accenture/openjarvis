@@ -122,6 +122,34 @@ from Costco?" instead of Dictate Text, and add it to the home screen.
 
 The same shortcut works on the Mac (Shortcuts app, "Hey Siri").
 
+### Ask anything (with your own API key)
+
+With your own API key (not the lists key), anything the Shortcut can't
+answer instantly goes to the full assistant on the Mac. If the answer is
+ready within about 20 seconds Siri speaks it; otherwise Sam says "I'll send
+the answer to your phone" and it arrives as a notification (see
+[Notifications](notifications.md)). To keep a shortcut instant-only, add
+`full` = **false** to its JSON body.
+
+### Hands-free with Siri or the Action Button
+
+A looping version keeps listening until you say "that's all", without
+opening the app:
+
+1. Shortcuts > **+** > name it **Talk to Sam**.
+2. **Repeat** 20 times, and inside it:
+   1. **Dictate Text**.
+   2. **Get Contents of URL**: the same URL, method, header and body as above.
+   3. **Get Dictionary Value**: key `text` from **Contents of URL** > **Speak Text**.
+   4. **Get Dictionary Value**: key `end` from **Contents of URL**.
+   5. **If** Dictionary Value **is** `true` (or "has any value") > **Stop This Shortcut**.
+3. Start it with "Hey Siri, talk to Sam", or on an iPhone with an Action
+   Button: Settings > Action Button > **Shortcut** > Talk to Sam. One press,
+   no screen.
+
+Saying "stop", "that's all", "no thanks" or "bye" ends the loop (SHIELD
+answers `"end": true`).
+
 ## How the sync works
 
 Each change gets a number in `lists.db`, with the item as it now is. The app

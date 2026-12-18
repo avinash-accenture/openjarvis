@@ -48,6 +48,71 @@ def import_cmd() -> None:
     )
 
 
+@about.command("check")
+@click.option("--days", default=7, show_default=True, help="How many days ahead to show.")
+def check(days: int) -> None:
+    """Check about-me.toml without loading it: how each entry was read, and the coming days."""
+    import shutil
+    from datetime import timedelta
+
+    from shield.ontology.answers import spoken_time
+    from shield.ontology.importer import about_path, check_file
+    from shield.ontology.reminders import plan_day
+    from shield.tools.personal_data import today_local
+
+    result, warnings, store = check_file(about_path())
+    try:
+        if result.errors:
+            click.echo("Errors (shield about import would refuse the file):")
+            for error in result.errors:
+                click.echo(f"  - {error}")
+        if warnings:
+            click.echo("Worth a look:")
+            for warning in warnings:
+                click.echo(f"  - {warning}")
+        if store is None:
+            raise SystemExit(1)
+        click.echo(
+            f"Read {result.entities} people/places, {result.relations} relations, "
+            f"{result.facts} facts, {result.responsibilities} responsibilities."
+        )
+        click.echo("\nFacts:")
+        for entity in store.entities():
+            for f in store.facts(entity):
+                when = f" at {spoken_time(f.at_time)}" if f.at_time else ""
+                days_ = f" ({f.days})" if f.days else ""
+                place = f" @ {f.place}" if f.place else ""
+                value = f" {f.value}" if f.value else ""
+                click.echo(f"  {entity.name}: {f.attribute}{value}{when}{days_}{place}")
+            for f in store.dated_facts(entity, today_local(), today_local() + timedelta(days=366)):
+                span = f.valid_from + (f" to {f.valid_to}" if f.valid_to else "")
+                when = f" at {spoken_time(f.at_time)}" if f.at_time else ""
+                click.echo(f"  {entity.name}: {f.attribute} {f.value}{when} on {span}")
+        today = today_local()
+        click.echo(f"\nYour responsibilities, the next {days} days:")
+        for offset in range(days):
+            day = today + timedelta(days=offset)
+            plans = plan_day(store, day)
+            if not plans:
+                continue
+            click.echo(f"  {day.strftime('%a %b %d')}:")
+            for p in plans:
+                r = p.responsibility
+                when = spoken_time(p.at_time) if p.at_time else "any time"
+                extra = f"  [skipped: {p.skipped}]" if p.skipped else (f"  [{p.note}]" if p.note else "")
+                for_whom = f" (for {r.for_whom})" if r.for_whom else ""
+                click.echo(f"    {when}: {r.title}{for_whom}{extra}")
+        if not result.errors:
+            click.echo("\nLooks good. Load it with: shield about import")
+    finally:
+        if store is not None:
+            path = store.db_path
+            store.close()
+            shutil.rmtree(path.parent, ignore_errors=True)
+    if result.errors:
+        raise SystemExit(1)
+
+
 @about.command("show")
 def show() -> None:
     """Everything in the about-me store."""

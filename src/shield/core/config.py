@@ -1894,6 +1894,11 @@ class NotificationsConfig:
     approvals: bool = True
     # The morning briefing is ready, or couldn't be made.
     briefing: bool = True
+    # Reminders for your timed responsibilities in about-me.toml (meet the
+    # bus, school pickup), skipped on days with no school.
+    reminders: bool = True
+    # How many minutes before.
+    reminder_minutes: int = 10
     # Say what is waiting ("Add 'Dentist' on Fri Dec 18"). Off: just
     # "Something is waiting for your approval" on the lock screen.
     details: bool = True

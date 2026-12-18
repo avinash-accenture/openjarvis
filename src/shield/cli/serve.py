@@ -945,4 +945,11 @@ def serve(
 
     from shield.server.daemon import run_server
 
+    # Phone reminders for timed responsibilities (about-me.toml).
+    try:
+        from shield.ontology.reminders import ReminderService
+
+        ReminderService().start()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Reminders not started: %s", exc)
     run_server(app, host=bind_host, port=bind_port, log_level="info")

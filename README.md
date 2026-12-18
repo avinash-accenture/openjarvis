@@ -79,6 +79,14 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **Hands-free**: open the app, tap once, and just talk ("Sam…"); it stays
+  on until "that's all". A looping Siri / Action Button Shortcut works
+  without the app, and answers that take longer arrive as a notification.
+  See [Voice](docs/personal/voice.md#3-talk-mode-hands-free-conversation).
+- **Special school days and reminders**: half days, breaks and the school's
+  own calendar change the bus times Sam gives and the reminders on your
+  phone. `shield about check` explains your about-me file. See
+  [About me](docs/personal/about-me.md#special-days-half-days-breaks-the-school-calendar).
 - **Your requests first, a cool Mac**: the scheduled briefing and other
   background model work wait while you're talking to Sam, while the Mac is
   hot, or on battery. See [Your requests first](docs/personal/heat.md).

@@ -78,6 +78,9 @@ work_hours    = "Usual working hours (time range, days)"
 allergy       = "Allergies or dietary needs"
 preference    = "Something they prefer"
 routine       = "A regular activity: class, practice, lesson (time, days, place)"
+calendar      = "A school's calendar in the Calendar app, e.g. \"Lincoln Elementary\": its holidays turn off school reminders"
+special_day   = "A day that isn't like the others: half day, early dismissal (set by [[special_day]])"
+no_school     = "No school that day: holiday, break, closure (set by [[special_day]])"
 
 # Areas group responsibilities.
 [areas]

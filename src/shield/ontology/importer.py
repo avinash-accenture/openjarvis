@@ -77,7 +77,7 @@ def _load(store: OntologyStore, data: Dict[str, Any], result: ImportResult) -> N
         for i, entry in enumerate(data.get(type_, []) or [], 1):
             if isinstance(entry, dict):
                 add(type_, entry, f"[[{type_}]] #{i}")
-    unknown = set(data) - set(vocab.types) - {"me", "fact", "responsibility"}
+    unknown = set(data) - set(vocab.types) - {"me", "fact", "responsibility", "special_day"}
     for key in sorted(unknown):
         result.errors.append(f"[{key}]: not a type in the vocabulary ({', '.join(sorted(vocab.types))}).")
 
@@ -114,6 +114,8 @@ def _load(store: OntologyStore, data: Dict[str, Any], result: ImportResult) -> N
         who = find(str(entry.get("who", "")), where)
         if who is not None:
             _fact(store, who, str(entry.get("attribute", "")), entry, where, find, result)
+    for i, entry in enumerate(data.get("special_day", []) or [], 1):
+        _special_day(store, entry, f"[[special_day]] #{i}", find, result)
     for i, entry in enumerate(data.get("responsibility", []) or [], 1):
         where = f"[[responsibility]] #{i}"
         owner = find(str(entry["owner"]), where) if entry.get("owner") else None
@@ -126,6 +128,81 @@ def _load(store: OntologyStore, data: Dict[str, Any], result: ImportResult) -> N
                 importance=str(entry.get("importance", "normal")), notes=str(entry.get("notes", "")), source=SOURCE,
             )
             result.responsibilities += 1
+        except OntologyError as exc:
+            result.errors.append(f"{where}: {exc}")
+
+
+_SHIFT = re.compile(r"^([+-])\s*(?:(\d+)\s*h(?:ours?)?)?\s*(?:(\d+)\s*m(?:in(?:utes?)?)?)?$", re.I)
+_SPECIAL_KEYS = {"date", "to", "name", "who", "no_school", "notes"}
+
+
+def shift_time(usual: str, shift: str) -> Optional[str]:
+    """"15:35" shifted by "-2h" -> "13:35"; None if *shift* isn't a shift."""
+    match = _SHIFT.match(shift.strip())
+    if not match or not (match.group(2) or match.group(3)):
+        return None
+    h, m = (int(x) for x in usual.split(":"))
+    delta = int(match.group(2) or 0) * 60 + int(match.group(3) or 0)
+    total = h * 60 + m + (delta if match.group(1) == "+" else -delta)
+    if not 0 <= total < 24 * 60:
+        raise OntologyError(f"{usual} {shift} is outside the day.")
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def _special_day(store: OntologyStore, entry: Dict[str, Any], where: str, find, result: ImportResult) -> None:  # noqa: ANN001
+    """A half day, a closure, a break: times for those dates only.
+
+    [[special_day]]
+    date = "2026-12-23"            # to = "2027-01-02" for a break
+    name = "Half day"
+    who = "Child Name"             # or a list; default: everyone at a school
+    bus_dropoff = "-2h"            # a shift from the usual time, or "13:35"
+    no_school = true               # instead, for a day off
+    """
+    day = str(entry.get("date", "")).strip()
+    until = str(entry.get("to", "")).strip()
+    name = str(entry.get("name", "")).strip() or ("No school" if entry.get("no_school") else "Special day")
+    if not day:
+        result.errors.append(f"{where}: needs a date, e.g. date = \"2026-12-23\".")
+        return
+    names = entry.get("who")
+    if names is None:
+        people = [e for e in store.entities("person") if store.related(e, "attends")]
+        if not people:
+            result.errors.append(f"{where}: say who it's for (who = \"...\").")
+            return
+    else:
+        people = [p for p in (find(str(n), where) for n in (names if isinstance(names, list) else [names])) if p is not None]
+    for person in people:
+        try:
+            store.fact(person, "special_day", name, valid_from=day, valid_to=until, source=SOURCE)
+            result.facts += 1
+            if entry.get("no_school"):
+                store.fact(person, "no_school", name, valid_from=day, valid_to=until, source=SOURCE)
+                result.facts += 1
+            for key, value in entry.items():
+                if key in _SPECIAL_KEYS:
+                    continue
+                attribute = store.vocab.check("attributes", key)
+                # The usual time: the person's, or their school's (school hours).
+                usual = next((f for owner in [person, *store.related(person, "attends")]
+                              for f in store.facts(owner, attribute) if f.at_time), None)
+                text = str(value).strip()
+                at = None
+                if usual is not None:
+                    at = shift_time(usual.at_time, text)
+                if at is None:
+                    if not re.fullmatch(r"\d{1,2}:\d{2}", text):
+                        raise OntologyError(
+                            f"{key} = {text!r}: use a time like \"13:35\" or a shift like \"-2h\""
+                            + ("" if usual else f" (a shift needs {person.name}'s usual {key} time)") + "."
+                        )
+                    at = text
+                place_name = usual.place if usual else ""
+                place = store.resolve(place_name) if place_name else None
+                store.fact(person, attribute, usual.value if usual else "", at_time=at, place=place,
+                           valid_from=day, valid_to=until, source=SOURCE)
+                result.facts += 1
         except OntologyError as exc:
             result.errors.append(f"{where}: {exc}")
 
@@ -175,3 +252,63 @@ def import_file(path: Optional[Path] = None, store: Optional[OntologyStore] = No
     done = ImportResult()
     _load(store, data, done)
     return done
+
+
+# -- shield about check ---------------------------------------------------------
+
+_FACT_KEYS = {"who", "attribute", "value", "time", "days", "place", "notes"}
+_RESPONSIBILITY_KEYS = {"title", "owner", "for", "area", "cadence", "days", "time", "due", "importance", "notes"}
+
+
+def lint(data: Dict[str, Any], store: OntologyStore) -> List[str]:
+    """Things the import accepts but probably aren't what you meant."""
+    from datetime import date as _date
+    from datetime import timedelta
+
+    from shield.ontology.store import days_match
+
+    warnings: List[str] = []
+    for i, entry in enumerate(data.get("fact", []) or [], 1):
+        where = f"[[fact]] #{i}"
+        for key in sorted(set(entry) - _FACT_KEYS):
+            warnings.append(f"{where}: {key!r} isn't used (keys: {', '.join(sorted(_FACT_KEYS))}).")
+        if not entry.get("time") and not entry.get("value"):
+            warnings.append(f"{where}: has neither a time nor a value.")
+    for i, entry in enumerate(data.get("responsibility", []) or [], 1):
+        where = f"[[responsibility]] #{i} ({entry.get('title', '?')})"
+        for key in sorted(set(entry) - _RESPONSIBILITY_KEYS):
+            warnings.append(f"{where}: {key!r} isn't used (keys: {', '.join(sorted(_RESPONSIBILITY_KEYS))}).")
+        cadence = str(entry.get("cadence", "once")).lower()
+        if cadence == "once" and not entry.get("due"):
+            warnings.append(f"{where}: cadence is once (the default) but there's no due date, so it never comes up. "
+                            "Add due = \"YYYY-MM-DD\" or a cadence like \"weekdays\".")
+        if cadence == "weekly" and not entry.get("days"):
+            warnings.append(f"{where}: weekly needs days, e.g. days = \"Wed\".")
+        if cadence in ("monthly", "yearly") and not entry.get("due"):
+            warnings.append(f"{where}: {cadence} needs due (the date it repeats from).")
+        if entry.get("days") and not any(days_match(str(entry["days"]), _date(2026, 1, 5) + timedelta(days=d)) for d in range(7)):
+            warnings.append(f"{where}: days = {entry['days']!r} doesn't match any day; use Mon-Fri, Sat, Mon,Wed...")
+        at = str(entry.get("time", "")).strip()
+        if at and not re.fullmatch(r"\d{1,2}:\d{2}", at):
+            if at not in store.vocab.attributes:
+                warnings.append(f"{where}: time {at!r} is neither HH:MM (24-hour) nor an attribute like bus_dropoff.")
+            elif not entry.get("for"):
+                warnings.append(f"{where}: time = {at!r} follows someone's {at}: say whose with for = \"...\".")
+    return warnings
+
+
+def check_file(path: Optional[Path] = None) -> tuple:
+    """Load *path* into a scratch store without touching the real one.
+    Returns (ImportResult, warnings, store or None); close the store after."""
+    path = Path(path or about_path())
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return ImportResult(errors=[f"{path} doesn't exist yet: run shield about init."]), [], None
+    except tomllib.TOMLDecodeError as exc:
+        return ImportResult(errors=[f"{path.name} isn't valid TOML: {exc}"]), [], None
+    scratch = Path(tempfile.mkdtemp(prefix="shield-about-check-"))
+    store = OntologyStore(scratch / "check.db")
+    result = ImportResult()
+    _load(store, data, result)
+    return result, lint(data, store), store
