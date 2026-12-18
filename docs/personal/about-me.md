@@ -7,6 +7,7 @@ for. Sam then answers questions like these at once, without the model:
 - "What time is Maya's bus?" / "When is my kid's bus coming home?"
 - "Where does my daughter go to school?" / "When does school end?"
 - "What does my wife do?" / "What's my wife's work schedule?"
+- "Who's the decision maker?" / "Who is the primary contact for school?"
 - "Who is Jordan?" / "Is Maya allergic to anything?"
 - "What am I handling today?" / "What's on my plate today?"
 
@@ -53,7 +54,7 @@ year, a new bus time). The import replaces what the previous one added.
 ```toml
 [me]
 name = "Your Name"
-role = "What you do"
+role = ["Job title at work", "Primary contact for school", "Decision maker for finances"]
 
 [[person]]
 name = "Partner Name"
@@ -88,6 +89,10 @@ cadence = "weekdays"                  # once, daily, weekdays, weekly, monthly, 
 time = "07:35"
 importance = "high"                   # critical, high, normal, low
 ```
+
+Any attribute can be one value or a list; each list item is kept as its
+own fact. Roles in a list also answer the other way round: "who's the
+decision maker?", "who is the primary contact for school?".
 
 "My wife", "my daughter", "my son" work without aliases: SHIELD follows the
 relation from you (spouse_of, child_of, parent_of, sibling_of).

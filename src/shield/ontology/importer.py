@@ -131,6 +131,12 @@ def _load(store: OntologyStore, data: Dict[str, Any], result: ImportResult) -> N
 
 
 def _fact(store: OntologyStore, entity: Entity, attribute: str, value: Any, where: str, find, result: ImportResult) -> None:  # noqa: ANN001
+    if isinstance(value, list):
+        # role = ["Engineering manager", "Primary contact for school", ...]:
+        # each item is its own fact.
+        for item in value:
+            _fact(store, entity, attribute, item, where, find, result)
+        return
     if isinstance(value, dict):
         text, at_time, days = str(value.get("value", "")), str(value.get("time", "")), str(value.get("days", ""))
         place = find(str(value["place"]), where) if value.get("place") else None

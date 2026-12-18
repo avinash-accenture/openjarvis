@@ -14,7 +14,7 @@ from shield.ontology.store import OntologyError, OntologyStore, days_match
 ABOUT = """
 [me]
 name = "Alex Example"
-role = "Engineer"
+role = ["Engineer at Example Corp", "Primary contact for school", "Decision maker"]
 
 [[person]]
 name = "Jordan"
@@ -120,6 +120,9 @@ def test_names_aliases_and_relations(store) -> None:
     ("is Maya allergic to anything?", "peanuts", "about.fact"),
     ("when is Jordan's birthday?", "1990-04-12", "about.fact"),
     ("who is Jordan?", "your spouse", "about.person"),
+    ("what's my role?", "Engineer at Example Corp; Primary contact for school; Decision maker", "about.fact"),
+    ("who's the decision maker?", "You: Decision maker", "about.person"),
+    ("who is the primary contact for school?", "You: Primary contact for school", "about.person"),
     ("what am I handling today?", "Renew passport", "about.today"),
 ])
 def test_answers(store, question, expected, intent) -> None:
@@ -195,3 +198,15 @@ def test_router_and_fast_path(store, monkeypatch) -> None:
     found = fast_path.answer("what time is Maya's bus?", today=now.date(), now=now)
     assert found.intent == "about" and "7:42 AM" in found.text
     assert classify("add milk to Costco", now=now).intent == "lists.add"
+
+
+def test_role_list_is_one_fact_each(store) -> None:
+    roles = [f.value for f in store.facts(store.me(), "role")]
+    assert sorted(roles) == ["Decision maker", "Engineer at Example Corp", "Primary contact for school"]
+
+
+def test_who_has_role_falls_back_to_names(store) -> None:
+    # Not a role anyone has: "who is the kid" is still answered as a person.
+    found = answer("who is the kid?", WED, store)
+    assert found is not None and found.text.startswith("Maya"), found
+    assert answer("who's the plumber?", WED, store) is None

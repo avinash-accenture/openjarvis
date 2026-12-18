@@ -25,6 +25,8 @@ _SCHOOL_WHEN = re.compile(r"\bschool\b.*\b(?:start|begin|end|finish|out|over|get
 _ROLE = re.compile(r"\bwhat does\b.*\bdo\b|\b(?:job|work|works|occupation|profession|role|grade)\b", re.I)
 _BIRTHDAY = re.compile(r"\bbirthday\b|\bborn\b|\bhow old\b", re.I)
 _ALLERGY = re.compile(r"\ballerg", re.I)
+# "who's the decision maker?", "who is the primary contact for the school?"
+_WHO_ROLE = re.compile(r"^who(?:'s| is)\s+(?:the|our|my)\s+(.+?)\s*\??$", re.I)
 _WHO = re.compile(r"^(?:who(?:'s| is)|tell me about|what do you know about)\b", re.I)
 
 _RELATION_WORDS = {
@@ -98,6 +100,10 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
     if _TODAY.search(q):
         return _today(store, today)
 
+    by_role = _who_has_role(store, q)
+    if by_role is not None:
+        return by_role
+
     who = _subject(store, q)
     if who is None:
         return None
@@ -157,6 +163,28 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
     if _WHO.search(q) and not who.is_me:
         return AboutAnswer(describe(store, who), "about.person")
     return None
+
+
+def _who_has_role(store: OntologyStore, q: str) -> Optional[AboutAnswer]:
+    """Answer "who's the decision maker?" from everyone's roles."""
+    match = _WHO_ROLE.match(q.strip())
+    if not match:
+        return None
+    wanted = re.sub(r"[^a-z0-9 ]+", " ", match.group(1).lower()).split()
+    if not wanted:
+        return None
+    found: List[str] = []
+    for entity in store.entities():
+        for fact in store.facts(entity, "role"):
+            words = re.sub(r"[^a-z0-9 ]+", " ", fact.value.lower()).split()
+            if all(w in words for w in wanted):
+                who = "You" if entity.is_me else entity.name
+                found.append(f"{who} ({fact.value})")
+    if not found:
+        return None  # maybe it's a name: let the rest of answer() try
+    if len(found) == 1:
+        return AboutAnswer(found[0].replace(" (", ": ", 1).rstrip(")") + ".", "about.person")
+    return AboutAnswer("; ".join(found) + ".", "about.person")
 
 
 def describe(store: OntologyStore, who: Entity) -> str:
