@@ -310,3 +310,47 @@ def test_special_day_mistakes_are_explained(tmp_path) -> None:
     path.write_text(ABOUT + '\n[[special_day]]\ndate = "23/12"\nwho = "Maya"\nno_school = true\n')
     result = import_file(path, OntologyStore(tmp_path / "o2.db"))
     assert result.errors and "YYYY-MM-DD" in result.errors[0]
+
+
+def test_more_attributes_and_who_lists(tmp_path) -> None:
+    path = tmp_path / "about-me.toml"
+    path.write_text(ABOUT + """
+[[fact]]
+who = ["me", "Jordan", "Maya"]
+attribute = "diet"
+value = "Vegetarian, vegetarian options first"
+
+[[fact]]
+who = "Maya"
+attribute = "teacher"
+value = "Ms. Rivera"
+
+[[fact]]
+who = "Maya"
+attribute = "size"
+value = "Shoes: kids 13"
+
+[[fact]]
+who = "Maya"
+attribute = "pickup_allowed"
+value = "Alex, Jordan, Grandma"
+
+[[fact]]
+who = "Jordan"
+attribute = "phone"
+value = "555-0100"
+""")
+    s = OntologyStore(tmp_path / "o.db")
+    result = import_file(path, s)
+    assert not result.errors, result.errors
+    for question, expected in [
+        ("who is Maya's teacher?", "Maya's teacher: Ms. Rivera."),
+        ("what's Maya's shoe size?", "Maya's sizes: Shoes: kids 13."),
+        ("who is allowed to pick up Maya?", "Maya's allowed pickups: Alex, Jordan, Grandma."),
+        ("what's my wife's phone number?", "Jordan's phone: 555-0100."),
+        ("is Jordan vegetarian?", "Jordan's diet: Vegetarian, vegetarian options first."),
+        ("am I vegetarian?", "Your diet: Vegetarian"),
+        ("who is Maya's doctor?", "I don't have Maya's doctor yet."),
+    ]:
+        found = answer(question, WED, s)
+        assert found is not None and found.text.startswith(expected), (question, found)
