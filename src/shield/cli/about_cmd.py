@@ -28,24 +28,77 @@ def init() -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(Path(__file__).parents[1] / "ontology" / "about-me.example.toml", path)
     os.chmod(path, 0o600)
-    click.echo(f"Created {path} (only you can read it).\nFill it in, then: shield about import")
+    click.echo(f"Created {path} (only you can read it).\nFill it in and save: SHIELD picks up each save by itself.\n"
+               "To see how it was read: shield about check")
 
 
 @about.command("import")
 def import_cmd() -> None:
     """Check about-me.toml and load it (nothing changes if anything is wrong)."""
     from shield.ontology.importer import about_path, import_file
+    from shield.ontology.live import mark_loaded
 
-    result = import_file(about_path())
+    path = about_path()
+    data = path.read_bytes() if path.exists() else b""
+    result = import_file(path)
     if result.errors:
         click.echo("Nothing was changed. Fix these and run it again:")
         for error in result.errors:
             click.echo(f"  - {error}")
         raise SystemExit(1)
+    mark_loaded(data)
     click.echo(
         f"Loaded {result.entities} people/places, {result.relations} relations, "
         f"{result.facts} facts and {result.responsibilities} responsibilities."
     )
+
+
+@about.command("status")
+def status() -> None:
+    """Is the table up to date with about-me.toml? Any mistake waiting?"""
+    from shield.ontology.importer import about_path
+    from shield.ontology.live import read_state, refresh
+
+    path = about_path()
+    if not path.exists():
+        click.echo(f"No {path} yet. Start with: shield about init")
+        return
+    result = refresh(force=True, notify=False)
+    state = read_state()
+    if result == "error":
+        click.echo(f"Your latest edit of {path.name} has a mistake, so the previous version is still in use:")
+        for error in state.get("errors", []):
+            click.echo(f"  - {error}")
+        click.echo("Fix it and save; it's picked up by itself. Details: shield about check")
+    else:
+        click.echo(f"Up to date with {path.name} (loaded {state.get('loaded_at', 'earlier')}).")
+    from shield.ontology.live import gaps
+
+    found = gaps()
+    if found:
+        click.echo(f"{len(found)} kind(s) of question Sam couldn't answer from it: shield about gaps")
+
+
+@about.command("gaps")
+@click.option("-n", "limit", default=15, show_default=True, help="How many to show.")
+def gaps_cmd(limit: int) -> None:
+    """Questions about your people that the file couldn't answer: what to add next."""
+    from shield.ontology.live import gaps
+
+    found = gaps()
+    if not found:
+        click.echo("Nothing missing so far: every question about your people had an answer.")
+        return
+    click.echo("Asked, but not in about-me.toml yet (most asked first):")
+    for group in found[:limit]:
+        who = group["who"] or "?"
+        attribute = group["attribute"] or "?"
+        click.echo(f"  {group['count']}x  {who}: {attribute}   e.g. \"{group['examples'][-1]}\"")
+        if attribute == "attends":
+            click.echo(f"        add: relation = \"{who} attends this\" under the [[school]]")
+        else:
+            click.echo(f"        add: [[fact]] who = \"{who}\", attribute = \"{attribute}\", value or time = ...")
+    click.echo("Once it's in the file (and saved), it drops off this list.")
 
 
 @about.command("check")
@@ -87,23 +140,32 @@ def check(days: int) -> None:
             for f in store.dated_facts(entity, today_local(), today_local() + timedelta(days=366)):
                 span = f.valid_from + (f" to {f.valid_to}" if f.valid_to else "")
                 when = f" at {spoken_time(f.at_time)}" if f.at_time else ""
-                click.echo(f"  {entity.name}: {f.attribute} {f.value}{when} on {span}")
+                value = f" {f.value}" if f.value else ""
+                click.echo(f"  {entity.name}: {f.attribute}{value}{when} on {span}")
         today = today_local()
-        click.echo(f"\nYour responsibilities, the next {days} days:")
-        for offset in range(days):
-            day = today + timedelta(days=offset)
-            plans = plan_day(store, day)
-            if not plans:
+        owners = [store.me()] + [e for e in store.entities("person") if not e.is_me]
+        for owner in owners:
+            if owner is None:
                 continue
-            click.echo(f"  {day.strftime('%a %b %d')}:")
-            for p in plans:
-                r = p.responsibility
-                when = spoken_time(p.at_time) if p.at_time else "any time"
-                extra = f"  [skipped: {p.skipped}]" if p.skipped else (f"  [{p.note}]" if p.note else "")
-                for_whom = f" (for {r.for_whom})" if r.for_whom else ""
-                click.echo(f"    {when}: {r.title}{for_whom}{extra}")
+            heading = "Your responsibilities" if owner.is_me else f"{owner.name}'s responsibilities"
+            shown = False
+            for offset in range(days):
+                day = today + timedelta(days=offset)
+                plans = plan_day(store, day, owner=None if owner.is_me else owner)
+                if not plans:
+                    continue
+                if not shown:
+                    click.echo(f"\n{heading}, the next {days} days:")
+                    shown = True
+                click.echo(f"  {day.strftime('%a %b %d')}:")
+                for p in plans:
+                    r = p.responsibility
+                    when = spoken_time(p.at_time) if p.at_time else "any time"
+                    extra = f"  [skipped: {p.skipped}]" if p.skipped else (f"  [{p.note}]" if p.note else "")
+                    for_whom = f" (for {r.for_whom})" if r.for_whom else ""
+                    click.echo(f"    {when}: {r.title}{for_whom}{extra}")
         if not result.errors:
-            click.echo("\nLooks good. Load it with: shield about import")
+            click.echo("\nLooks good. It's picked up each time you save (or now: shield about import).")
     finally:
         if store is not None:
             path = store.db_path

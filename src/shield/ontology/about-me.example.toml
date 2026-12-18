@@ -1,45 +1,110 @@
-# About me: copy to ~/.shield/about-me.toml, fill it in, then run
-#   shield about import
-# It stays on this Mac. Names below are placeholders.
+# About me: who's who in your household, and what each of you does day to day.
+#
+# Lives at ~/.shield/about-me.toml on this Mac only (readable only by you).
+# Keep editing it: every save is picked up by itself. If a save has a
+# mistake, the previous version stays in use and you get one notification.
+#
+#   shield about check    how each entry was read, and your next 7 days
+#   shield about status   is the latest save loaded?
+#   shield about gaps     questions Sam couldn't answer from this file yet
+#   shield about vocab    every word you can use below
+#
+# Rules of the format (TOML):
+#   - Text in straight double quotes: "like this". Times are 24-hour: "15:35".
+#   - Dates are YYYY-MM-DD. Days: "Mon-Fri", "Sat", "Mon,Wed", "Sat-Sun".
+#   - Each [[entry]] starts with its own header line in double brackets.
+#   - Lists in square brackets: ["one", "two"].
+#   - The order of entries doesn't matter. # starts a comment.
+#
+# The names below are placeholders: replace them with your own.
+
+
+# ============================================================================
+# 1. THE PEOPLE (actors)
+# ============================================================================
+# A person's own lines can hold any attribute: role, birthday, diet,
+# allergy, phone, size... One value, or a list in [ ].
 
 [me]
 name = "Your Name"
 aliases = ["me"]
-# One role, or a list: each becomes its own fact, and Sam can answer
-# "who's the decision maker?" or "who is the primary contact for school?"
-role = [
-  "Job title at Example Corp",
-  "Primary contact for school",
-  "Decision maker for finances",
-]
+role = ["Job title at Example Corp", "Primary contact for school", "Decision maker for finances"]
+birthday = "1988-03-14"
+work_hours = { time = "09:00", days = "Mon-Fri", value = "9 to 6, hybrid" }
+phone = "555-0101"
 
 [[person]]
 name = "Partner Name"
-relation = "spouse_of me"           # reads: Partner Name is spouse_of me
-aliases = ["my wife"]
-role = "What they do day to day"
+relation = "spouse_of me"            # reads: Partner Name is spouse_of me
+aliases = ["my wife", "Nickname"]
+role = ["What they do at work", "Grocery shopper", "Care-taker"]
+birthday = "1990-07-02"
+work_hours = { time = "08:30", days = "Mon-Fri", value = "8:30 to 5" }
+phone = "555-0102"
 
 [[person]]
 name = "Child Name"
 relation = "child_of me, child_of Partner Name"
 aliases = ["my daughter", "the kid"]
 role = "Grade 2"
+birthday = "2018-09-21"
+allergy = "None known"
+size = ["Shoes: kids 13", "Clothes: 7-8"]
+pickup_allowed = ["Your Name", "Partner Name", "Grandparent Name"]
+
+[[person]]
+name = "Grandparent Name"
+relation = "parent_of Partner Name"
+aliases = ["grandma"]
+phone = "555-0103"
+
+
+# ============================================================================
+# 2. PLACES AND ORGANISATIONS
+# ============================================================================
+
+[[place]]
+name = "Home"
+relation = "me lives_at this, Partner Name lives_at this, Child Name lives_at this"
+
+[[place]]
+name = "Elm St & Main St bus stop"
+aliases = ["the bus stop"]
 
 [[school]]
 name = "Example Elementary School"
 relation = "Child Name attends this"
 school_start = { time = "08:30", days = "Mon-Fri" }
 school_end = { time = "15:10", days = "Mon-Fri" }
-# The school's calendar as it's named in the Calendar app: on its holidays
-# and breaks, school reminders are skipped and Sam says there's no bus.
+phone = "555-0110"
+# The school's calendar as it's named in your Calendar app: on its
+# holidays and breaks, school reminders are skipped and Sam says "no bus".
 # calendar = "Example Elementary School"
 
-[[place]]
-name = "Elm St & Main St bus stop"
-aliases = ["the bus stop"]
+[[organization]]
+name = "Example Corp"
+relation = "me works_at this"
 
-# A [[fact]] is one thing about one person: who, attribute (from
-# `shield about vocab`), and a time (24-hour HH:MM), days, place or value.
+[[organization]]
+name = "Partner's Employer"
+relation = "Partner Name works_at this"
+
+[[organization]]
+name = "Sunrise Dance Studio"
+
+[[organization]]
+name = "Maple Pediatrics"
+
+[[store]]
+name = "Costco"
+
+
+# ============================================================================
+# 3. FACTS: things that are true (times, places, names)
+# ============================================================================
+# who = one name or a list; attribute = a word from `shield about vocab`;
+# then time / days / place / value as needed.
+
 [[fact]]
 who = "Child Name"
 attribute = "bus_pickup"
@@ -54,8 +119,55 @@ time = "15:35"
 days = "Mon-Fri"
 place = "Elm St & Main St bus stop"
 
+[[fact]]
+who = "Child Name"
+attribute = "routine"
+value = "Dance class"
+time = "17:00"
+days = "Wed"
+place = "Sunrise Dance Studio"
+
+[[fact]]
+who = "Child Name"
+attribute = "teacher"
+value = "Ms. Teacher Name (class 2B)"
+
+[[fact]]
+who = "Child Name"
+attribute = "doctor"
+value = "Dr. Pediatrician Name, 555-0120"
+place = "Maple Pediatrics"
+
+[[fact]]
+who = "Child Name"
+attribute = "emergency_contact"
+value = ["Grandparent Name, 555-0103", "Neighbour Name, 555-0104"]
+
+[[fact]]
+who = ["me", "Partner Name", "Child Name"]
+attribute = "diet"
+value = "Vegetarian, vegetarian options first"
+
+[[fact]]
+who = "Partner Name"
+attribute = "preference"
+value = "Morning coffee, no sugar"
+
+
+# ============================================================================
+# 4. RESPONSIBILITIES: who handles which recurring job
+# ============================================================================
+# owner = whose job (reminders go to your phone for yours).
+# cadence = once (with due), daily, weekdays, weekly (with days),
+#           biweekly (with due = a date it happens), monthly / yearly (with due).
+# time = "07:35", or an attribute like "bus_dropoff" to follow that day's
+#        time (a half day moves it too).
+# area = school, health, finance, home, travel, work, family
+#        (school things are skipped on days with no school).
+# importance = critical, high, normal, low.
+
 [[responsibility]]
-title = "Walk to the morning bus"
+title = "Walk Child Name to the morning bus"
 owner = "me"
 for = "Child Name"
 area = "school"
@@ -63,10 +175,8 @@ cadence = "weekdays"
 time = "07:35"
 importance = "high"
 
-# time can follow a fact instead of a clock time: this one is always the
-# afternoon bus's time that day, so a half day moves the reminder too.
 [[responsibility]]
-title = "Meet Child Name at the bus"
+title = "Meet Child Name at the afternoon bus"
 owner = "me"
 for = "Child Name"
 area = "school"
@@ -74,17 +184,95 @@ cadence = "weekdays"
 time = "bus_dropoff"
 importance = "high"
 
-# Special days override the usual times on those dates only. A shift like
-# "-2h" moves the usual time; "13:35" sets it. no_school = true for days off.
-# [[special_day]]
-# date = "2026-12-23"
-# name = "Half day"
-# who = "Child Name"
-# bus_dropoff = "-2h"
-# school_end = "-2h"
-#
-# [[special_day]]
-# date = "2026-12-24"
-# to = "2027-01-01"
-# name = "Winter break"
-# no_school = true
+[[responsibility]]
+title = "Pack Child Name's lunch"
+owner = "Partner Name"
+for = "Child Name"
+area = "school"
+cadence = "weekdays"
+time = "07:00"
+
+[[responsibility]]
+title = "Check homework"
+owner = "Partner Name"
+for = "Child Name"
+area = "school"
+cadence = "weekdays"
+time = "19:00"
+
+[[responsibility]]
+title = "Drive Child Name to dance class"
+owner = "me"
+for = "Child Name"
+area = "family"
+cadence = "weekly"
+days = "Wed"
+time = "16:40"
+
+[[responsibility]]
+title = "Costco run"
+owner = "Partner Name"
+area = "home"
+cadence = "weekly"
+days = "Sat"
+time = "10:00"
+
+[[responsibility]]
+title = "Take the trash out"
+owner = "me"
+area = "home"
+cadence = "weekly"
+days = "Sun"
+time = "20:00"
+
+[[responsibility]]
+title = "Take the recycling out"
+owner = "me"
+area = "home"
+cadence = "biweekly"
+due = "2026-12-20"
+time = "20:00"
+
+[[responsibility]]
+title = "Pay the credit card"
+owner = "me"
+area = "finance"
+cadence = "monthly"
+due = "2026-12-05"
+importance = "high"
+
+[[responsibility]]
+title = "Change the furnace filter"
+owner = "me"
+area = "home"
+cadence = "monthly"
+due = "2026-12-01"
+
+[[responsibility]]
+title = "Renew car registration"
+owner = "me"
+area = "travel"
+cadence = "yearly"
+due = "2027-03-31"
+importance = "high"
+
+
+# ============================================================================
+# 5. SPECIAL DAYS: half days, breaks (override the usual times on those dates)
+# ============================================================================
+# A shift like "-2h" moves the usual time; "13:35" sets it.
+# no_school = true for days off; `to` for several days. Leave who out to
+# mean everyone who goes to a school.
+
+[[special_day]]
+date = "2026-12-23"
+name = "Half day"
+who = "Child Name"
+bus_dropoff = "-2h"
+school_end = "-2h"
+
+[[special_day]]
+date = "2026-12-24"
+to = "2027-01-01"
+name = "Winter break"
+no_school = true

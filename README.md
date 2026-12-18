@@ -79,6 +79,10 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **About me keeps up with you**: edit and save `~/.shield/about-me.toml`
+  and SHIELD picks it up by itself (a broken save keeps the last good
+  version and tells you). `shield about gaps` lists questions it couldn't
+  answer yet. The template now covers a household's day to day.
 - **Hands-free**: open the app, tap once, and just talk ("Sam…"); it stays
   on until "that's all". A looping Siri / Action Button Shortcut works
   without the app, and answers that take longer arrive as a notification.
