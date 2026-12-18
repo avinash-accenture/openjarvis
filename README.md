@@ -127,6 +127,7 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - [Actions you approve](docs/personal/actions.md)
 - [Shopping lists, shared live, and Siri quick-add](docs/personal/lists.md)
 - [Notifications](docs/personal/notifications.md)
+- [What leaves your Mac: the network gate](docs/personal/network.md)
 - [Memory](docs/personal/memory.md)
 - [Voice and talk mode](docs/personal/voice.md)
 - [The iPhone app](docs/personal/iphone.md)

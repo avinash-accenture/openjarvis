@@ -240,18 +240,29 @@ async def quick(body: Quick, request: Request) -> Dict[str, Any]:
     reminders and other instant answers work too; anything that needs the
     model is left to the app, so this never keeps a shortcut waiting.
     """
+    import time
+
     from shield.agents.addressing import strip_address
     from shield.lists.commands import handle
 
     text = strip_address(body.text).strip() or body.text.strip()
     actor = _actor(request)
+    route = await run_in_threadpool(_route, text)
+    started = time.monotonic()
+
+    def done(answered_by: str) -> None:
+        _trace(text, route, answered_by, started)
+
     reply = await run_in_threadpool(lambda: handle(text, actor=actor))
     if reply is not None:
+        done(f"fast_path:lists.{reply.kind}")
         return {"text": reply.text, "kind": reply.kind, "handled": True, "heard": text}
     if not _lists_only(request):
         answer = await run_in_threadpool(_instant_answer, text)
         if answer is not None:
+            done("fast_path:answer")
             return {"text": answer, "kind": "answer", "handled": True}
+    done("not handled")
     if _lists_only(request):
         hint = (
             f'I heard: "{text}". I can do lists from here, like "add milk to '
@@ -264,6 +275,29 @@ async def quick(body: Quick, request: Request) -> Dict[str, Any]:
             "else, ask me in the SHIELD app."
         )
     return {"text": hint, "kind": "unknown", "handled": False, "heard": text}
+
+
+def _route(text: str):  # noqa: ANN202
+    try:
+        from shield.router import classify
+
+        return classify(text)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _trace(text: str, route, answered_by: str, started: float) -> None:  # noqa: ANN001
+    import time
+
+    from shield.router import trace
+
+    trace.record(
+        source="shortcut",
+        text=text,
+        route=route,
+        answered_by=answered_by,
+        ms=(time.monotonic() - started) * 1000,
+    )
 
 
 def _instant_answer(text: str) -> Optional[str]:

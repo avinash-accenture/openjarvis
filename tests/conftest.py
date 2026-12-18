@@ -157,6 +157,29 @@ def _tool_policy_inert_unless_requested(
     monkeypatch.setattr(tool_policy, "configure", lambda *a, **k: None)
 
 
+@pytest.fixture(autouse=True)
+def _egress_inert_unless_requested(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+):
+    """Keep the CLI and app factory from installing the network gate in the
+    test process (it patches the socket module). tests/security/test_egress.py
+    requests ``real_egress`` to test it."""
+    from shield.security import egress
+
+    if "real_egress" not in request.fixturenames:
+        monkeypatch.setattr(egress, "install_from_config", lambda *a, **k: None)
+        yield
+        return
+    egress._reset_for_tests()
+    yield
+    egress._reset_for_tests()
+
+
+@pytest.fixture
+def real_egress() -> None:
+    """Opt in to the real network gate (see above)."""
+
+
 @pytest.fixture
 def real_tool_policy() -> None:
     """Opt in to the production tool allowlist behaviour (see above)."""

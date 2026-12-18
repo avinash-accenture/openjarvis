@@ -1510,6 +1510,13 @@ class SecurityConfig:
     # Never send inference requests to remote AI providers. Enforced by
     # shield.security.local_only; set to false explicitly to allow cloud.
     local_only_inference: bool = True
+    # The network gate (shield.security.egress): every outgoing connection
+    # from a SHIELD process must go to this Mac, your network, your tailnet
+    # or an allowed internet destination. "enforce" refuses the rest;
+    # "log" only records it; "off" doesn't start the gate.
+    egress: str = "enforce"
+    # Extra internet hosts SHIELD may reach (".example.com" = with subdomains).
+    egress_allow: List[str] = field(default_factory=lambda: [])
     # Only allowlisted tools may run (shield.security.tool_policy).
     # allowed_tools = None means the built-in read-only default list.
     tool_allowlist_enabled: bool = True
@@ -1851,6 +1858,18 @@ class ListsConfig:
 
 
 @dataclass
+class RouterConfig:
+    """How requests are routed (see docs/personal/router.md)."""
+
+    # Record each request's intent, tier and time in
+    # ~/.shield/logs/router.jsonl (on this Mac, 0600).
+    trace: bool = True
+    # Include the request's text in that record, so requests the router
+    # didn't recognise can become new intents. false = intent and timing only.
+    trace_text: bool = True
+
+
+@dataclass
 class NotificationsConfig:
     """Notifications on your devices (Web Push). Nothing is sent until a
     device turns them on in Settings; messages are encrypted for the device,
@@ -1994,6 +2013,7 @@ class ShieldConfig:
     memories: MemoriesConfig = field(default_factory=MemoriesConfig)
     lists: ListsConfig = field(default_factory=ListsConfig)
     notifications: NotificationsConfig = field(default_factory=NotificationsConfig)
+    router: RouterConfig = field(default_factory=RouterConfig)
     proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
     mining: Optional["MiningConfig"] = None
 
@@ -2407,6 +2427,7 @@ def load_config(path: Optional[Path] = None) -> ShieldConfig:
             "memories",
             "lists",
             "notifications",
+            "router",
             "proactive",
             "memory_files",
             "system_prompt",
@@ -2523,6 +2544,7 @@ agent = "personal"            # read-only mail and calendar assistant
 
 [security]
 local_only_inference = true   # never send prompts to a cloud model
+egress = "enforce"            # nothing leaves this Mac except allowed destinations
 
 [speech]
 tts_backend = "macos_say"

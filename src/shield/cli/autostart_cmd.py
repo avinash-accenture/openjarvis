@@ -270,6 +270,15 @@ def health() -> None:
             running = False
     line(running, "Tailscale connected" if binary else "Tailscale not found")
 
+    gate = str(getattr(config.security, "egress", "enforce") or "enforce").lower()
+    line(
+        gate == "enforce" or (None if gate == "log" else False),
+        {
+            "enforce": "Network gate on: nothing leaves except allowed destinations",
+            "log": "Network gate only logging (security.egress = log)",
+        }.get(gate, "Network gate OFF: shield config set security.egress enforce"),
+    )
+
     try:
         from shield.connectors import apple_mail
 

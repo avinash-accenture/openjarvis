@@ -60,6 +60,10 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, pick_model_bare: bool) -
     ctx.obj["verbose"] = verbose
     ctx.obj["quiet"] = quiet
     ctx.obj["pick_model_bare"] = pick_model_bare
+    # The network gate goes on before anything else can open a connection.
+    from shield.security import egress
+
+    egress.install_from_config()
     setup_logging(verbose=verbose, quiet=quiet)
 
     # Check for updates on interactive commands. The banner is noise in
@@ -238,6 +242,12 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
     from shield.cli.notify_cmd import notify
 
     cli.add_command(notify, "notify")
+    from shield.cli.egress_cmd import egress as egress_group
+
+    cli.add_command(egress_group, "egress")
+    from shield.cli.router_cmd import router as router_group
+
+    cli.add_command(router_group, "router")
 
     cli.add_command(notes, "notes")
 

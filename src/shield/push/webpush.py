@@ -166,8 +166,11 @@ def send(
 
     own = client is None
     client = client or httpx.Client(timeout=10.0, follow_redirects=False)
+    from shield.security.egress import purpose
+
     try:
-        response = client.post(endpoint, content=body, headers=headers)
+        with purpose("notification: encrypted end to end"):
+            response = client.post(endpoint, content=body, headers=headers)
     except httpx.HTTPError as exc:
         return 0, f"{type(exc).__name__}: {exc}"
     finally:

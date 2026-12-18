@@ -1,0 +1,86 @@
+# ruff: noqa: E501
+"""``shield router``: how SHIELD routes requests, and where time goes."""
+
+from __future__ import annotations
+
+import statistics
+from collections import Counter, defaultdict
+
+import click
+
+
+@click.group("router")
+def router() -> None:
+    """The request router: explain one request, or summarise the trace."""
+
+
+@router.command("explain")
+@click.argument("text", nargs=-1, required=True)
+def explain(text: tuple) -> None:
+    """Which intent and tier a request gets (nothing is carried out)."""
+    from shield.router import classify
+
+    route = classify(" ".join(text))
+    info = route.info
+    tier = {0: "0 (plain code, no model)", 1: "1 (one narrow model call)",
+            2: "2 (the full local assistant)"}[info.tier]
+    click.echo(f"Intent:  {route.intent}  ({info.description})")
+    click.echo(f"Tier:    {tier}")
+    if info.approval:
+        click.echo("Changes: something outside SHIELD; waits for your approval")
+    elif info.writes:
+        click.echo("Changes: SHIELD's own data (lists, notes or memory)")
+    if info.network:
+        click.echo(f"Network: {info.network} (see shield egress status)")
+    for key, value in route.slots.items():
+        click.echo(f"  {key}: {value}")
+    if route.reason:
+        click.echo(f"Why:     {route.reason}")
+
+
+@router.command("stats")
+@click.option("--last", default=500, show_default=True, help="Requests to include.")
+def stats(last: int) -> None:
+    """Requests by intent and tier, with median times."""
+    from shield.router import trace
+
+    entries = trace.read(last)
+    if not entries:
+        click.echo("No requests traced yet.")
+        return
+    tiers = Counter(e.get("tier") for e in entries)
+    total = len(entries)
+    click.echo(f"{total} requests")
+    for tier, label in ((0, "plain code"), (2, "model"), (None, "not answered")):
+        if tiers.get(tier):
+            click.echo(f"  tier {tier if tier is not None else '-'} {label:<13} {tiers[tier]:>5}  ({100 * tiers[tier] / total:.0f}%)")
+    times = defaultdict(list)
+    for e in entries:
+        times[(e.get("intent") or "?", e.get("tier"))].append(float(e.get("ms") or 0))
+    click.echo("\nIntent                  tier  count  median    p90")
+    for (intent, tier), values in sorted(times.items(), key=lambda kv: -len(kv[1])):
+        values.sort()
+        p90 = values[min(len(values) - 1, int(0.9 * len(values)))]
+        click.echo(
+            f"  {intent:<22} {tier if tier is not None else '-':>3}  {len(values):>5}"
+            f"  {statistics.median(values) / 1000:>5.1f}s {p90 / 1000:>5.1f}s"
+        )
+
+
+@router.command("misses")
+@click.option("-n", "limit", default=20, show_default=True)
+def misses(limit: int) -> None:
+    """Recent requests that went to the model or weren't answered: candidates
+    for new intents."""
+    from shield.router import trace
+
+    found = [e for e in trace.read(2000) if e.get("tier") != 0][-limit:]
+    if not found:
+        click.echo("Every traced request was answered without the model.")
+        return
+    for e in found:
+        text = e.get("text") or "(text not recorded)"
+        click.echo(
+            f"{e.get('ts', '')[:16]}  {e.get('intent', ''):<16} "
+            f"{float(e.get('ms') or 0) / 1000:>5.1f}s  {text}"
+        )

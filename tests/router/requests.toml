@@ -1,0 +1,252 @@
+# Requests and the intent each should get. Used by test_router.py.
+# "Today" in these tests is Wednesday 16 December 2026, 10:00 New York.
+# Lists in the test store: Costco (milk, rice), Trader Joe's (bananas),
+# Patel Brothers (paneer, curry leaves), Groceries (eggs).
+
+[cases]
+"lists.show" = [
+  "what's left on my Costco list?",
+  "what do I need to get from Trader Joe's",
+  "read the Patel Brothers list",
+  "what do I need to buy from Costco?",
+  "What do I need from Costco",
+  "read my Costco list",
+  "Read my list from Costco.",
+  "what's on my Costco list?",
+  "What’s on my Trader Joe's list?",
+  "show me the Patel Brothers list",
+  "what do I need at TJ's",
+  "what do I still need to buy at Costco today",
+  "Sam, read my list from Costco",
+  "Hey Sam, what's on the grocery list?",
+  "what's on my shopping list",
+  "show my lists",
+  "what do we need from patel bros",
+  "tell me my Costco list",
+  "ask Sam what's on my Costco list",
+]
+"lists.add" = [
+  "add basmati rice to Costco",
+  "put garlic on my grocery list",
+  "add almond milk and oat milk to Trader Joe's",
+  "add methi to Patel Brothers please",
+  "add milk to Costco",
+  "add Amul milk to Costco",
+  "Ask Sam to add Amul milk to buy from Costco",
+  "add eggs and bread to my grocery list",
+  "put bananas on the Trader Joe's list",
+  "add paneer to Patel Brothers",
+  "add curd, ghee and atta to patel bros",
+  "add olive oil to the shopping list for Costco",
+  "we need toilet paper from Costco",
+  "add coffee to my list",
+  "Sam, add tomatoes to Trader Joe's.",
+  "please add dish soap to Costco",
+  "add cilantro to the Patel list",
+  "add frozen peas to TJ's",
+  "we're out of milk",
+]
+"lists.tick" = [
+  "got the milk",
+  "remove milk from Costco",
+  "take bananas off the Trader Joe's list",
+  "I bought the paneer",
+  "tick off eggs",
+  "remove curry leaves from Patel Brothers",
+  "bought rice at Costco",
+]
+"lists.clear" = [
+  "clear the Costco list",
+  "clear my Trader Joe's list",
+  "empty the grocery list",
+]
+"memory.remember" = [
+  "remember that my blood type is O positive",
+  "remember the garage code is 2580",
+  "remember that I prefer aisle seats",
+  "remember my locker code is 4417",
+  "keep in mind that I don't eat beef",
+  "don't forget that the car is due for service in March",
+  "please remember that our wifi is on the second router",
+  "remember: the plumber is Joe",
+]
+"memory.recall" = [
+  "what do you remember about me?",
+  "what do you remember about the car",
+  "what do you know about my preferences?",
+  "anything else you remember?",
+]
+"memory.forget" = [
+  "forget that I prefer aisle seats",
+  "forget my locker code",
+  "delete the memory about the plumber",
+]
+"note.create" = [
+  "note that the passport photo is in the drawer",
+  "jot down call the insurance company",
+  "note: buy a birthday gift for the neighbour",
+  "take a note that the boiler made a noise",
+  "jot down 42 Elm Street",
+  "make a note: call the bank about the card",
+  "write down the parking spot is B12",
+  "note down the wifi password is on the fridge",
+]
+"note.search" = [
+  "show my notes",
+  "what are my notes about the boiler?",
+  "what did I note about the bank?",
+  "list my recent notes",
+  "read my latest notes",
+]
+"reminder.create" = [
+  "remind me to water the plants tomorrow at 7am",
+  "remind me on Friday at 4pm to pick up the dry cleaning",
+  "remind me to call mum tomorrow at 6pm",
+  "remind me to take the bins out tonight at 8",
+  "set a reminder to pay rent on the 1st at 9am",
+  "remind me in 2 hours to check the oven",
+  "Sam, remind me to call the dentist on Friday at 10am",
+  "can you remind me to buy flowers tomorrow at noon",
+  "remind me at 5pm to leave for pickup",
+  "add a reminder to renew the passport on January 5 at 9am",
+]
+"calendar.create" = [
+  "add piano recital on December 20 at 2pm",
+  "schedule doctor appointment tomorrow at 9:15am",
+  "add movie night on Saturday at 8pm",
+  "add dentist on Friday at 3pm",
+  "add dentist on Friday at 3pm at Main St Dental",
+  "schedule a haircut tomorrow at 11am",
+  "add lunch with Priya on Dec 18 at 12:30",
+  "put parent teacher meeting on 12/22 at 4pm",
+  "book swimming lesson on Saturday from 9 to 10am",
+  "add school holiday party on the 23rd all day",
+  "create an event: flight to Chicago on December 28 at 7am",
+  "add team dinner on Thursday at 7pm on my Family calendar",
+  "add yoga tomorrow at 6pm for 45 minutes",
+  "schedule car service on Monday at 8:30am",
+]
+"calendar.query" = [
+  "what's on my calendar today",
+  "do I have anything tomorrow?",
+  "am I busy on Thursday?",
+  "what events do I have next week",
+  "what's on my calendar tomorrow",
+  "what do I have today?",
+  "what's on my schedule this week",
+  "am I free on Friday?",
+  "what meetings do I have tomorrow",
+  "what's on Saturday",
+  "any appointments next week?",
+  "what's my agenda for today",
+  "what do I have on December 22",
+  "what have I got this weekend",
+  "show my calendar for Monday",
+  "what plans do I have on the 24th",
+]
+"calendar.special" = [
+  "whose birthday is coming up?",
+  "who's birthday is coming up",
+  "any birthdays this month?",
+  "any anniversaries coming up",
+  "when is the next birthday",
+]
+"mail.important" = [
+  "any important email today?",
+  "what needs my attention in my inbox",
+  "is anything important in my email",
+  "any urgent emails?",
+  "catch me up on my email",
+  "what emails need my attention",
+  "anything new in my inbox?",
+  "which emails do I need to reply to",
+  "what's new in my mail",
+]
+"mail.latest_from" = [
+  "latest email from the bank",
+  "latest email from Walgreens",
+  "what's the last email from Amazon",
+  "show me the most recent message from the school",
+  "read the latest email from Chase",
+  "last mail from Priya",
+]
+"mail.sent" = [
+  "what did I send to Priya",
+  "what was the last email I sent",
+  "show my sent emails",
+  "did I reply to the landlord's email",
+]
+"mail.unread" = [
+  "any unread emails?",
+  "how many unread messages do I have",
+  "unread email from the school",
+]
+"mail.about" = [
+  "find emails about the passport",
+  "search my email for the electricity bill",
+  "any emails about the school trip",
+  "show me emails about Costco membership",
+]
+"weather.day" = [
+  "will it be sunny tomorrow?",
+  "what's the temperature on Sunday",
+  "will it rain on Saturday?",
+  "what's the weather tomorrow",
+  "how cold will it be on Friday",
+  "is it going to snow this weekend",
+  "do I need an umbrella today",
+  "what's the forecast for Christmas",
+]
+"math" = [
+  "what is 45 minus 17",
+  "what's 7 squared",
+  "what's 15% of 80",
+  "what is 12 times 37",
+  "123 + 456",
+  "what's 2500 divided by 12",
+  "what's 18% tip on 64",
+]
+"action.request" = [
+  "reply to Priya saying thanks",
+  "send a message to the plumber",
+  "change the dentist appointment to 4pm",
+  "send an email to Priya",
+  "reply to the landlord and say Tuesday works",
+  "draft an email to the school about Friday",
+  "email Priya that I'm running late",
+  "forward the last Chase email to my wife",
+  "reschedule the dentist to next week",
+  "cancel my haircut",
+  "move the team dinner to 8pm",
+  "please send a thank you note to the coach",
+  "schedule lunch with Priya sometime next week",
+  "invite Priya to the party",
+  "write an email to my boss saying I'm sick",
+]
+"general.chat" = [
+  "how far is the moon",
+  "what's the difference between baking soda and baking powder",
+  "define serendipity",
+  "what's the capital of France",
+  "explain photosynthesis simply",
+  "how do volcanoes form",
+  "who wrote Pride and Prejudice",
+  "translate good morning into Hindi",
+  "how many teaspoons in a tablespoon",
+  "give me a recipe for dal",
+  "what does API stand for",
+  "write a haiku about winter",
+  "what is a Roth IRA",
+]
+"personal.ask" = [
+  "who did I meet with last Tuesday?",
+  "summarise my week",
+  "what did Priya say about the party?",
+  "when did I last see the dentist?",
+  "what's my wife's work schedule",
+  "how much did I spend at Costco this month",
+  "what time is Maya's bus",
+  "where does my daughter go to school",
+  "what am I handling today",
+  "tell me a joke",
+]

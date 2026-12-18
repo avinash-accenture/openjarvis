@@ -10,6 +10,7 @@ claiming to send or change anything.
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime, timedelta
 from typing import Any, List, Optional
 from zoneinfo import ZoneInfo
@@ -51,6 +52,42 @@ _RECALL_WORDS = re.compile(
     re.IGNORECASE,
 )
 _FIRST_PERSON = re.compile(r"\b(i|me|my|mine|we|our|us)\b", re.IGNORECASE)
+
+
+def _route_quietly(text: str, now: Any) -> Any:
+    """The router's intent for *text*, or None; never raises."""
+    try:
+        from shield.router import classify
+
+        return classify(text, now=now)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _trace(
+    channel: str, text: str, route: Any, result: Any, started: float, model: str
+) -> None:
+    try:
+        from shield.router import trace
+
+        meta = getattr(result, "metadata", None) or {}
+        fast = meta.get("fast_path")
+        trace.record(
+            source=channel,
+            text=text,
+            route=route,
+            answered_by=f"fast_path:{fast}" if fast else "model",
+            ms=(time.monotonic() - started) * 1000,
+            model="" if fast else str(meta.get("model") or model or ""),
+            turns=int(getattr(result, "turns", 0) or 0),
+            tools=[
+                r.tool_name
+                for r in (getattr(result, "tool_results", None) or [])
+                if not str(r.tool_name).startswith("fast_path")
+            ],
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def relevant_tool_names(question: str, available: set[str]) -> set[str]:
@@ -335,11 +372,16 @@ class PersonalAssistantAgent(OrchestratorAgent):
 
         names = assistant_names()
         input = strip_address(input, names)
-        token = action_context.start_turn(input, kwargs.pop("channel", "chat"))
+        channel = kwargs.pop("channel", "chat")
+        route = _route_quietly(input, self._now())
+        started = time.monotonic()
+        token = action_context.start_turn(input, channel)
         try:
-            return self._answer(input, context, **kwargs)
+            result = self._answer(input, context, **kwargs)
         finally:
             action_context.end_turn(token)
+        _trace(channel, input, route, result, started, self._model)
+        return result
 
     def _answer(
         self,

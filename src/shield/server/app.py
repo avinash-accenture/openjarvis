@@ -196,6 +196,10 @@ def create_app(
     config:
         Optional ShieldConfig for other settings.
     """
+    # The network gate, also when the app is started without the CLI.
+    from shield.security import egress
+
+    egress.install_from_config(config)
     original_engine = engine
     security_enabled = config is not None and getattr(
         getattr(config, "security", None), "enabled", False

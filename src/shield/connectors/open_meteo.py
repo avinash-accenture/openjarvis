@@ -92,8 +92,11 @@ class DayForecast:
 
 
 def _get_json(url: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    from shield.security.egress import purpose
+
     try:
-        response = httpx.get(url, params=params, timeout=10)
+        with purpose("weather: town or coordinates only"):
+            response = httpx.get(url, params=params, timeout=10)
         response.raise_for_status()
         return response.json()
     except (httpx.HTTPError, ValueError) as exc:
