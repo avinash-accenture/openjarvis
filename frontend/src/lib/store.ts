@@ -110,6 +110,9 @@ interface Settings {
   voiceAutoplay: boolean;
   // Talk mode: ignore speech that doesn't say "Sam" or "Samantha".
   talkNeedsName: boolean;
+  // Hands-free: one tap anywhere when the app opens starts talk mode, and it
+  // stays on (answering "Sam…" and follow-ups) until "stop" or 5 quiet minutes.
+  talkHandsFree: boolean;
 }
 
 function loadSettings(): Settings {
@@ -126,6 +129,7 @@ function loadSettings(): Settings {
     voiceOutputEnabled: false,
     voiceAutoplay: false,
     talkNeedsName: false,
+    talkHandsFree: true,
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAddressed, isStopPhrase } from './useConversation';
+import { FOLLOW_UP_MS, isAddressed, isStopPhrase, shouldAnswer } from './useConversation';
 
 describe('conversation stop phrases', () => {
   it('ends on a clear stop', () => {
@@ -27,5 +27,24 @@ describe('answering to Sam', () => {
     expect(isStopPhrase('Bye Sam.')).toBe(true);
     expect(isStopPhrase('Thanks Samantha, that\'s all')).toBe(true);
     expect(isStopPhrase('Sam, what time is it?')).toBe(false);
+  });
+});
+
+describe('hands-free: who gets an answer', () => {
+  const now = 1_000_000;
+  it('answers "Sam…" always', () => {
+    expect(shouldAnswer('Sam, what is on tomorrow?', { needsName: true, stayOn: true, now, followUpUntil: 0 })).toBe(true);
+  });
+  it('answers a follow-up without the name for a short while', () => {
+    const opts = { needsName: false, stayOn: true, now, followUpUntil: now + FOLLOW_UP_MS };
+    expect(shouldAnswer('and the day after?', opts)).toBe(true);
+    expect(shouldAnswer('and the day after?', { ...opts, now: now + FOLLOW_UP_MS + 1 })).toBe(false);
+  });
+  it('ignores the room once the follow-up window has passed', () => {
+    expect(shouldAnswer('did you see the game?', { needsName: false, stayOn: true, now, followUpUntil: now - 1 })).toBe(false);
+  });
+  it('keeps the old behaviour when hands-free is off', () => {
+    expect(shouldAnswer('what is the weather?', { needsName: false, stayOn: false, now, followUpUntil: 0 })).toBe(true);
+    expect(shouldAnswer('what is the weather?', { needsName: true, stayOn: false, now, followUpUntil: 0 })).toBe(false);
   });
 });

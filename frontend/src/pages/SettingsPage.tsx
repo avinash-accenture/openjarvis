@@ -659,6 +659,23 @@ export function SettingsPage() {
                 />
               </button>
             </SettingRow>
+            <SettingRow label="Hands-free" description={'When the app opens, one tap anywhere starts talk mode. It stays on, answering "Sam…" and follow-ups, until you say "that\'s all" or nothing is said to Sam for 5 minutes'}>
+              <button
+                onClick={() => { updateSettings({ talkHandsFree: !settings.talkHandsFree }); showSaved(); }}
+                aria-pressed={settings.talkHandsFree}
+                aria-label="Hands-free"
+                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+                style={{ background: settings.talkHandsFree ? 'var(--color-accent)' : 'var(--color-bg-tertiary)' }}
+              >
+                <span
+                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+                  style={{
+                    transform: settings.talkHandsFree ? 'translateX(20px)' : 'translateX(0)',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                  }}
+                />
+              </button>
+            </SettingRow>
             <SettingRow label="Talk mode: answer only to Sam" description={'In talk mode, reply only when you say "Sam" or "Samantha" (e.g. "Hey Sam, what\'s on tomorrow?"); other speech in the room is ignored'}>
               <button
                 onClick={() => { updateSettings({ talkNeedsName: !settings.talkNeedsName }); showSaved(); }}
