@@ -1870,6 +1870,20 @@ class RouterConfig:
 
 
 @dataclass
+class WorkloadConfig:
+    """Your requests first; background model work (the scheduled briefing,
+    memory extraction) waits its turn. See docs/personal/heat.md."""
+
+    # Background work waits while macOS is limiting CPU speed for heat.
+    pause_when_hot: bool = True
+    # Background work waits while the Mac runs on battery.
+    pause_on_battery: bool = True
+    # The most a background job waits for heat or battery before it runs
+    # anyway (it always waits for your requests).
+    max_wait_minutes: float = 20.0
+
+
+@dataclass
 class NotificationsConfig:
     """Notifications on your devices (Web Push). Nothing is sent until a
     device turns them on in Settings; messages are encrypted for the device,
@@ -2014,6 +2028,7 @@ class ShieldConfig:
     lists: ListsConfig = field(default_factory=ListsConfig)
     notifications: NotificationsConfig = field(default_factory=NotificationsConfig)
     router: RouterConfig = field(default_factory=RouterConfig)
+    workload: WorkloadConfig = field(default_factory=WorkloadConfig)
     proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
     mining: Optional["MiningConfig"] = None
 
@@ -2428,6 +2443,7 @@ def load_config(path: Optional[Path] = None) -> ShieldConfig:
             "lists",
             "notifications",
             "router",
+            "workload",
             "proactive",
             "memory_files",
             "system_prompt",

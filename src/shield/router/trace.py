@@ -72,6 +72,13 @@ def record(
             entry["turns"] = turns
         if tools:
             entry["tools"] = tools[:12]
+        # Heat and power at the time (a cached reading, refreshed at most
+        # once a minute), to see how heat affects answer times.
+        from shield.core.workload import read_heat
+
+        heat = read_heat()
+        if heat.as_dict():
+            entry["heat"] = heat.as_dict()
         if with_text:
             entry["text"] = (text or "")[:300]
         target = path()

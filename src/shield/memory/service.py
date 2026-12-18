@@ -21,6 +21,7 @@ import threading
 from typing import Any, List, Optional
 
 from shield.core.events import Event, EventBus, EventType
+from shield.core.workload import background
 from shield.memory.extractor import FactExtractor
 from shield.memory.store import (
     TRUST_AUTO,
@@ -158,7 +159,10 @@ class MemoryService:
                 self._queue.task_done()
                 break
             try:
-                self._process(job)
+                # Extraction runs after you've had your answer: it waits for
+                # your next request and for a cool Mac.
+                with background("memory extraction"):
+                    self._process(job)
             except Exception:  # noqa: BLE001 — a bad job must not kill the worker
                 logger.debug("Memory extraction job failed", exc_info=True)
             finally:
