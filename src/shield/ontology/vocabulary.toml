@@ -1,0 +1,90 @@
+# The functional sheet: what each word in the about-me store means.
+# Shared and personal-data free. Your own people and facts live only in
+# ~/.shield/about-me.toml and ~/.shield/ontology.db on your Mac.
+# Add your own words here; the store refuses words that aren't defined.
+
+[types]
+person       = "Someone in your life: you, family, friends, people who help"
+place        = "An address or spot: home, a bus stop, a clinic"
+school       = "A school, daycare or class someone attends"
+organization = "An employer, clinic, club, bank or other organisation"
+store        = "A shop you buy from (each can have a shopping list)"
+pet          = "An animal in the household"
+vehicle      = "A car or bike someone uses"
+
+# Relations: subject -> object. inverse = the same link read the other way.
+[relations.spouse_of]
+meaning = "Married or long-term partner"
+subject = "person"
+object = "person"
+symmetric = true
+spoken = "wife|husband|spouse|partner"
+
+[relations.parent_of]
+meaning = "Parent or guardian of a child"
+subject = "person"
+object = "person"
+inverse = "child_of"
+spoken = "mom|mother|dad|father|parent"
+
+[relations.child_of]
+meaning = "Son or daughter of"
+subject = "person"
+object = "person"
+inverse = "parent_of"
+spoken = "son|daughter|kid|child"
+
+[relations.sibling_of]
+meaning = "Brother or sister"
+subject = "person"
+object = "person"
+symmetric = true
+spoken = "brother|sister|sibling"
+
+[relations.attends]
+meaning = "Goes to this school, daycare or class"
+subject = "person"
+object = "school"
+
+[relations.works_at]
+meaning = "Employer or workplace"
+subject = "person"
+object = "organization"
+
+[relations.lives_at]
+meaning = "Home address"
+subject = "person"
+object = "place"
+
+[relations.cares_for]
+meaning = "Looks after (nanny, grandparent, carer)"
+subject = "person"
+object = "person"
+
+[relations.sees]
+meaning = "Doctor, dentist, tutor or coach this person sees"
+subject = "person"
+object = "person"
+
+# Attributes: facts about one entity. "time" ones use at_time and days.
+[attributes]
+role          = "What they do: job, grade, title"
+birthday      = "Date of birth (YYYY-MM-DD, or MM-DD)"
+school_start  = "When school starts (time, days)"
+school_end    = "When school ends (time, days)"
+bus_pickup    = "Morning bus: time, days, stop (place)"
+bus_dropoff   = "Afternoon bus: time, days, stop (place)"
+work_hours    = "Usual working hours (time range, days)"
+allergy       = "Allergies or dietary needs"
+preference    = "Something they prefer"
+routine       = "A regular activity: class, practice, lesson (time, days, place)"
+
+# Areas group responsibilities.
+[areas]
+school    = "School, homework, events, buses"
+health    = "Doctors, dentists, medicines, insurance"
+finance   = "Bills, taxes, savings"
+home      = "House, repairs, groceries"
+travel    = "Trips, passports, visas"
+work      = "Your job"
+family    = "Birthdays, gatherings, care"

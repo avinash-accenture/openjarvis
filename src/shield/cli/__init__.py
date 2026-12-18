@@ -248,6 +248,9 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
     from shield.cli.router_cmd import router as router_group
 
     cli.add_command(router_group, "router")
+    from shield.cli.about_cmd import about
+
+    cli.add_command(about, "about")
 
     cli.add_command(notes, "notes")
 

@@ -1,0 +1,418 @@
+# ruff: noqa: E501
+"""The about-me store: the people, places and responsibilities in your life.
+
+Lives in ``~/.shield/ontology.db`` (mode 0600, on this Mac only). The words
+it accepts (types, relations, attributes, areas) are defined in
+``vocabulary.toml``, the functional sheet; you can add your own words in
+``~/.shield/vocabulary.toml``. Your own entries come from
+``~/.shield/about-me.toml`` (``shield about import``).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+import threading
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import tomllib
+
+_HERE = Path(__file__).parent
+_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+class OntologyError(ValueError):
+    """A word that isn't in the vocabulary, or an entry that can't be read."""
+
+
+# ---------------------------------------------------------------------------
+# The vocabulary (functional sheet)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Vocabulary:
+    types: Dict[str, str]
+    relations: Dict[str, Dict[str, Any]]
+    attributes: Dict[str, str]
+    areas: Dict[str, str]
+
+    def check(self, kind: str, word: str) -> str:
+        word = (word or "").strip().lower()
+        table = getattr(self, kind)
+        if word not in table:
+            raise OntologyError(
+                f"{word!r} isn't in the vocabulary's [{kind}]. Known: {', '.join(sorted(table))}. "
+                "Add it to ~/.shield/vocabulary.toml to use it."
+            )
+        return word
+
+    def spoken(self) -> Dict[str, str]:
+        """{"wife": "spouse_of", "daughter": "child_of", ...}"""
+        out: Dict[str, str] = {}
+        for name, rel in self.relations.items():
+            for word in str(rel.get("spoken", "")).split("|"):
+                if word.strip():
+                    out[word.strip().lower()] = name
+        return out
+
+
+def _config_dir() -> Path:
+    from shield.core.paths import get_config_dir
+
+    return get_config_dir()
+
+
+def load_vocabulary() -> Vocabulary:
+    data = tomllib.loads((_HERE / "vocabulary.toml").read_text(encoding="utf-8"))
+    extra_path = _config_dir() / "vocabulary.toml"
+    if extra_path.exists():
+        extra = tomllib.loads(extra_path.read_text(encoding="utf-8"))
+        for key in ("types", "attributes", "areas", "relations"):
+            data.setdefault(key, {}).update(extra.get(key, {}))
+    return Vocabulary(
+        types={k.lower(): str(v) for k, v in data.get("types", {}).items()},
+        relations={k.lower(): dict(v) for k, v in data.get("relations", {}).items()},
+        attributes={k.lower(): str(v) for k, v in data.get("attributes", {}).items()},
+        areas={k.lower(): str(v) for k, v in data.get("areas", {}).items()},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Rows
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Entity:
+    id: int
+    type: str
+    name: str
+    is_me: bool = False
+    notes: str = ""
+
+
+@dataclass
+class Fact:
+    attribute: str
+    value: str = ""
+    at_time: str = ""
+    days: str = ""
+    place: str = ""
+
+
+@dataclass
+class Responsibility:
+    id: int
+    title: str
+    owner: str = ""
+    for_whom: str = ""
+    area: str = ""
+    cadence: str = "once"
+    days: str = ""
+    at_time: str = ""
+    due: str = ""
+    importance: str = "normal"
+    notes: str = ""
+
+
+@dataclass
+class Profile:
+    entity: Entity
+    aliases: List[str] = field(default_factory=list)
+    relations: List[Tuple[str, Entity]] = field(default_factory=list)  # (predicate, other)
+    facts: List[Fact] = field(default_factory=list)
+
+
+def days_match(days: str, day: date) -> bool:
+    """"" (every day), "Mon-Fri", "Sat", "Mon,Wed,Fri", "weekdays", "weekends"."""
+    text = (days or "").strip().lower()
+    if not text or text in ("daily", "every day"):
+        return True
+    if text == "weekdays":
+        return day.weekday() < 5
+    if text == "weekends":
+        return day.weekday() >= 5
+    today = day.weekday()
+    for part in re.split(r"[,\s]+", text):
+        if "-" in part:
+            a, b = (p[:3] for p in part.split("-", 1))
+            if a in _DAYS and b in _DAYS:
+                lo, hi = _DAYS.index(a), _DAYS.index(b)
+                if (lo <= today <= hi) if lo <= hi else (today >= lo or today <= hi):
+                    return True
+        elif part[:3] in _DAYS and _DAYS.index(part[:3]) == today:
+            return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# The store
+# ---------------------------------------------------------------------------
+
+
+class OntologyStore:
+    def __init__(self, db_path: Optional[Path] = None, vocabulary: Optional[Vocabulary] = None):
+        self.db_path = Path(db_path or _config_dir() / "ontology.db")
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        if not self.db_path.exists():
+            os.close(os.open(self.db_path, os.O_WRONLY | os.O_CREAT, 0o600))
+        os.chmod(self.db_path, 0o600)
+        self.vocab = vocabulary or load_vocabulary()
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA foreign_keys = ON")
+        self._conn.executescript((_HERE / "schema.sql").read_text(encoding="utf-8"))
+
+    def close(self) -> None:
+        self._conn.close()
+
+    # -- writing -------------------------------------------------------------
+
+    def entity(self, type_: str, name: str, *, is_me: bool = False, notes: str = "", source: str = "you") -> Entity:
+        """Find or create the entity *name* of *type_*."""
+        type_ = self.vocab.check("types", type_)
+        name = (name or "").strip()
+        if not name:
+            raise OntologyError("A name is needed.")
+        with self._lock, self._conn:
+            row = self._conn.execute(
+                "SELECT * FROM entities WHERE type = ? AND name = ? COLLATE NOCASE", (type_, name)
+            ).fetchone()
+            if is_me:
+                self._conn.execute("UPDATE entities SET is_me = 0 WHERE is_me = 1")
+            if row is None:
+                cur = self._conn.execute(
+                    "INSERT INTO entities (type, name, is_me, notes) VALUES (?, ?, ?, ?)",
+                    (type_, name, int(is_me), notes),
+                )
+                entity_id = int(cur.lastrowid)
+            else:
+                entity_id = int(row["id"])
+                self._conn.execute(
+                    "UPDATE entities SET is_me = MAX(is_me, ?), notes = CASE WHEN ? = '' THEN notes ELSE ? END, "
+                    "updated = datetime('now') WHERE id = ?",
+                    (int(is_me), notes, notes, entity_id),
+                )
+        return self.get(entity_id)
+
+    def alias(self, entity: Entity, alias: str, *, kind: str = "name", source: str = "you", trusted: bool = True) -> None:
+        alias = (alias or "").strip()
+        if not alias:
+            return
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO aliases (entity_id, alias, kind, trusted, source) VALUES (?, ?, ?, ?, ?)",
+                (entity.id, alias, kind, int(trusted), source),
+            )
+
+    def relate(self, subject: Entity, predicate: str, obj: Entity, *, source: str = "you", notes: str = "") -> None:
+        predicate = self.vocab.check("relations", predicate)
+        rel = self.vocab.relations[predicate]
+        for who, expected in ((subject, rel.get("subject")), (obj, rel.get("object"))):
+            if expected and who.type != expected:
+                raise OntologyError(f"{predicate} links a {rel.get('subject')} to a {rel.get('object')}; {who.name} is a {who.type}.")
+        links = [(subject, predicate, obj)]
+        if rel.get("symmetric"):
+            links.append((obj, predicate, subject))
+        elif rel.get("inverse"):
+            links.append((obj, str(rel["inverse"]).lower(), subject))
+        with self._lock, self._conn:
+            for a, p, b in links:
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO relations (subject_id, predicate, object_id, notes, source) VALUES (?, ?, ?, ?, ?)",
+                    (a.id, p, b.id, notes, source),
+                )
+
+    def fact(self, entity: Entity, attribute: str, value: str = "", *, at_time: str = "", days: str = "",
+             place: Optional[Entity] = None, source: str = "you") -> None:
+        attribute = self.vocab.check("attributes", attribute)
+        if at_time and not re.fullmatch(r"\d{1,2}:\d{2}", at_time.strip()):
+            raise OntologyError(f"Times are 24-hour HH:MM, e.g. 07:42 (got {at_time!r}).")
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO facts (entity_id, attribute, value, at_time, days, place_id, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (entity.id, attribute, value, at_time.strip(), days, place.id if place else None, source),
+            )
+
+    def responsibility(self, title: str, *, owner: Optional[Entity] = None, for_whom: Optional[Entity] = None,
+                       area: str = "", cadence: str = "once", days: str = "", at_time: str = "", due: str = "",
+                       importance: str = "normal", notes: str = "", source: str = "you") -> None:
+        if area:
+            area = self.vocab.check("areas", area)
+        cadence = (cadence or "once").lower()
+        if cadence not in ("once", "daily", "weekdays", "weekly", "monthly", "yearly"):
+            raise OntologyError("cadence is once, daily, weekdays, weekly, monthly or yearly.")
+        if importance not in ("critical", "high", "normal", "low"):
+            raise OntologyError("importance is critical, high, normal or low.")
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO responsibilities (title, owner_id, for_id, area, cadence, days, at_time, due, importance, notes, source) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (title, owner.id if owner else None, for_whom.id if for_whom else None, area, cadence, days,
+                 at_time, due, importance, notes, source),
+            )
+
+    def forget_source(self, source: str) -> None:
+        """Remove everything an import added, before importing again."""
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM facts WHERE source = ?", (source,))
+            self._conn.execute("DELETE FROM relations WHERE source = ?", (source,))
+            self._conn.execute("DELETE FROM aliases WHERE source = ?", (source,))
+            self._conn.execute("DELETE FROM responsibilities WHERE source = ?", (source,))
+            self._conn.execute(
+                "DELETE FROM entities WHERE id NOT IN (SELECT entity_id FROM aliases) "
+                "AND id NOT IN (SELECT subject_id FROM relations) AND id NOT IN (SELECT object_id FROM relations) "
+                "AND id NOT IN (SELECT entity_id FROM facts)"
+            )
+
+    # -- reading -------------------------------------------------------------
+
+    def _entity(self, row: sqlite3.Row) -> Entity:
+        return Entity(int(row["id"]), row["type"], row["name"], bool(row["is_me"]), row["notes"])
+
+    def get(self, entity_id: int) -> Entity:
+        row = self._conn.execute("SELECT * FROM entities WHERE id = ?", (entity_id,)).fetchone()
+        if row is None:
+            raise OntologyError(f"No entity {entity_id}.")
+        return self._entity(row)
+
+    def me(self) -> Optional[Entity]:
+        row = self._conn.execute("SELECT * FROM entities WHERE is_me = 1").fetchone()
+        return self._entity(row) if row else None
+
+    def entities(self, type_: str = "") -> List[Entity]:
+        sql, args = "SELECT * FROM entities", ()
+        if type_:
+            sql, args = sql + " WHERE type = ?", (type_,)
+        return [self._entity(r) for r in self._conn.execute(sql + " ORDER BY is_me DESC, type, name", args)]
+
+    def names(self) -> List[Tuple[str, Entity]]:
+        """Every way to say every entity, longest first (for matching text)."""
+        out = [(e.name, e) for e in self.entities()]
+        for row in self._conn.execute(
+            "SELECT a.alias, e.* FROM aliases a JOIN entities e ON e.id = a.entity_id WHERE a.trusted = 1"
+        ):
+            out.append((row["alias"], self._entity(row)))
+        return sorted(out, key=lambda pair: -len(pair[0]))
+
+    def related(self, entity: Entity, predicate: str) -> List[Entity]:
+        rows = self._conn.execute(
+            "SELECT e.* FROM relations r JOIN entities e ON e.id = r.object_id WHERE r.subject_id = ? AND r.predicate = ?",
+            (entity.id, predicate),
+        )
+        return [self._entity(r) for r in rows]
+
+    def with_relation_to(self, entity: Entity, predicate: str) -> List[Entity]:
+        """Everyone X such that X <predicate> entity (e.g. X spouse_of me)."""
+        rows = self._conn.execute(
+            "SELECT e.* FROM relations r JOIN entities e ON e.id = r.subject_id WHERE r.object_id = ? AND r.predicate = ?",
+            (entity.id, predicate),
+        )
+        return [self._entity(r) for r in rows]
+
+    def facts(self, entity: Entity, attribute: str = "") -> List[Fact]:
+        sql = ("SELECT f.*, p.name AS place FROM facts f LEFT JOIN entities p ON p.id = f.place_id "
+               "WHERE f.entity_id = ? AND f.trusted = 1")
+        args: tuple = (entity.id,)
+        if attribute:
+            sql, args = sql + " AND f.attribute = ?", args + (attribute,)
+        return [Fact(r["attribute"], r["value"], r["at_time"], r["days"], r["place"] or "")
+                for r in self._conn.execute(sql + " ORDER BY f.attribute, f.at_time", args)]
+
+    def profile(self, entity: Entity) -> Profile:
+        aliases = [r["alias"] for r in self._conn.execute(
+            "SELECT alias FROM aliases WHERE entity_id = ? AND trusted = 1 ORDER BY alias", (entity.id,))]
+        relations = [(r["predicate"], self._entity(r)) for r in self._conn.execute(
+            "SELECT r.predicate, e.* FROM relations r JOIN entities e ON e.id = r.object_id "
+            "WHERE r.subject_id = ? ORDER BY r.predicate, e.name", (entity.id,))]
+        return Profile(entity, aliases, relations, self.facts(entity))
+
+    def responsibilities(self, day: Optional[date] = None, owner: Optional[Entity] = None) -> List[Responsibility]:
+        rows = self._conn.execute(
+            "SELECT r.*, o.name AS owner_name, f.name AS for_name FROM responsibilities r "
+            "LEFT JOIN entities o ON o.id = r.owner_id LEFT JOIN entities f ON f.id = r.for_id "
+            "WHERE r.status = 'active' ORDER BY CASE r.importance WHEN 'critical' THEN 0 WHEN 'high' THEN 1 "
+            "WHEN 'normal' THEN 2 ELSE 3 END, r.at_time, r.title"
+        ).fetchall()
+        out = []
+        for r in rows:
+            if owner is not None and r["owner_id"] not in (None, owner.id):
+                continue
+            if day is not None and not _due_on(r, day):
+                continue
+            out.append(Responsibility(int(r["id"]), r["title"], r["owner_name"] or "", r["for_name"] or "", r["area"],
+                                      r["cadence"], r["days"], r["at_time"], r["due"], r["importance"], r["notes"]))
+        return out
+
+    # -- understanding text ----------------------------------------------------
+
+    def resolve(self, text: str) -> Optional[Entity]:
+        """The entity *text* names: a name, an alias, "me", or "my wife"."""
+        if (text or "").strip().lower() in ("me", "myself", "i"):
+            return self.me()
+        found = self.mentioned(text)
+        return found[0] if found else None
+
+    def mentioned(self, text: str) -> List[Entity]:
+        """Entities named in *text*, in order of appearance."""
+        lowered = f" {(text or '').lower()} "
+        hits: List[Tuple[int, Entity]] = []
+        taken: List[Tuple[int, int]] = []
+        for name, entity in self.names():
+            for m in re.finditer(rf"(?<![\w']){re.escape(name.lower())}(?:'s)?(?![\w])", lowered):
+                span = (m.start(), m.end())
+                if any(a < span[1] and span[0] < b for a, b in taken):
+                    continue
+                taken.append(span)
+                hits.append((m.start(), entity))
+        me = self.me()
+        if me is not None:
+            spoken = self.vocab.spoken()
+            for m in re.finditer(r"\bmy\s+(\w+)", lowered):
+                predicate = spoken.get(m.group(1).rstrip("s'"))
+                if predicate and not any(a <= m.start() < b for a, b in taken):
+                    for other in self.with_relation_to(me, predicate):
+                        hits.append((m.start(), other))
+        seen, ordered = set(), []
+        for _, entity in sorted(hits, key=lambda h: h[0]):
+            if entity.id not in seen:
+                seen.add(entity.id)
+                ordered.append(entity)
+        return ordered
+
+
+def _due_on(row: sqlite3.Row, day: date) -> bool:
+    cadence = row["cadence"]
+    due = (row["due"] or "").strip()
+    if cadence == "once":
+        return due == day.isoformat()
+    if cadence == "daily":
+        return True
+    if cadence == "weekdays":
+        return day.weekday() < 5 and days_match(row["days"], day)
+    if cadence == "weekly":
+        return days_match(row["days"], day) if row["days"] else False
+    if cadence == "monthly":
+        return bool(due) and due[-2:].isdigit() and int(due[-2:]) == day.day
+    if cadence == "yearly":
+        return bool(due) and due[-5:] == day.strftime("%m-%d")
+    return False
+
+
+_store: Optional[OntologyStore] = None
+_store_lock = threading.Lock()
+
+
+def get_store() -> OntologyStore:
+    global _store
+    with _store_lock:
+        path = _config_dir() / "ontology.db"
+        if _store is None or _store.db_path != path:
+            _store = OntologyStore(path)
+        return _store

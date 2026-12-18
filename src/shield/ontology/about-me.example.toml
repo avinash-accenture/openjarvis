@@ -1,0 +1,46 @@
+# About me: copy to ~/.shield/about-me.toml, fill it in, then run
+#   shield about import
+# It stays on this Mac. Names below are placeholders.
+
+[me]
+name = "Your Name"
+aliases = ["me"]
+role = "What you do"
+
+[[person]]
+name = "Partner Name"
+relation = "spouse_of me"           # reads: Partner Name is spouse_of me
+aliases = ["my wife"]
+role = "What they do day to day"
+
+[[person]]
+name = "Child Name"
+relation = "child_of me, child_of Partner Name"
+aliases = ["my daughter", "the kid"]
+role = "Grade 2"
+
+[[school]]
+name = "Example Elementary School"
+relation = "Child Name attends this"
+school_start = { time = "08:30", days = "Mon-Fri" }
+school_end = { time = "15:10", days = "Mon-Fri" }
+
+[[place]]
+name = "Elm St & Main St bus stop"
+aliases = ["the bus stop"]
+
+[[fact]]
+who = "Child Name"
+attribute = "bus_pickup"
+time = "07:42"
+days = "Mon-Fri"
+place = "Elm St & Main St bus stop"
+
+[[responsibility]]
+title = "Walk to the morning bus"
+owner = "me"
+for = "Child Name"
+area = "school"
+cadence = "weekdays"
+time = "07:35"
+importance = "high"

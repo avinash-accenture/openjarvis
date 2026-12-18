@@ -819,6 +819,21 @@ def _notes_answer(question: str) -> Optional[FastAnswer]:
 
 
 # ---------------------------------------------------------------------------
+# About me: "when is Maya's bus?", "what am I handling today?"
+# ---------------------------------------------------------------------------
+
+
+def _about_answer(question: str, today: date) -> Optional[FastAnswer]:
+    try:
+        from shield.ontology.answers import answer as about
+
+        found = about(question, today)
+    except Exception:  # noqa: BLE001 - the about-me store must never break answering
+        return None
+    return FastAnswer(found.text, "about") if found is not None else None
+
+
+# ---------------------------------------------------------------------------
 # Lists: "what do I need to buy from Costco?", "add milk to Trader Joe's"
 # ---------------------------------------------------------------------------
 
@@ -1004,6 +1019,9 @@ def answer(
     noted = _notes_answer(q)
     if noted is not None:
         return noted
+    about = _about_answer(q, today)
+    if about is not None:
+        return about
     reminder = _reminder_answer(q, now)
     if reminder is not None:
         return reminder
