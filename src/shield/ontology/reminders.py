@@ -60,13 +60,15 @@ def _attribute_time(store: OntologyStore, person_name: str, attribute: str, day:
     return "", False
 
 
-def plan_day(store: OntologyStore, day: date, events: Optional[List[Any]] = None) -> List[Plan]:
-    """Your responsibilities due on *day*, with that day's times."""
+def plan_day(store: OntologyStore, day: date, events: Optional[List[Any]] = None, owner: Optional[Any] = None) -> List[Plan]:
+    """Your responsibilities (or *owner*'s) due on *day*, with that day's times."""
     from shield.ontology import school_days
 
-    me = store.me()
+    me = owner or store.me()
     plans = []
     for r in store.responsibilities(day, owner=me):
+        if owner is not None and not owner.is_me and r.owner != owner.name:
+            continue  # someone else's: only what's theirs, not the unassigned ones
         plan = Plan(r)
         raw = (r.at_time or "").strip()
         person = store.resolve(r.for_whom) if r.for_whom else None
@@ -156,8 +158,10 @@ def check_once(now: Optional[datetime] = None, store: Optional[OntologyStore] = 
 
         now = datetime.now(_tz())
     if store is None:
+        from shield.ontology.live import refresh
         from shield.ontology.store import get_store
 
+        refresh()  # edits to about-me.toml reach reminders within a check or two
         store = get_store()
     if not store.entities():
         return []

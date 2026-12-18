@@ -31,11 +31,14 @@ Open it in any text editor:
 open -e ~/.shield/about-me.toml
 ```
 
-Then load it. It is checked first; if anything is wrong nothing changes and
-you're told what to fix:
+Save it. That's all: SHIELD notices each save by itself (before Sam
+answers a question about your people, and every 30 seconds for reminders).
+A changed file is checked on a scratch copy first. If it has a mistake, the
+previous version stays in use, your phone gets one notification, and
+`shield about status` says what to fix.
 
 ```bash
-shield about import
+shield about status
 ```
 
 See what SHIELD now knows, or ask it something:
@@ -48,8 +51,21 @@ shield about show
 shield about ask "when is the bus?"
 ```
 
-Edit the file and import again whenever something changes (a new school
-year, a new bus time). The import replaces what the previous one added.
+## Keep it growing
+
+This file isn't a one-time exercise. Change it whenever life changes: a new
+school year, a new class, a new bus time, a half day next week. Each save
+replaces what the previous version said.
+
+Sam also tells you what's worth adding. When you ask something about your
+people that the file can't answer ("who's Maya's teacher?"), it's noted on
+the Mac, and this lists them, most asked first, with the entry to add:
+
+```bash
+shield about gaps
+```
+
+Once you add it and save, it drops off the list and Sam answers it.
 
 To check the file without loading it, and see how each fact and
 responsibility was read, with your next week as Sam sees it:

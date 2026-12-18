@@ -268,8 +268,13 @@ class OntologyStore:
         if area:
             area = self.vocab.check("areas", area)
         cadence = (cadence or "once").lower()
-        if cadence not in ("once", "daily", "weekdays", "weekly", "monthly", "yearly"):
-            raise OntologyError("cadence is once, daily, weekdays, weekly, monthly or yearly.")
+        if cadence not in ("once", "daily", "weekdays", "weekly", "biweekly", "monthly", "yearly"):
+            raise OntologyError("cadence is once, daily, weekdays, weekly, biweekly, monthly or yearly.")
+        if cadence == "biweekly":
+            try:
+                date.fromisoformat(due)
+            except ValueError:
+                raise OntologyError("biweekly needs due = a date it happens on (YYYY-MM-DD); it repeats every 2 weeks from there.") from None
         if importance not in ("critical", "high", "normal", "low"):
             raise OntologyError("importance is critical, high, normal or low.")
         with self._lock, self._conn:
@@ -437,6 +442,12 @@ def _due_on(row: sqlite3.Row, day: date) -> bool:
         return day.weekday() < 5 and days_match(row["days"], day)
     if cadence == "weekly":
         return days_match(row["days"], day) if row["days"] else False
+    if cadence == "biweekly":
+        try:
+            start = date.fromisoformat(due)
+        except ValueError:
+            return False
+        return day >= start and (day - start).days % 14 == 0
     if cadence == "monthly":
         return bool(due) and due[-2:].isdigit() and int(due[-2:]) == day.day
     if cadence == "yearly":

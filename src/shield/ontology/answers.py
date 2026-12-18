@@ -18,6 +18,12 @@ _TODAY = re.compile(
     r"what needs taking care of|what do i need to take care of)\b",
     re.I,
 )
+# "What's my wife handling today?", "what does Jordan have to do today?"
+_THEIR_DAY = re.compile(
+    r"\b(?:handling|on (?:his|her|their) plate|responsible for|ha(?:s|ve) to (?:do|take care of)|"
+    r"needs? to (?:do|take care of)|doing today|(?:his|her|their) (?:responsibilities|duties|to-?dos?))\b",
+    re.I,
+)
 _BUS = re.compile(r"\bbus\b", re.I)
 _AFTERNOON = re.compile(r"\b(?:afternoon|home|drop[- ]?off|back|return)\b", re.I)
 _SCHOOL_WHERE = re.compile(r"\b(?:where|which|what)\b.*\bschool\b|\bschool\b.*\b(?:called|name)\b|'s school\b", re.I)
@@ -186,14 +192,29 @@ def _school_day_answer(store: OntologyStore, who: Entity, attributes: List[str],
     return AboutAnswer(" ".join(lines), "about.fact")
 
 
+def _gap(question: str, who: Entity, attribute: str, text: str) -> AboutAnswer:
+    """An "I don't have that yet" answer, noted for `shield about gaps`."""
+    try:
+        from shield.ontology.live import note_gap
+
+        note_gap(question, "me" if who.is_me else who.name, attribute)
+    except Exception:  # noqa: BLE001
+        pass
+    return AboutAnswer(text, "about.fact")
+
+
 def _possessive(name: str) -> str:
     return f"{name}'" if name.endswith("s") else f"{name}'s"
 
 
 def _subject(store: OntologyStore, question: str) -> Optional[Entity]:
-    people = [e for e in store.mentioned(question)]
-    if people:
-        return people[0]
+    mentioned = store.mentioned(question)
+    # People first; then a school or organisation ("the school's phone").
+    # A place is never the subject: "the bus home" isn't about "Home".
+    people = [e for e in mentioned if e.type == "person"]
+    others = [e for e in mentioned if e.type not in ("person", "place")]
+    if people or others:
+        return (people or others)[0]
     if re.search(r"\b(?:i|my|me)\b", question, re.I):
         return store.me()
     return None
@@ -205,14 +226,20 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
     if not q or not _QUESTION.search(q):
         return None
     if store is None:
+        from shield.ontology.live import refresh
         from shield.ontology.store import get_store
 
+        refresh()  # picks up edits to about-me.toml (cheap when unchanged)
         store = get_store()
     if not store.entities():
         return None  # nothing filled in yet
 
     if _TODAY.search(q):
         return _today(store, today)
+    if _THEIR_DAY.search(q):
+        person = next((e for e in store.mentioned(q) if not e.is_me), None)
+        if person is not None:
+            return _today(store, today, person)
 
     by_role = _who_has_role(store, q)
     if by_role is not None:
@@ -235,19 +262,19 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
         wanted = [attribute] if store.facts(who, attribute) else ["bus_pickup", "bus_dropoff"]
         label = {"bus_pickup": f"{whose} morning bus", "bus_dropoff": f"{whose} afternoon bus"}
         found = _school_day_answer(store, who, wanted, today, asked, label, "bus")
-        return found or AboutAnswer(f"I don't have a bus time for {name} yet. Add it in about-me.toml.", "about.fact")
+        return found or _gap(q, who, attribute, f"I don't have a bus time for {name} yet. Add it in about-me.toml.")
 
     if _SCHOOL_WHEN.search(q) or (asked is not None and re.search(r"\bschool\b", q, re.I) and not _SCHOOL_WHERE.search(q)):
         wanted = ["school_end"] if re.search(r"\b(?:end|finish|out|over)\b", q, re.I) else (
             ["school_start"] if re.search(r"\b(?:start|begin)\b", q, re.I) else ["school_start", "school_end"])
         label = {"school_start": "School starts", "school_end": "School ends"}
         found = _school_day_answer(store, who, wanted, today, asked, label, "school")
-        return found or AboutAnswer(f"I don't have school hours for {name} yet.", "about.fact")
+        return found or _gap(q, who, wanted[0], f"I don't have school hours for {name} yet.")
 
     if _SCHOOL_WHERE.search(q):
         schools = store.related(who, "attends")
         if not schools:
-            return AboutAnswer(f"I don't know which school {name} goes to yet.", "about.fact")
+            return _gap(q, who, "attends", f"I don't know which school {name} goes to yet.")
         return AboutAnswer(f"{name[0].upper() + name[1:]} {'go' if who.is_me else 'goes'} to {', '.join(s.name for s in schools)}.", "about.fact")
 
     if _BIRTHDAY.search(q):
@@ -262,7 +289,7 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
         if re.search(pattern, q, re.I):
             facts = store.facts(who, attribute)
             if not facts:
-                return AboutAnswer(f"I don't have {whose.lower() if who.is_me else whose} {label} yet. Add it in about-me.toml.", "about.fact")
+                return _gap(q, who, attribute, f"I don't have {whose.lower() if who.is_me else whose} {label} yet. Add it in about-me.toml.")
             return AboutAnswer(f"{whose} {label}: " + "; ".join(_fact_line(f) for f in facts) + ".", "about.fact")
 
     if _ALLERGY.search(q):
@@ -279,7 +306,7 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
         roles = [_fact_line(f) for f in store.facts(who, "role")]
         work = [e.name for e in store.related(who, "works_at")]
         if not roles and not work:
-            return AboutAnswer(f"I don't know what {name} does yet.", "about.fact")
+            return _gap(q, who, "role", f"I don't know what {name} does yet.")
         text = f"{name[0].upper() + name[1:]}: " + "; ".join(roles + [f"works at {w}" for w in work]) + "."
         return AboutAnswer(text, "about.fact")
 
@@ -328,12 +355,13 @@ def describe(store: OntologyStore, who: Entity) -> str:
     return text + "."
 
 
-def _today(store: OntologyStore, today: date) -> AboutAnswer:
+def _today(store: OntologyStore, today: date, person: Optional[Entity] = None) -> AboutAnswer:
     from shield.ontology.reminders import plan_day
 
-    plans = plan_day(store, today)
+    plans = plan_day(store, today, owner=person)
+    whose, subject = ("your", "you're") if person is None else (_possessive(person.name), f"{person.name} is")
     if not plans:
-        return AboutAnswer("Nothing from your responsibilities list is due today.", "about.today")
+        return AboutAnswer(f"Nothing from {whose} responsibilities is due today.", "about.today")
     lines, skipped = [], []
     for p in plans:
         r = p.responsibility
@@ -345,7 +373,7 @@ def _today(store: OntologyStore, today: date) -> AboutAnswer:
         flag = " [important]" if r.importance in ("critical", "high") else ""
         note = f" [{p.note}]" if p.note else ""
         lines.append(f"- {when}{r.title}{for_whom}{flag}{note}")
-    text = ("Today you're handling:\n" + "\n".join(lines)) if lines else "Nothing from your responsibilities list is due today."
+    text = (f"Today {subject} handling:\n" + "\n".join(lines)) if lines else f"Nothing from {whose} responsibilities is due today."
     if skipped:
         text += "\nNot today: " + "; ".join(skipped) + "."
     return AboutAnswer(text, "about.today")

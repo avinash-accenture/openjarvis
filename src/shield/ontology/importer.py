@@ -217,6 +217,11 @@ def _fact(store: OntologyStore, entity: Entity, attribute: str, value: Any, wher
         for item in value:
             _fact(store, entity, attribute, item, where, find, result)
         return
+    if isinstance(value, dict) and isinstance(value.get("value"), list):
+        # value = ["Grandma, 555-0103", "Neighbour, 555-0104"]: one fact each.
+        for item in value["value"]:
+            _fact(store, entity, attribute, {**value, "value": item}, where, find, result)
+        return
     if isinstance(value, dict):
         text, at_time, days = str(value.get("value", "")), str(value.get("time", "")), str(value.get("days", ""))
         place = find(str(value["place"]), where) if value.get("place") else None
