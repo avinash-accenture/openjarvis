@@ -118,9 +118,12 @@ def _already_ran_today(tz: ZoneInfo) -> bool:
 
 def generate(config: Any) -> Dict[str, Any]:
     """Generate one briefing through the SDK; return the agent metadata."""
+    from shield.core.workload import background
     from shield.sdk import Shield
 
-    with Shield() as shield:
+    # Background work: if you're talking to Sam, or the Mac is hot or on
+    # battery, each model call waits its turn (see docs/personal/heat.md).
+    with background("morning briefing"), Shield() as shield:
         result = shield.ask_full("Generate my morning digest", agent="morning_digest")
     metadata = dict(result.get("metadata") or {})
     metadata["content"] = result.get("content", "")

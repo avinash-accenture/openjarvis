@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+from shield.core import workload
 from shield.core.registry import EngineRegistry
 from shield.core.types import Message
 from shield.engine._base import (
@@ -215,18 +216,19 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
             elif isinstance(response_format, dict):
                 payload["format"] = "json"
         try:
-            resp = self._client.post("/api/chat", json=payload)
-            if resp.status_code == 400 and tools:
-                # Model may not support function calling -- retry without tools.
-                # Say so loudly: the agent then answers without any tool.
-                logger.warning(
-                    "Ollama rejected tool calling for model %r (%s); answering "
-                    "WITHOUT tools. Use a model that supports tools.",
-                    model,
-                    resp.text[:200],
-                )
-                payload.pop("tools", None)
+            with workload.model_call():
                 resp = self._client.post("/api/chat", json=payload)
+                if resp.status_code == 400 and tools:
+                    # Model may not support function calling -- retry without tools.
+                    # Say so loudly: the agent then answers without any tool.
+                    logger.warning(
+                        "Ollama rejected tool calling for model %r (%s); answering "
+                        "WITHOUT tools. Use a model that supports tools.",
+                        model,
+                        resp.text[:200],
+                    )
+                    payload.pop("tools", None)
+                    resp = self._client.post("/api/chat", json=payload)
             resp.raise_for_status()
         except (httpx.ConnectError, httpx.TimeoutException) as exc:
             raise EngineConnectionError(
@@ -339,7 +341,9 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
             # concurrent chats and letting one wedged read freeze the whole API).
             # The shared client keeps pooled connections across turns.
             client = self._get_async_client()
-            async with client.stream("POST", "/api/chat", json=payload) as resp:
+            async with workload.model_call_async(), client.stream(
+                "POST", "/api/chat", json=payload
+            ) as resp:
                 # ``not is_success`` covers 3xx as well as 4xx/5xx and maps
                 # to ``EngineConnectionError`` (matching the OpenAI-compat
                 # path) instead of leaking a raw ``httpx.HTTPStatusError``.
@@ -450,7 +454,9 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
             # ``aiter_lines`` so rich streaming never stalls the event loop and
             # honours ``timeout``.
             client = self._get_async_client()
-            async with client.stream("POST", "/api/chat", json=payload) as resp:
+            async with workload.model_call_async(), client.stream(
+                "POST", "/api/chat", json=payload
+            ) as resp:
                 if resp.status_code == 400 and retry_without_tools:
                     # Model doesn't support tools — retry without them.
                     # PRESERVED: this specific 400 path must still trigger the

@@ -79,6 +79,9 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **Your requests first, a cool Mac**: the scheduled briefing and other
+  background model work wait while you're talking to Sam, while the Mac is
+  hot, or on battery. See [Your requests first](docs/personal/heat.md).
 - **About me**: tell SHIELD who's who (your partner, children, their school
   and bus times, what you're each responsible for) in a file on your Mac;
   Sam answers "what time is the bus?" or "what am I handling today?" at once.
@@ -140,6 +143,7 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - [What leaves your Mac: the network gate](docs/personal/network.md)
 - [About me: people, places, responsibilities](docs/personal/about-me.md)
 - [How SHIELD routes a request](docs/personal/router.md)
+- [Your requests first, and a cool Mac](docs/personal/heat.md)
 - [Memory](docs/personal/memory.md)
 - [Voice and talk mode](docs/personal/voice.md)
 - [The iPhone app](docs/personal/iphone.md)

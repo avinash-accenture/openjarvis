@@ -322,6 +322,15 @@ def health() -> None:
         pass
 
     if mac:
+        from shield.core.workload import read_heat, settings
+
+        heat = read_heat()
+        cfg = settings()
+        held = (cfg.pause_when_hot and heat.hot) or (cfg.pause_on_battery and heat.on_battery)
+        console.print(
+            f"{warn if held else ok} Heat: {escape(heat.describe())}"
+            + (" (background work waits)" if held else "")
+        )
         try:
             pm = subprocess.run(["pmset", "-g"], capture_output=True, text=True, timeout=5, check=False).stdout
             values = [line_.split() for line_ in pm.splitlines()]

@@ -251,6 +251,9 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
     from shield.cli.about_cmd import about
 
     cli.add_command(about, "about")
+    from shield.cli.workload_cmd import workload
+
+    cli.add_command(workload, "workload")
 
     cli.add_command(notes, "notes")
 
