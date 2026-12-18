@@ -52,10 +52,25 @@ question replies play by themselves.
 
 Tap the **sound-wave button** next to the microphone. SHIELD listens, waits
 for you to pause, answers aloud, and listens again, like a phone call. Say
-**"stop"**, **"goodbye"** or **"that's all"** (or tap **End**) to finish; it
-also ends after a while of silence. Audio is recorded only while SHIELD is
-listening, never while it speaks, and is transcribed on your Mac. Talk mode
-needs Speech-to-Text on and set up (below) and works in Safari on iPhone and Mac.
+**"stop"**, **"goodbye"** or **"that's all"** (or tap **End**) to finish.
+Audio is recorded only while SHIELD is listening, never while it speaks, and
+is transcribed on your Mac. Talk mode needs Speech-to-Text on and set up
+(below) and works in Safari on iPhone and Mac.
+
+**Hands-free** (Settings > Hands-free, on by default):
+
+- Opening the app shows **Tap anywhere to talk**. One tap, then just talk:
+  iPhone needs that one tap before a page may play the replies.
+- It stays on while the app is open. Say **"Sam…"** whenever you want it;
+  for 30 seconds after each reply, follow-ups ("and on Saturday?") don't
+  need the name. Other talk in the room is ignored.
+- After 5 minutes with nothing said to Sam it rests ("Sam is resting, tap
+  to talk"). Every sentence it hears is transcribed on the Mac, so resting
+  keeps a TV or a busy room from heating the Mac all day.
+- The screen stays on while it listens. Switching apps or locking the phone
+  ends it (iPhone takes the microphone away); coming back shows the tap
+  screen again. For the phone in your pocket, use the Siri loop in
+  [Lists](lists.md#hands-free-with-siri-or-the-action-button).
 
 ## 4. Asking by voice
 

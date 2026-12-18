@@ -8,6 +8,7 @@ for. Sam then answers questions like these at once, without the model:
 - "Where does my daughter go to school?" / "When does school end?"
 - "What does my wife do?" / "What's my wife's work schedule?"
 - "Who's the decision maker?" / "Who is the primary contact for school?"
+- "When's the bus on the 23rd?" (half days and school holidays count)
 - "Who is Jordan?" / "Is Maya allergic to anything?"
 - "What am I handling today?" / "What's on my plate today?"
 
@@ -48,6 +49,18 @@ shield about ask "when is the bus?"
 
 Edit the file and import again whenever something changes (a new school
 year, a new bus time). The import replaces what the previous one added.
+
+To check the file without loading it, and see how each fact and
+responsibility was read, with your next week as Sam sees it:
+
+```bash
+shield about check
+```
+
+It flags misspelled keys ("onwer"), times that aren't 24-hour HH:MM, and
+responsibilities that would never come up (a weekly one without days, a
+one-off without a due date). The order of entries in the file doesn't
+matter.
 
 ## What goes in the file
 
@@ -96,6 +109,63 @@ decision maker?", "who is the primary contact for school?".
 
 "My wife", "my daughter", "my son" work without aliases: SHIELD follows the
 relation from you (spouse_of, child_of, parent_of, sibling_of).
+
+## Special days: half days, breaks, the school calendar
+
+A day that isn't like the others overrides the usual times on that date
+only:
+
+```toml
+[[special_day]]
+date = "2026-12-23"
+name = "Half day"
+who = "Child Name"
+bus_dropoff = "-2h"        # 2 hours earlier than usual; or a time, "13:35"
+school_end = "-2h"
+
+[[special_day]]
+date = "2026-12-24"
+to = "2027-01-01"          # several days
+name = "Winter break"
+no_school = true           # who defaults to everyone who goes to a school
+```
+
+Sam then answers "when's the bus on the 23rd?" with 1:35 PM, says "no
+school Mon Dec 28 (Winter break), so no bus", and mentions what's coming up
+when you ask about the usual bus.
+
+**The school's calendar.** If the school's calendar is in your Calendar app
+(subscribed on the iPhone and the Mac), name it on the school:
+
+```toml
+[[school]]
+name = "Example Elementary"
+calendar = "Example Elementary"   # as it's named in the Calendar app
+```
+
+An all-day event there called "No school", "Winter break", "Holiday",
+"Closed", "Teacher planning day"... means no school: school reminders are
+skipped and Sam says there's no bus. "Half day" or "Early dismissal" is
+noted, but the calendar doesn't say the new times, so Sam warns you; add a
+`[[special_day]]` with the times. Your `[[special_day]]` entries win over
+the calendar. The calendar is read on the Mac; nothing leaves it.
+
+## Reminders
+
+A responsibility with a time sends a notification to your phone 10 minutes
+before (see [Notifications](notifications.md)). Its time can follow a fact,
+so it moves on half days:
+
+```toml
+[[responsibility]]
+title = "Meet Child Name at the bus"
+owner = "me"
+for = "Child Name"
+area = "school"            # school things are skipped on days with no school
+cadence = "weekdays"       # once (with due), daily, weekdays, weekly (with days), monthly, yearly
+time = "bus_dropoff"       # that day's afternoon bus; or a clock time "15:25"
+importance = "high"
+```
 
 ## The functional sheet (vocabulary)
 

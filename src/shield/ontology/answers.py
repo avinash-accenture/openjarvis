@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date
-from typing import List, Optional
+from datetime import date, timedelta
+from typing import Dict, List, Optional
 
-from shield.ontology.store import Entity, Fact, OntologyStore
+from shield.ontology.store import Entity, Fact, OntologyStore, days_match
 
 _QUESTION = re.compile(r"\?\s*$|^(?:what|when|where|who|whose|which|how|is|are|does|do|did|tell|show|remind me what)\b", re.I)
 _TODAY = re.compile(
@@ -72,6 +72,110 @@ def _fact_line(f: Fact) -> str:
     return line.strip(" ,")
 
 
+_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+_ORDINAL = r"(\d{1,2})(?:st|nd|rd|th)?"
+
+
+def _when(question: str, today: date) -> Optional[date]:
+    """The day a question is about ("tomorrow", "on Friday", "the 23rd",
+    "Dec 23"), or None for "usually"."""
+    q = question.lower()
+    if re.search(r"\bday after tomorrow\b", q):
+        return today + timedelta(days=2)
+    if re.search(r"\btomorrow\b", q):
+        return today + timedelta(days=1)
+    if re.search(r"\b(?:today|tonight|this (?:morning|afternoon|evening))\b", q):
+        return today
+    month = re.search(r"\b(" + "|".join(_MONTHS) + r")[a-z]*\.?\s+" + _ORDINAL + r"\b", q) or \
+        re.search(r"\b" + _ORDINAL + r"\s+(?:of\s+)?(" + "|".join(_MONTHS) + r")[a-z]*\b", q)
+    if month:
+        a, b = month.group(1), month.group(2)
+        name, number = (a, b) if a.isalpha() else (b, a)
+        try:
+            found = date(today.year, _MONTHS.index(name[:3]) + 1, int(number))
+        except ValueError:
+            return None
+        return found if found >= today - timedelta(days=7) else found.replace(year=today.year + 1)
+    nth = re.search(r"\b(?:on\s+)?the\s+" + _ORDINAL + r"\b(?!\s*(?:minutes?|hours?|grade))", q)
+    if nth:
+        number = int(nth.group(1))
+        for months_ahead in (0, 1, 2):
+            year, month_no = today.year + (today.month - 1 + months_ahead) // 12, (today.month - 1 + months_ahead) % 12 + 1
+            try:
+                found = date(year, month_no, number)
+            except ValueError:
+                continue
+            if found >= today:
+                return found
+        return None
+    for i, name in enumerate(_WEEKDAYS):
+        if re.search(rf"\b{name}\b", q):
+            ahead = (i - today.weekday()) % 7
+            if re.search(rf"\bnext\s+{name}\b", q) and ahead == 0:
+                ahead = 7
+            return today + timedelta(days=ahead)
+    return None
+
+
+def _school_day_answer(store: OntologyStore, who: Entity, attributes: List[str], today: date, asked: Optional[date],
+                       label: Dict[str, str], thing: str) -> Optional[AboutAnswer]:
+    """Bus and school-hours answers: for a given day (half days, holidays
+    and the school calendar count), or as usual plus what's coming up."""
+    from shield.ontology import school_days as sd
+
+    schools = store.related(who, "attends")
+
+    def facts_for(day: Optional[date]) -> List[Fact]:
+        found = [f for a in attributes for f in store.facts(who, a, on=day)]
+        own_special = {f.attribute for f in found if f.dated}
+        for school in schools:
+            found += [f for a in attributes if a not in own_special for f in store.facts(school, a, on=day)]
+        return found
+
+    def at(f: Fact) -> str:
+        return (f"{spoken_time(f.at_time)}" if f.at_time else f.value) + (f", {f.place}" if f.place else "")
+
+    if asked is not None:
+        when = sd.spoken_day(asked, today)
+        info = sd.day_info(store, who, asked)
+        if info.no_school:
+            return AboutAnswer(f"No school {when} ({info.label}), so no {thing}.", "about.fact")
+        facts = [f for f in facts_for(asked) if f.dated or days_match(f.days, asked)]
+        if not facts:
+            if not facts_for(None):
+                return None
+            return AboutAnswer(f"No {thing} {when}.", "about.fact")
+        lines = [f"{label.get(f.attribute, thing)} {when}: {at(f)}." for f in facts]
+        if info.special:
+            head = f"{when[0].upper() + when[1:]} is {info.label}"
+            if info.early and not info.times_known:
+                head += " (from the school calendar; I don't know the new times, so these are the usual ones)"
+            lines.insert(0, head + ".")
+        return AboutAnswer(" ".join(lines), "about.fact")
+
+    facts = facts_for(None)
+    if not facts:
+        return None
+    lines = [f"{label.get(f.attribute, thing)}: {_fact_line(f)}." for f in facts]
+    notes = []
+    for info in sd.upcoming(store, who, today, 7)[:3]:
+        day = sd.spoken_day(info.day, today)
+        if info.no_school:
+            notes.append(f"no school {day} ({info.label})")
+        elif info.early and info.times_known:
+            changed = [f for f in facts_for(info.day) if f.dated]
+            notes.append(f"{day} is {info.label}: " + ", ".join(f"{label.get(f.attribute, thing)} {spoken_time(f.at_time)}" for f in changed)
+                         if changed else f"{day} is {info.label}")
+        elif info.early:
+            notes.append(f"{day} is {info.label} on the school calendar (times not known)")
+        else:
+            notes.append(f"{day} is {info.label}")
+    if notes:
+        lines.append("Heads up: " + "; ".join(notes) + ".")
+    return AboutAnswer(" ".join(lines), "about.fact")
+
+
 def _possessive(name: str) -> str:
     return f"{name}'" if name.endswith("s") else f"{name}'s"
 
@@ -105,30 +209,30 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
         return by_role
 
     who = _subject(store, q)
+    if who is None and (_BUS.search(q) or re.search(r"\bschool\b", q, re.I)):
+        # "When's the bus?": the one person who goes to school, if just one.
+        pupils = [e for e in store.entities("person") if store.related(e, "attends")]
+        who = pupils[0] if len(pupils) == 1 else None
     if who is None:
         return None
     name = "you" if who.is_me else who.name
     whose = "Your" if who.is_me else _possessive(who.name)
 
+    asked = _when(q, today)
+
     if _BUS.search(q):
         attribute = "bus_dropoff" if _AFTERNOON.search(q) else "bus_pickup"
-        facts = store.facts(who, attribute) or store.facts(who, "bus_pickup") + store.facts(who, "bus_dropoff")
-        if not facts:
-            return AboutAnswer(f"I don't have a bus time for {name} yet. Add it in about-me.toml.", "about.fact")
-        label = {"bus_pickup": "morning bus", "bus_dropoff": "afternoon bus"}
-        lines = [f"{whose} {label.get(f.attribute, 'bus')}: {_fact_line(f)}." for f in facts]
-        return AboutAnswer(" ".join(lines), "about.fact")
+        wanted = [attribute] if store.facts(who, attribute) else ["bus_pickup", "bus_dropoff"]
+        label = {"bus_pickup": f"{whose} morning bus", "bus_dropoff": f"{whose} afternoon bus"}
+        found = _school_day_answer(store, who, wanted, today, asked, label, "bus")
+        return found or AboutAnswer(f"I don't have a bus time for {name} yet. Add it in about-me.toml.", "about.fact")
 
-    if _SCHOOL_WHEN.search(q):
+    if _SCHOOL_WHEN.search(q) or (asked is not None and re.search(r"\bschool\b", q, re.I) and not _SCHOOL_WHERE.search(q)):
         wanted = ["school_end"] if re.search(r"\b(?:end|finish|out|over)\b", q, re.I) else (
             ["school_start"] if re.search(r"\b(?:start|begin)\b", q, re.I) else ["school_start", "school_end"])
-        facts = [f for a in wanted for f in store.facts(who, a)]
-        for school in store.related(who, "attends"):
-            facts += [f for a in wanted for f in store.facts(school, a)]
-        if not facts:
-            return AboutAnswer(f"I don't have school hours for {name} yet.", "about.fact")
-        words = {"school_start": "starts", "school_end": "ends"}
-        return AboutAnswer(" ".join(f"School {words[f.attribute]} {_fact_line(f)}." for f in facts), "about.fact")
+        label = {"school_start": "School starts", "school_end": "School ends"}
+        found = _school_day_answer(store, who, wanted, today, asked, label, "school")
+        return found or AboutAnswer(f"I don't have school hours for {name} yet.", "about.fact")
 
     if _SCHOOL_WHERE.search(q):
         schools = store.related(who, "attends")
@@ -206,13 +310,23 @@ def describe(store: OntologyStore, who: Entity) -> str:
 
 
 def _today(store: OntologyStore, today: date) -> AboutAnswer:
-    items = store.responsibilities(today, owner=store.me())
-    if not items:
+    from shield.ontology.reminders import plan_day
+
+    plans = plan_day(store, today)
+    if not plans:
         return AboutAnswer("Nothing from your responsibilities list is due today.", "about.today")
-    lines = []
-    for r in items:
-        when = f"{spoken_time(r.at_time)}: " if r.at_time else ""
+    lines, skipped = [], []
+    for p in plans:
+        r = p.responsibility
+        if p.skipped:
+            skipped.append(f"{r.title} ({p.skipped[0].lower() + p.skipped[1:]})")
+            continue
+        when = f"{spoken_time(p.at_time)}: " if p.at_time else ""
         for_whom = f" (for {r.for_whom})" if r.for_whom else ""
         flag = " [important]" if r.importance in ("critical", "high") else ""
-        lines.append(f"- {when}{r.title}{for_whom}{flag}")
-    return AboutAnswer("Today you're handling:\n" + "\n".join(lines), "about.today")
+        note = f" [{p.note}]" if p.note else ""
+        lines.append(f"- {when}{r.title}{for_whom}{flag}{note}")
+    text = ("Today you're handling:\n" + "\n".join(lines)) if lines else "Nothing from your responsibilities list is due today."
+    if skipped:
+        text += "\nNot today: " + "; ".join(skipped) + "."
+    return AboutAnswer(text, "about.today")

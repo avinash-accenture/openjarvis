@@ -8,6 +8,12 @@ Sam can tell your iPhone (or any browser) when:
   auto-approved reminders) don't notify you.
 - **the morning briefing is ready**, or couldn't be made. Tapping it opens
   the Briefing page.
+- **a responsibility is coming up** (10 minutes before), from your
+  [about-me](about-me.md) file: "Meet Maya at the bus, 1:35 PM (Half day)".
+  It follows that day's times and is skipped on days with no school.
+  `shield config set notifications.reminder_minutes 15` changes the lead;
+  `shield config set notifications.reminders false` turns them off.
+- **an answer Siri couldn't wait for** is ready.
 
 Timed reminders themselves already alert you through Apple Reminders.
 

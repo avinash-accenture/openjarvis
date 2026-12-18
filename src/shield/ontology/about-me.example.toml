@@ -30,15 +30,27 @@ name = "Example Elementary School"
 relation = "Child Name attends this"
 school_start = { time = "08:30", days = "Mon-Fri" }
 school_end = { time = "15:10", days = "Mon-Fri" }
+# The school's calendar as it's named in the Calendar app: on its holidays
+# and breaks, school reminders are skipped and Sam says there's no bus.
+# calendar = "Example Elementary School"
 
 [[place]]
 name = "Elm St & Main St bus stop"
 aliases = ["the bus stop"]
 
+# A [[fact]] is one thing about one person: who, attribute (from
+# `shield about vocab`), and a time (24-hour HH:MM), days, place or value.
 [[fact]]
 who = "Child Name"
 attribute = "bus_pickup"
 time = "07:42"
+days = "Mon-Fri"
+place = "Elm St & Main St bus stop"
+
+[[fact]]
+who = "Child Name"
+attribute = "bus_dropoff"
+time = "15:35"
 days = "Mon-Fri"
 place = "Elm St & Main St bus stop"
 
@@ -50,3 +62,29 @@ area = "school"
 cadence = "weekdays"
 time = "07:35"
 importance = "high"
+
+# time can follow a fact instead of a clock time: this one is always the
+# afternoon bus's time that day, so a half day moves the reminder too.
+[[responsibility]]
+title = "Meet Child Name at the bus"
+owner = "me"
+for = "Child Name"
+area = "school"
+cadence = "weekdays"
+time = "bus_dropoff"
+importance = "high"
+
+# Special days override the usual times on those dates only. A shift like
+# "-2h" moves the usual time; "13:35" sets it. no_school = true for days off.
+# [[special_day]]
+# date = "2026-12-23"
+# name = "Half day"
+# who = "Child Name"
+# bus_dropoff = "-2h"
+# school_end = "-2h"
+#
+# [[special_day]]
+# date = "2026-12-24"
+# to = "2027-01-01"
+# name = "Winter break"
+# no_school = true

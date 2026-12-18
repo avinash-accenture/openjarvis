@@ -210,3 +210,103 @@ def test_who_has_role_falls_back_to_names(store) -> None:
     found = answer("who is the kid?", WED, store)
     assert found is not None and found.text.startswith("Maya"), found
     assert answer("who's the plumber?", WED, store) is None
+
+
+# -- special days and the school calendar -------------------------------------
+
+SPECIAL = ABOUT.replace('''[[school]]
+name = "Lincoln Elementary"''', '''[[school]]
+name = "Lincoln Elementary"
+calendar = "Lincoln Elementary"''') + """
+[[special_day]]
+date = "2026-12-23"
+name = "Half day"
+who = "Maya"
+bus_dropoff = "-2h"
+school_end = "-2h"
+
+[[special_day]]
+date = "2026-12-24"
+to = "2027-01-01"
+name = "Winter break"
+no_school = true
+"""
+
+
+class _Doc:
+    def __init__(self, title, start, end, calendar="Lincoln Elementary", all_day=True):
+        self.title = title
+        self.metadata = {"start": start, "end": end, "calendar": calendar, "all_day": all_day}
+
+
+@pytest.fixture
+def special(tmp_path, monkeypatch):
+    from shield.ontology import school_days
+
+    events = [
+        _Doc("Teacher Planning Day - No School", "2027-01-04", "2027-01-05"),
+        _Doc("Early Dismissal", "2026-12-18", "2026-12-19"),
+        _Doc("No school", "2026-12-17", "2026-12-18", calendar="Someone else's calendar"),
+    ]
+    monkeypatch.setattr(school_days, "_read_calendar", lambda start, end: events)
+    school_days.clear_cache()
+    path = tmp_path / "about-me.toml"
+    path.write_text(SPECIAL)
+    s = OntologyStore(tmp_path / "ontology.db")
+    result = import_file(path, s)
+    assert not result.errors, result.errors
+    yield s
+    school_days.clear_cache()
+
+
+MON_21 = date(2026, 12, 21)
+
+
+@pytest.mark.parametrize("question,expected", [
+    # The half day: the afternoon bus and school end are 2 hours earlier.
+    ("when is Maya's bus home on the 23rd?", "Wed Dec 23 is Half day. Maya's afternoon bus Wed Dec 23: 1:35 PM, Elm & Main stop."),
+    ("when does school end on Dec 23?", "Wed Dec 23 is Half day. School ends Wed Dec 23: 1:10 PM."),
+    # The morning bus isn't changed by the half day.
+    ("what time is Maya's bus on Wednesday?", "Wed Dec 23 is Half day. Maya's morning bus Wed Dec 23: 7:42 AM"),
+    # Winter break, from the about-me file.
+    ("what time is Maya's bus on December 28?", "No school Mon Dec 28 (Winter break), so no bus."),
+    # A day off from the school's calendar.
+    ("when is the bus on Jan 4?", "No school Mon Jan 4 (Teacher Planning Day - No School), so no bus."),
+    # A normal day.
+    ("when does Maya's bus come home tomorrow?", "Maya's afternoon bus tomorrow: 3:35 PM"),
+])
+def test_special_days(special, question, expected) -> None:
+    found = answer(question, MON_21, special)
+    assert found is not None and found.text.startswith(expected), found
+
+
+def test_usual_answer_mentions_whats_coming(special) -> None:
+    found = answer("when does Maya's bus come home?", MON_21, special)
+    assert found is not None
+    assert "3:35 PM on weekdays" in found.text
+    assert "Heads up: Wed Dec 23 is Half day: Maya's afternoon bus 1:35 PM; no school Thu Dec 24 (Winter break)" in found.text
+
+
+def test_calendar_early_day_without_times(special) -> None:
+    found = answer("when does the bus come home on Friday?", date(2026, 12, 14), special)
+    # Fri Dec 18 is "Early Dismissal" on the school calendar; no times were given.
+    assert found is not None and "Early Dismissal (from the school calendar; I don't know the new times" in found.text
+    # Another calendar's "No school" doesn't count.
+    found = answer("when is Maya's bus on Thursday?", date(2026, 12, 14), special)
+    assert found is not None and "7:42 AM" in found.text
+
+
+def test_special_day_mistakes_are_explained(tmp_path) -> None:
+    from shield.ontology.importer import shift_time
+
+    assert shift_time("15:35", "-2h") == "13:35"
+    assert shift_time("15:35", "-1h30m") == "14:05"
+    assert shift_time("08:30", "+90m") == "10:00"
+    assert shift_time("15:35", "13:35") is None
+    path = tmp_path / "about-me.toml"
+    path.write_text(ABOUT + '\n[[special_day]]\ndate = "2026-12-23"\nwho = "Maya"\nbus_dropoff = "early"\n')
+    result = import_file(path, OntologyStore(tmp_path / "o.db"))
+    assert result.errors and "a shift like" in result.errors[0]
+    path.write_text(ABOUT + '\n[[special_day]]\ndate = "23/12"\nwho = "Maya"\nno_school = true\n')
+    result = import_file(path, OntologyStore(tmp_path / "o2.db"))
+    assert result.errors and "YYYY-MM-DD" in result.errors[0]
