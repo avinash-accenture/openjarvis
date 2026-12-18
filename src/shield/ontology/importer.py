@@ -111,9 +111,12 @@ def _load(store: OntologyStore, data: Dict[str, Any], result: ImportResult) -> N
     # Facts and responsibilities written on their own.
     for i, entry in enumerate(data.get("fact", []) or [], 1):
         where = f"[[fact]] #{i}"
-        who = find(str(entry.get("who", "")), where)
-        if who is not None:
-            _fact(store, who, str(entry.get("attribute", "")), entry, where, find, result)
+        # who = "Maya", or a list: who = ["me", "Jordan", "Maya"] for all three.
+        names = entry.get("who", "")
+        for name in names if isinstance(names, list) else [names]:
+            who = find(str(name), where)
+            if who is not None:
+                _fact(store, who, str(entry.get("attribute", "")), entry, where, find, result)
     for i, entry in enumerate(data.get("special_day", []) or [], 1):
         _special_day(store, entry, f"[[special_day]] #{i}", find, result)
     for i, entry in enumerate(data.get("responsibility", []) or [], 1):

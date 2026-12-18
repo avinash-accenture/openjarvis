@@ -27,6 +27,16 @@ _BIRTHDAY = re.compile(r"\bbirthday\b|\bborn\b|\bhow old\b", re.I)
 _ALLERGY = re.compile(r"\ballerg", re.I)
 # "who's the decision maker?", "who is the primary contact for the school?"
 _WHO_ROLE = re.compile(r"^who(?:'s| is)\s+(?:the|our|my)\s+(.+?)\s*\??$", re.I)
+# Simple lookups: (question words, attribute, how to say it).
+_LOOKUPS = [
+    (r"\bteacher\b", "teacher", "teacher"),
+    (r"\b(?:doctor|pediatrician|paediatrician|dentist)\b", "doctor", "doctor"),
+    (r"\bemergency\b", "emergency_contact", "emergency contact"),
+    (r"\b(?:allowed|can|may)\b.*\bpick\b.*\bup\b|\bpick-?up list\b|\bwho can collect\b", "pickup_allowed", "allowed pickups"),
+    (r"\b(?:size|sizes)\b", "size", "sizes"),
+    (r"\b(?:diet|vegetarian|vegan|eat meat|halal)\b", "diet", "diet"),
+    (r"\b(?:phone|number)\b", "phone", "phone"),
+]
 _WHO = re.compile(r"^(?:who(?:'s| is)|tell me about|what do you know about)\b", re.I)
 
 _RELATION_WORDS = {
@@ -245,6 +255,15 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
         if not facts:
             return None  # the calendar may know: let the birthday answer try
         return AboutAnswer(f"{whose} birthday: {facts[0].value}.", "about.fact")
+
+    # "When did I last see the dentist?" is for the calendar, not this table.
+    lookups = [] if re.search(r"\b(?:when|last|next|appointment|visit|saw|see)\b", q, re.I) else _LOOKUPS
+    for pattern, attribute, label in lookups:
+        if re.search(pattern, q, re.I):
+            facts = store.facts(who, attribute)
+            if not facts:
+                return AboutAnswer(f"I don't have {whose.lower() if who.is_me else whose} {label} yet. Add it in about-me.toml.", "about.fact")
+            return AboutAnswer(f"{whose} {label}: " + "; ".join(_fact_line(f) for f in facts) + ".", "about.fact")
 
     if _ALLERGY.search(q):
         facts = store.facts(who, "allergy")

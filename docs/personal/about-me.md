@@ -9,6 +9,7 @@ for. Sam then answers questions like these at once, without the model:
 - "What does my wife do?" / "What's my wife's work schedule?"
 - "Who's the decision maker?" / "Who is the primary contact for school?"
 - "When's the bus on the 23rd?" (half days and school holidays count)
+- "Who's Maya's teacher?", "What's her shoe size?", "Who can pick her up?", "Is my wife vegetarian?"
 - "Who is Jordan?" / "Is Maya allergic to anything?"
 - "What am I handling today?" / "What's on my plate today?"
 
@@ -103,6 +104,19 @@ time = "07:35"
 importance = "high"                   # critical, high, normal, low
 ```
 
+A `[[fact]]` can be for several people at once:
+
+```toml
+[[fact]]
+who = ["me", "Partner Name", "Child Name"]
+attribute = "diet"
+value = "Vegetarian, vegetarian options first"
+```
+
+Each `[[fact]]` and `[[responsibility]]` starts with its own header line
+(the name in double square brackets); without it, the next lines join the
+entry above and TOML says "Cannot overwrite a value".
+
 Any attribute can be one value or a list; each list item is kept as its
 own fact. Roles in a list also answer the other way round: "who's the
 decision maker?", "who is the primary contact for school?".
@@ -172,7 +186,8 @@ importance = "high"
 The words you can use are defined in one place: the types (person, school,
 place, organization, store, pet, vehicle), the relations and what each
 means, the attributes (role, birthday, bus and school times, work hours,
-allergy, routine...) and the areas for responsibilities. See them with:
+allergy, diet, teacher, doctor, phone, emergency contact, allowed
+pickups, sizes, routine...) and the areas for responsibilities. See them with:
 
 ```bash
 shield about vocab
