@@ -122,6 +122,17 @@ def plan_day(store: OntologyStore, day: date, events: Optional[List[Any]] = None
             if plan.note and person is not None and _near_afternoon(store, person, raw, day):
                 plan.note += ", fixed time: won't move (use time = \"bus_dropoff -10m\" to follow the bus)"
         plans.append(plan)
+    # In the order of the day, by each day's actual time (one that follows
+    # the bus is only known now). Untimed critical things lead; other
+    # untimed things come last.
+    order = {"critical": 0, "high": 1, "normal": 2, "low": 3}
+
+    def key(p: Plan) -> tuple:
+        rank = order.get(p.responsibility.importance, 2)
+        group = 1 if p.at_time else (0 if rank == 0 else 2)
+        return (group, _minutes(p.at_time) if p.at_time else rank, p.responsibility.title)
+
+    plans.sort(key=key)
     return plans
 
 
