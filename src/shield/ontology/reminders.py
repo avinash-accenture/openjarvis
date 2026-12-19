@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from shield.ontology.store import OntologyStore, Responsibility
+from shield.ontology.store import OntologyStore, Responsibility, days_match
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +71,24 @@ def _attribute_time(store: OntologyStore, person_name: str, expression: str, day
     return at, fact.dated
 
 
+def _minutes(hhmm: str) -> int:
+    h, m = (int(x) for x in hhmm.split(":"))
+    return h * 60 + m
+
+
+def _near_afternoon(store: OntologyStore, person: Any, hhmm: str, day: date) -> bool:
+    """Is a fixed time close to the usual afternoon bus / end of school (the
+    times an early dismissal moves)? A morning walk or homework isn't."""
+    from shield.ontology import school_days
+
+    for attribute in school_days.EARLY_ATTRIBUTES:
+        usual = next((f for owner in [person, *store.related(person, "attends")]
+                      for f in store.facts(owner, attribute) if f.at_time and days_match(f.days, day)), None)
+        if usual is not None and -45 <= _minutes(hhmm) - _minutes(usual.at_time) <= 15:
+            return True
+    return False
+
+
 def plan_day(store: OntologyStore, day: date, events: Optional[List[Any]] = None, owner: Optional[Any] = None) -> List[Plan]:
     """Your responsibilities (or *owner*'s) due on *day*, with that day's times."""
     from shield.ontology import school_days
@@ -101,7 +119,7 @@ def plan_day(store: OntologyStore, day: date, events: Optional[List[Any]] = None
                 plan.skipped = f"No {raw.split()[0].replace('_', ' ')} that day"
         elif raw:
             plan.at_time = raw
-            if plan.note and r.area == "school":
+            if plan.note and person is not None and _near_afternoon(store, person, raw, day):
                 plan.note += ", fixed time: won't move (use time = \"bus_dropoff -10m\" to follow the bus)"
         plans.append(plan)
     return plans
