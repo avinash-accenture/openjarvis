@@ -206,8 +206,13 @@ def test_calendar_early_dismissal_moves_times_by_the_school_shift(tmp_path, monk
     assert walk.note == "Early Dismissal for Teacher and Students (school calendar), time moved"
     assert plans["Check homework"].at_time == "15:45" and plans["Check homework"].note == ""  # not a school-area time
     s.responsibility("Walk at a fixed time", owner=s.me(), for_whom=s.resolve("Maya"), area="school", cadence="weekdays", at_time="15:17")
-    fixed = {p.responsibility.title: p for p in reminders.plan_day(s, wed)}["Walk at a fixed time"]
-    assert fixed.at_time == "15:17" and "fixed time: won't move" in fixed.note
+    s.responsibility("Morning walk", owner=s.me(), for_whom=s.resolve("Maya"), area="school", cadence="weekdays", at_time="08:21")
+    s.responsibility("Homework", owner=s.me(), for_whom=s.resolve("Maya"), area="school", cadence="weekdays", at_time="15:45")
+    day = {p.responsibility.title: p for p in reminders.plan_day(s, wed)}
+    assert day["Walk at a fixed time"].at_time == "15:17" and "fixed time: won't move" in day["Walk at a fixed time"].note
+    # The morning and later evening aren't moved by an early dismissal: no advice.
+    assert day["Morning walk"].note == "Early Dismissal for Teacher and Students (school calendar)"
+    assert day["Homework"].note == "Early Dismissal for Teacher and Students (school calendar)"
     [r] = reminders.due(s, _at(23, "13:10"), 10)
     assert r.body == "1:17 PM for Maya (Early Dismissal for Teacher and Students)"
     # The usual day is unchanged.
