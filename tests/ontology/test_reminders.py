@@ -236,3 +236,45 @@ def test_check_spots_swapped_bus_times(tmp_path, monkeypatch):
     monkeypatch.setattr(importer, "about_path", lambda: path)
     out = CliRunner().invoke(about, ["check", "--days", "1"]).output
     assert "Maya: bus_pickup (15:27) is later than bus_dropoff (08:31). They look swapped" in out
+
+
+def test_the_day_is_in_time_order(tmp_path, monkeypatch):
+    monkeypatch.setattr(school_days, "_read_calendar", lambda s, e: [])
+    school_days.clear_cache()
+    path = tmp_path / "about-me.toml"
+    path.write_text(EARLY + """
+[[responsibility]]
+title = "Pack lunch"
+owner = "me"
+for = "Maya"
+cadence = "weekdays"
+time = "08:00"
+importance = "low"
+
+[[responsibility]]
+title = "Morning walk"
+owner = "me"
+for = "Maya"
+area = "school"
+cadence = "weekdays"
+time = "08:21"
+importance = "high"
+
+[[responsibility]]
+title = "Call the plumber"
+owner = "me"
+cadence = "weekdays"
+
+[[responsibility]]
+title = "Renew passport"
+owner = "me"
+cadence = "weekdays"
+importance = "critical"
+""")
+    s = OntologyStore(tmp_path / "o.db")
+    assert not import_file(path, s).errors
+    plans = reminders.plan_day(s, _at(22, "08:00").date())
+    assert [(p.at_time, p.responsibility.title) for p in plans] == [
+        ("", "Renew passport"), ("08:00", "Pack lunch"), ("08:21", "Morning walk"), ("15:17", "Walk to the evening bus"),
+        ("15:45", "Check homework"), ("", "Call the plumber"),
+    ]
