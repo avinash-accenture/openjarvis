@@ -282,6 +282,15 @@ def lint(data: Dict[str, Any], store: OntologyStore) -> List[str]:
             warnings.append(f"{where}: {key!r} isn't used (keys: {', '.join(sorted(_FACT_KEYS))}).")
         if not entry.get("time") and not entry.get("value"):
             warnings.append(f"{where}: has neither a time nor a value.")
+    for person in store.entities("person"):
+        morning = next((f.at_time for f in store.facts(person, "bus_pickup") if f.at_time), "")
+        afternoon = next((f.at_time for f in store.facts(person, "bus_dropoff") if f.at_time), "")
+        if morning and afternoon and morning.zfill(5) > afternoon.zfill(5):
+            warnings.append(
+                f"{person.name}: bus_pickup ({morning}) is later than bus_dropoff ({afternoon}). They look swapped: "
+                "bus_pickup is the MORNING bus (picks them up for school), bus_dropoff the AFTERNOON one (drops them "
+                "home). Early dismissals move bus_dropoff."
+            )
     for i, entry in enumerate(data.get("responsibility", []) or [], 1):
         where = f"[[responsibility]] #{i} ({entry.get('title', '?')})"
         for key in sorted(set(entry) - _RESPONSIBILITY_KEYS):
