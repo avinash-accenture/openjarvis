@@ -176,9 +176,17 @@ calendar = "Example Elementary"   # as it's named in the Calendar app
 An all-day event there called "No school", "Winter break", "Holiday",
 "Closed", "Teacher planning day"... means no school: school reminders are
 skipped and Sam says there's no bus. "Half day" or "Early dismissal" is
-noted, but the calendar doesn't say the new times, so Sam warns you; add a
-`[[special_day]]` with the times. Your `[[special_day]]` entries win over
-the calendar. The calendar is read on the Mac; nothing leaves it.
+noted. The calendar doesn't say the new times, so tell SHIELD how much
+earlier school ends on those days, once, on the school:
+
+```toml
+early_dismissal = "-2h"     # moves school_end and bus_dropoff on early days
+```
+
+For a different time on one day, add a `[[special_day]]` with the times:
+your `[[special_day]]` entries win over the calendar. `shield about check`
+shows where each day's label came from: "(school calendar)" or
+"(about-me)". The calendar is read on the Mac; nothing leaves it.
 
 ## Reminders
 
@@ -193,7 +201,7 @@ owner = "me"
 for = "Child Name"
 area = "school"            # school things are skipped on days with no school
 cadence = "weekdays"       # once (with due), daily, weekdays, weekly (with days), monthly, yearly
-time = "bus_dropoff"       # that day's afternoon bus; or a clock time "15:25"
+time = "bus_dropoff -10m"  # 10 min before that day's afternoon bus; or a fixed "15:25"
 importance = "high"
 ```
 

@@ -157,7 +157,8 @@ def _school_day_answer(store: OntologyStore, who: Entity, attributes: List[str],
         info = sd.day_info(store, who, asked)
         if info.no_school:
             return AboutAnswer(f"No school {when} ({info.label}), so no {thing}.", "about.fact")
-        facts = [f for f in facts_for(asked) if f.dated or days_match(f.days, asked)]
+        facts = [f for f in (sd.time_on(store, who, a, asked, info) for a in attributes) if f is not None]
+        facts += [f for f in facts_for(asked) if not f.at_time and (f.dated or days_match(f.days, asked))]
         if not facts:
             if not facts_for(None):
                 return None
@@ -180,7 +181,7 @@ def _school_day_answer(store: OntologyStore, who: Entity, attributes: List[str],
         if info.no_school:
             notes.append(f"no school {day} ({info.label})")
         elif info.early and info.times_known:
-            changed = [f for f in facts_for(info.day) if f.dated]
+            changed = [f for f in (sd.time_on(store, who, a, info.day, info) for a in attributes) if f is not None and f.dated]
             notes.append(f"{day} is {info.label}: " + ", ".join(f"{label.get(f.attribute, thing)} {spoken_time(f.at_time)}" for f in changed)
                          if changed else f"{day} is {info.label}")
         elif info.early:

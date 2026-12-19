@@ -88,6 +88,7 @@ size          = "Clothing or shoe size (value), e.g. \"Shoes: kids 13\""
 calendar      = "A school's calendar in the Calendar app, e.g. \"Lincoln Elementary\": its holidays turn off school reminders"
 special_day   = "A day that isn't like the others: half day, early dismissal (set by [[special_day]])"
 no_school     = "No school that day: holiday, break, closure (set by [[special_day]])"
+early_dismissal = "On the school: how much earlier school ends on an early-dismissal day from its calendar, e.g. \"-2h\" (moves school_end and bus_dropoff)"
 
 # Areas group responsibilities.
 [areas]

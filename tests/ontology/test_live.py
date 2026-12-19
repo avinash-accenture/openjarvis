@@ -111,7 +111,7 @@ def test_the_template_answers_day_to_day_questions(tmp_path):
         ("who are Child Name's emergency contacts?", wed, "Child Name's emergency contact: Grandparent Name, 555-0103; Neighbour Name, 555-0104."),
         ("who can pick up the kid?", wed, "Child Name's allowed pickups: Your Name; Partner Name; Grandparent Name."),
         ("is my wife vegetarian?", wed, "Partner Name's diet: Vegetarian"),
-        ("when is the bus home today?", wed, "Today is Half day. Child Name's afternoon bus today: 1:35 PM"),
+        ("when is the bus home today?", wed, "Child Name's afternoon bus today: 3:35 PM"),
     ]:
         found = answer(question, day, s)
         assert found is not None and found.text.startswith(expected), (question, found)

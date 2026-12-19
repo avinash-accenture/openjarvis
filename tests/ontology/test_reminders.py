@@ -106,7 +106,7 @@ def test_no_school_skips_school_reminders_only(store):
     [bins] = reminders.due(store, _at(28, "18:55"), 10)  # not a school thing
     assert bins.title == "Take the bins out"
     plans = {p.responsibility.title: p for p in reminders.plan_day(store, _at(28, "08:00").date())}
-    assert plans["Meet Maya at the bus"].skipped == "No school: Winter break"
+    assert plans["Meet Maya at the bus"].skipped == "No school: Winter break (about-me)"
 
 
 def test_each_reminder_is_sent_once(store, monkeypatch, tmp_path):
@@ -137,7 +137,7 @@ def test_check_command_explains_without_loading(tmp_path, monkeypatch):
     assert "'onwer' isn't used" in out
     assert "time '9am' is neither HH:MM" in out
     assert "never comes up" in out
-    assert "Wed Dec 23:" in out and "1:35 PM: Meet Maya at the bus (for Maya)  [Half day]" in out
+    assert "Wed Dec 23:" in out and "1:35 PM: Meet Maya at the bus (for Maya)  [Half day (about-me), time moved]" in out
     assert "Looks good." in out
 
 
@@ -145,7 +145,76 @@ def test_today_uses_the_same_plan(store):
     from shield.ontology.answers import answer
 
     found = answer("what am I handling today?", _at(23, "08:00").date(), store)
-    assert "1:35 PM: Meet Maya at the bus (for Maya) [Half day]" in found.text
+    assert "1:35 PM: Meet Maya at the bus (for Maya) [Half day (about-me), time moved]" in found.text
     found = answer("what am I handling today?", _at(28, "08:00").date(), store)
     assert "7:00 PM: Take the bins out" in found.text
-    assert "Not today: Meet Maya at the bus (no school: Winter break)." in found.text
+    assert "Not today: Meet Maya at the bus (no school: Winter break (about-me))." in found.text
+
+
+EARLY = """
+[me]
+name = "Alex Example"
+
+[[person]]
+name = "Maya"
+relation = "child_of me"
+
+[[school]]
+name = "Lincoln Elementary"
+relation = "Maya attends this"
+calendar = "Lincoln Elementary"
+early_dismissal = "-2h"
+school_end = { time = "15:10", days = "Mon-Fri" }
+
+[[fact]]
+who = "Maya"
+attribute = "bus_dropoff"
+time = "15:27"
+days = "Mon-Fri"
+
+[[responsibility]]
+title = "Walk to the evening bus"
+owner = "me"
+for = "Maya"
+area = "school"
+cadence = "weekdays"
+time = "bus_dropoff -10m"
+
+[[responsibility]]
+title = "Check homework"
+owner = "me"
+for = "Maya"
+cadence = "weekdays"
+time = "15:45"
+"""
+
+
+def test_calendar_early_dismissal_moves_times_by_the_school_shift(tmp_path, monkeypatch):
+    from shield.ontology.answers import answer
+
+    monkeypatch.setattr(school_days, "_read_calendar",
+                        lambda s, e: [_Doc("Early Dismissal for Teacher and Students", "2026-12-23", "2026-12-24")])
+    school_days.clear_cache()
+    path = tmp_path / "about-me.toml"
+    path.write_text(EARLY)
+    s = OntologyStore(tmp_path / "o.db")
+    assert not import_file(path, s).errors
+    wed = _at(23, "08:00").date()
+    plans = {p.responsibility.title: p for p in reminders.plan_day(s, wed)}
+    walk = plans["Walk to the evening bus"]
+    assert walk.at_time == "13:17"
+    assert walk.note == "Early Dismissal for Teacher and Students (school calendar), time moved"
+    assert plans["Check homework"].at_time == "15:45" and plans["Check homework"].note == ""  # not a school-area time
+    s.responsibility("Walk at a fixed time", owner=s.me(), for_whom=s.resolve("Maya"), area="school", cadence="weekdays", at_time="15:17")
+    fixed = {p.responsibility.title: p for p in reminders.plan_day(s, wed)}["Walk at a fixed time"]
+    assert fixed.at_time == "15:17" and "fixed time: won't move" in fixed.note
+    [r] = reminders.due(s, _at(23, "13:10"), 10)
+    assert r.body == "1:17 PM for Maya (Early Dismissal for Teacher and Students)"
+    # The usual day is unchanged.
+    assert {p.responsibility.title: p for p in reminders.plan_day(s, _at(22, "08:00").date())}["Walk to the evening bus"].at_time == "15:17"
+    found = answer("when is the bus home on the 23rd?", _at(21, "08:00").date(), s)
+    assert found.text == ("Wed Dec 23 is Early Dismissal for Teacher and Students. "
+                          "Maya's afternoon bus Wed Dec 23: 1:27 PM.")
+    found = answer("when does school end on Dec 23?", _at(21, "08:00").date(), s)
+    assert "School ends Wed Dec 23: 1:10 PM." in found.text
+    school_days.clear_cache()

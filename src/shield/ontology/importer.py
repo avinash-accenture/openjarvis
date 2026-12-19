@@ -298,8 +298,10 @@ def lint(data: Dict[str, Any], store: OntologyStore) -> List[str]:
             warnings.append(f"{where}: days = {entry['days']!r} doesn't match any day; use Mon-Fri, Sat, Mon,Wed...")
         at = str(entry.get("time", "")).strip()
         if at and not re.fullmatch(r"\d{1,2}:\d{2}", at):
-            if at not in store.vocab.attributes:
-                warnings.append(f"{where}: time {at!r} is neither HH:MM (24-hour) nor an attribute like bus_dropoff.")
+            follows = re.match(r"^([a-z_]+)\s*([+-].*)?$", at)
+            offset_ok = follows is not None and (not follows.group(2) or shift_time("12:00", follows.group(2).replace(" ", "")) is not None)
+            if follows is None or follows.group(1) not in store.vocab.attributes or not offset_ok:
+                warnings.append(f"{where}: time {at!r} is neither HH:MM (24-hour) nor a fact like \"bus_dropoff\" or \"bus_dropoff -10m\".")
             elif not entry.get("for"):
                 warnings.append(f"{where}: time = {at!r} follows someone's {at}: say whose with for = \"...\".")
     return warnings

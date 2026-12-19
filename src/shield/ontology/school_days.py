@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from shield.ontology.store import Entity, OntologyStore
+from shield.ontology.store import Entity, Fact, OntologyStore, days_match
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,8 @@ EARLY = re.compile(
 )
 #: Attributes that don't happen on a day with no school.
 SCHOOL_ATTRIBUTES = ("bus_pickup", "bus_dropoff", "school_start", "school_end")
+#: Attributes an early dismissal moves.
+EARLY_ATTRIBUTES = ("bus_dropoff", "school_end")
 
 
 @dataclass
@@ -128,8 +130,49 @@ def calendar_day(store: OntologyStore, who: Entity, day: date, events: Optional[
         if NO_SCHOOL.search(title) and not EARLY.search(title):
             return DayInfo(day, no_school=True, label=title, source="school calendar")
         if EARLY.search(title):
-            return DayInfo(day, early=True, label=title, source="school calendar", times_known=False)
+            return DayInfo(day, early=True, label=title, source="school calendar",
+                           times_known=bool(early_shift(store, who)))
     return None
+
+
+def early_shift(store: OntologyStore, who: Entity) -> str:
+    """The school's "early_dismissal" shift, e.g. "-2h" ("" if not set)."""
+    for owner in [who, *store.related(who, "attends")]:
+        for f in store.facts(owner, "early_dismissal"):
+            if f.value.strip():
+                return f.value.strip()
+    return ""
+
+
+def time_on(store: OntologyStore, who: Entity, attribute: str, day: date,
+            info: Optional[DayInfo] = None, events: Optional[List[Any]] = None) -> Optional[Fact]:
+    """*who*'s *attribute* (with a time) on *day*: a special day's time from
+    about-me, else the usual one, moved by the school's early_dismissal
+    shift on an early day from its calendar. None if there's none that day."""
+    from shield.ontology.importer import shift_time
+
+    found: Optional[Fact] = None
+    for owner in [who, *store.related(who, "attends")]:
+        facts = [f for f in store.facts(owner, attribute, on=day) if f.at_time]
+        dated = [f for f in facts if f.dated]
+        if dated:
+            return dated[0]  # about-me's special day wins
+        usual = next((f for f in facts if days_match(f.days, day)), None)
+        if usual is not None and found is None:
+            found = usual
+    if found is None:
+        return None
+    if attribute in EARLY_ATTRIBUTES:
+        info = info or day_info(store, who, day, events)
+        shift = early_shift(store, who)
+        if info.early and info.source == "school calendar" and shift:
+            try:
+                moved = shift_time(found.at_time, shift)
+            except Exception:  # noqa: BLE001 - a shift past midnight: keep the usual time
+                moved = None
+            if moved:
+                return Fact(found.attribute, found.value, moved, "", found.place, day.isoformat(), day.isoformat())
+    return found
 
 
 def day_info(store: OntologyStore, who: Entity, day: date, events: Optional[List[Any]] = None) -> DayInfo:

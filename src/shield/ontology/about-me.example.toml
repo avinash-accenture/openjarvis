@@ -80,6 +80,9 @@ phone = "555-0110"
 # The school's calendar as it's named in your Calendar app: on its
 # holidays and breaks, school reminders are skipped and Sam says "no bus".
 # calendar = "Example Elementary School"
+# On its "Early dismissal" / "Half day" days, school ends this much earlier
+# (moves school_end and bus_dropoff, and reminders that follow them):
+early_dismissal = "-2h"
 
 [[organization]]
 name = "Example Corp"
@@ -160,8 +163,8 @@ value = "Morning coffee, no sugar"
 # owner = whose job (reminders go to your phone for yours).
 # cadence = once (with due), daily, weekdays, weekly (with days),
 #           biweekly (with due = a date it happens), monthly / yearly (with due).
-# time = "07:35", or an attribute like "bus_dropoff" to follow that day's
-#        time (a half day moves it too).
+# time = "07:35" (fixed), or "bus_dropoff" / "bus_dropoff -10m" to follow
+#        that day's bus (half days and early dismissals move it too).
 # area = school, health, finance, home, travel, work, family
 #        (school things are skipped on days with no school).
 # importance = critical, high, normal, low.
@@ -181,7 +184,7 @@ owner = "me"
 for = "Child Name"
 area = "school"
 cadence = "weekdays"
-time = "bus_dropoff"
+time = "bus_dropoff -10m"           # 10 minutes before that day's bus
 importance = "high"
 
 [[responsibility]]
@@ -260,19 +263,22 @@ importance = "high"
 # ============================================================================
 # 5. SPECIAL DAYS: half days, breaks (override the usual times on those dates)
 # ============================================================================
-# A shift like "-2h" moves the usual time; "13:35" sets it.
-# no_school = true for days off; `to` for several days. Leave who out to
-# mean everyone who goes to a school.
+# With the school's calendar named above you may not need these: its
+# holidays and early dismissals are read from the Calendar app. Add one for
+# a day the calendar doesn't have, or to set exact times. A shift like
+# "-2h" moves the usual time; "13:35" sets it. no_school = true for days
+# off; `to` for several days. Leave who out for everyone at a school.
+# These are EXAMPLES: remove the # and use your own dates.
 
-[[special_day]]
-date = "2026-12-23"
-name = "Half day"
-who = "Child Name"
-bus_dropoff = "-2h"
-school_end = "-2h"
+# [[special_day]]
+# date = "2027-02-12"
+# name = "Half day"
+# who = "Child Name"
+# bus_dropoff = "13:20"
+# school_end = "12:55"
 
-[[special_day]]
-date = "2026-12-24"
-to = "2027-01-01"
-name = "Winter break"
-no_school = true
+# [[special_day]]
+# date = "2027-04-05"
+# to = "2027-04-09"
+# name = "Spring break"
+# no_school = true
