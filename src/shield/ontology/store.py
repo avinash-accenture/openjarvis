@@ -130,6 +130,7 @@ class Responsibility:
     due: str = ""
     importance: str = "normal"
     notes: str = ""
+    place: str = ""
 
 
 @dataclass
@@ -180,6 +181,14 @@ class OntologyStore:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript((_HERE / "schema.sql").read_text(encoding="utf-8"))
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Columns added after a store was first made."""
+        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(responsibilities)")}
+        if "place_id" not in columns:
+            with self._lock, self._conn:
+                self._conn.execute("ALTER TABLE responsibilities ADD COLUMN place_id INTEGER REFERENCES entities(id) ON DELETE SET NULL")
 
     def close(self) -> None:
         self._conn.close()
@@ -264,7 +273,8 @@ class OntologyStore:
 
     def responsibility(self, title: str, *, owner: Optional[Entity] = None, for_whom: Optional[Entity] = None,
                        area: str = "", cadence: str = "once", days: str = "", at_time: str = "", due: str = "",
-                       importance: str = "normal", notes: str = "", source: str = "you") -> None:
+                       importance: str = "normal", notes: str = "", source: str = "you",
+                       place: Optional[Entity] = None) -> None:
         if area:
             area = self.vocab.check("areas", area)
         cadence = (cadence or "once").lower()
@@ -279,10 +289,10 @@ class OntologyStore:
             raise OntologyError("importance is critical, high, normal or low.")
         with self._lock, self._conn:
             self._conn.execute(
-                "INSERT INTO responsibilities (title, owner_id, for_id, area, cadence, days, at_time, due, importance, notes, source) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO responsibilities (title, owner_id, for_id, area, cadence, days, at_time, due, importance, notes, source, place_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (title, owner.id if owner else None, for_whom.id if for_whom else None, area, cadence, days,
-                 at_time, due, importance, notes, source),
+                 at_time, due, importance, notes, source, place.id if place else None),
             )
 
     def forget_source(self, source: str) -> None:
@@ -379,8 +389,9 @@ class OntologyStore:
 
     def responsibilities(self, day: Optional[date] = None, owner: Optional[Entity] = None) -> List[Responsibility]:
         rows = self._conn.execute(
-            "SELECT r.*, o.name AS owner_name, f.name AS for_name FROM responsibilities r "
+            "SELECT r.*, o.name AS owner_name, f.name AS for_name, p.name AS place_name FROM responsibilities r "
             "LEFT JOIN entities o ON o.id = r.owner_id LEFT JOIN entities f ON f.id = r.for_id "
+            "LEFT JOIN entities p ON p.id = r.place_id "
             "WHERE r.status = 'active' ORDER BY CASE r.importance WHEN 'critical' THEN 0 WHEN 'high' THEN 1 "
             "WHEN 'normal' THEN 2 ELSE 3 END, r.at_time, r.title"
         ).fetchall()
@@ -391,7 +402,8 @@ class OntologyStore:
             if day is not None and not _due_on(r, day):
                 continue
             out.append(Responsibility(int(r["id"]), r["title"], r["owner_name"] or "", r["for_name"] or "", r["area"],
-                                      r["cadence"], r["days"], r["at_time"], r["due"], r["importance"], r["notes"]))
+                                      r["cadence"], r["days"], r["at_time"], r["due"], r["importance"], r["notes"],
+                                      r["place_name"] or ""))
         return out
 
     # -- understanding text ----------------------------------------------------

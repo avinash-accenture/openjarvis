@@ -1,7 +1,8 @@
 # ruff: noqa: E501
 """Phone reminders for your timed responsibilities ("meet Maya at the bus").
 
-A responsibility's time can be a clock time ("07:35") or one of the
+A responsibility can say where (``place``); one that follows a bus time
+without a place of its own uses that bus stop. Its time can be a clock time ("07:35") or one of the
 person's facts ("bus_dropoff"): then it follows that day's time, so a half
 day's earlier bus moves the reminder too. School responsibilities are
 skipped on days with no school (about-me or the school's calendar).
@@ -47,28 +48,30 @@ class Plan:
     note: str = ""  # "Half day (about-me), time moved": for `shield about check`
     label: str = ""  # "Half day": for the phone
     skipped: str = ""  # "No school (Winter break)"
+    place: str = ""  # the responsibility's place, or the bus stop of the fact it follows
 
 
 _FOLLOWS = re.compile(r"^([a-z_]+)\s*([+-].*)?$")
 
 
 def _attribute_time(store: OntologyStore, person_name: str, expression: str, day: date,
-                    events: Optional[List[Any]] = None) -> Tuple[str, bool]:
-    """"bus_dropoff" or "bus_dropoff -10m": that day's time for *person_name*."""
+                    events: Optional[List[Any]] = None) -> Tuple[str, bool, str]:
+    """"bus_dropoff" or "bus_dropoff -10m": that day's time for *person_name*
+    (and whether it moved, and the fact's place)."""
     from shield.ontology import school_days
     from shield.ontology.importer import shift_time
 
     person = store.resolve(person_name) if person_name else None
     match = _FOLLOWS.match(expression.strip())
     if person is None or match is None:
-        return "", False
+        return "", False, ""
     fact = school_days.time_on(store, person, match.group(1), day, events=events)
     if fact is None:
-        return "", False
+        return "", False, ""
     at = fact.at_time
     if match.group(2):
         at = shift_time(at, match.group(2).replace(" ", "")) or at
-    return at, fact.dated
+    return at, fact.dated, fact.place
 
 
 def _minutes(hhmm: str) -> int:
@@ -98,7 +101,7 @@ def plan_day(store: OntologyStore, day: date, events: Optional[List[Any]] = None
     for r in store.responsibilities(day, owner=me):
         if owner is not None and not owner.is_me and r.owner != owner.name:
             continue  # someone else's: only what's theirs, not the unassigned ones
-        plan = Plan(r)
+        plan = Plan(r, place=r.place)
         raw = (r.at_time or "").strip()
         person = store.resolve(r.for_whom) if r.for_whom else None
         is_school = r.area == "school" or raw in school_days.SCHOOL_ATTRIBUTES
@@ -112,7 +115,8 @@ def plan_day(store: OntologyStore, day: date, events: Optional[List[Any]] = None
                 plan.note = f"{info.label} ({info.source})"
                 plan.label = info.label
         if raw and not _CLOCK.match(raw):
-            plan.at_time, moved = _attribute_time(store, r.for_whom, raw, day, events)
+            plan.at_time, moved, fact_place = _attribute_time(store, r.for_whom, raw, day, events)
+            plan.place = plan.place or fact_place
             if moved and plan.note:
                 plan.note += ", time moved"
             if not plan.at_time and not plan.skipped:
@@ -150,6 +154,8 @@ def due(store: OntologyStore, now: datetime, lead_minutes: int, events: Optional
             continue
         r = plan.responsibility
         body = f"{spoken_time(plan.at_time)}" + (f" for {r.for_whom}" if r.for_whom else "")
+        if plan.place:
+            body += f" at {plan.place}"
         if plan.note:
             body += f" ({plan.label or plan.note})"
         key = f"{now.date().isoformat()}|{r.title}|{plan.at_time}"

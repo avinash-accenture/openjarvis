@@ -278,3 +278,54 @@ importance = "critical"
         ("", "Renew passport"), ("08:00", "Pack lunch"), ("08:21", "Morning walk"), ("15:17", "Walk to the evening bus"),
         ("15:45", "Check homework"), ("", "Call the plumber"),
     ]
+
+
+def test_responsibility_place_shows_and_falls_back_to_the_bus_stop(tmp_path, monkeypatch):
+    from shield.cli.about_cmd import about
+    from shield.ontology import importer
+
+    monkeypatch.setattr(school_days, "_read_calendar", lambda s, e: [])
+    school_days.clear_cache()
+    path = tmp_path / "about-me.toml"
+    path.write_text(ABOUT.replace('time = "15:35"\ndays = "Mon-Fri"', 'time = "15:35"\ndays = "Mon-Fri"\nplace = "Oak Street stop"') + """
+[[place]]
+name = "Oak Street stop"
+
+[[place]]
+name = "Sunrise Dance Studio"
+
+[[responsibility]]
+title = "Dance class"
+owner = "me"
+for = "Maya"
+cadence = "weekly"
+days = "Tue"
+time = "17:00"
+place = "Sunrise Dance Studio"
+""")
+    s = OntologyStore(tmp_path / "o.db")
+    assert not import_file(path, s).errors
+    [bus] = reminders.due(s, _at(22, "15:30"), 10)
+    assert bus.body == "3:35 PM for Maya at Oak Street stop"  # no place of its own: the bus stop
+    [dance] = reminders.due(s, _at(22, "16:55"), 10)
+    assert dance.body == "5:00 PM for Maya at Sunrise Dance Studio"
+    monkeypatch.setattr(importer, "about_path", lambda: path)
+    out = CliRunner().invoke(about, ["check", "--days", "7"]).output
+    assert "Dance class (for Maya) @ Sunrise Dance Studio" in out
+
+
+def test_old_store_gets_the_place_column(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "old.db"
+    con = sqlite3.connect(db)
+    con.executescript("CREATE TABLE responsibilities (id INTEGER PRIMARY KEY, title TEXT NOT NULL, owner_id INTEGER, for_id INTEGER, "
+                      "area TEXT NOT NULL DEFAULT '', cadence TEXT NOT NULL DEFAULT 'once', days TEXT NOT NULL DEFAULT '', "
+                      "at_time TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', importance TEXT NOT NULL DEFAULT 'normal', "
+                      "status TEXT NOT NULL DEFAULT 'active', notes TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'you');"
+                      "INSERT INTO responsibilities (title) VALUES ('Old one');")
+    con.commit()
+    con.close()
+    s = OntologyStore(db)
+    [r] = s.responsibilities()
+    assert (r.title, r.place) == ("Old one", "")

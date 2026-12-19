@@ -371,6 +371,7 @@ def _today(store: OntologyStore, today: date, person: Optional[Entity] = None) -
             continue
         when = f"{spoken_time(p.at_time)}: " if p.at_time else ""
         for_whom = f" (for {r.for_whom})" if r.for_whom else ""
+        for_whom += f" at {p.place}" if p.place else ""
         flag = " [important]" if r.importance in ("critical", "high") else ""
         note = f" [{p.note}]" if p.note else ""
         lines.append(f"- {when}{r.title}{for_whom}{flag}{note}")

@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS responsibilities (
     importance TEXT NOT NULL DEFAULT 'normal', -- critical | high | normal | low
     status     TEXT NOT NULL DEFAULT 'active', -- active | paused | done
     notes      TEXT NOT NULL DEFAULT '',
-    source     TEXT NOT NULL DEFAULT 'you'
+    source     TEXT NOT NULL DEFAULT 'you',
+    place_id   INTEGER REFERENCES entities(id) ON DELETE SET NULL  -- where it happens
 );
 
 CREATE INDEX IF NOT EXISTS aliases_by_alias ON aliases(alias);

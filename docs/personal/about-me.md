@@ -118,7 +118,13 @@ area = "school"
 cadence = "weekdays"                  # once, daily, weekdays, weekly, monthly, yearly
 time = "07:35"
 importance = "high"                   # critical, high, normal, low
+place = "Elm St & Main St bus stop"   # optional: a [[place]] (or school, shop...)
 ```
+
+A responsibility's `place` shows in `shield about check`, in "what am I
+handling today?" and in the phone reminder ("7:35 AM for Child Name at Elm
+St & Main St bus stop"). One that follows a bus time (`time = "bus_dropoff
+-10m"`) and has no place of its own uses the stop from that bus fact.
 
 A `[[fact]]` can be for several people at once:
 
