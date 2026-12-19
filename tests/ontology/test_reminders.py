@@ -223,3 +223,16 @@ def test_calendar_early_dismissal_moves_times_by_the_school_shift(tmp_path, monk
     found = answer("when does school end on Dec 23?", _at(21, "08:00").date(), s)
     assert "School ends Wed Dec 23: 1:10 PM." in found.text
     school_days.clear_cache()
+
+
+def test_check_spots_swapped_bus_times(tmp_path, monkeypatch):
+    from shield.cli.about_cmd import about
+    from shield.ontology import importer
+
+    swapped = EARLY.replace('attribute = "bus_dropoff"\ntime = "15:27"', 'attribute = "bus_pickup"\ntime = "15:27"') + \
+        '\n[[fact]]\nwho = "Maya"\nattribute = "bus_dropoff"\ntime = "08:31"\ndays = "Mon-Fri"\n'
+    path = tmp_path / "about-me.toml"
+    path.write_text(swapped)
+    monkeypatch.setattr(importer, "about_path", lambda: path)
+    out = CliRunner().invoke(about, ["check", "--days", "1"]).output
+    assert "Maya: bus_pickup (15:27) is later than bus_dropoff (08:31). They look swapped" in out
