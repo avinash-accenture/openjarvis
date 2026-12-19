@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from shield.ontology.store import OntologyStore, Responsibility, days_match
+from shield.ontology.store import OntologyStore, Responsibility
 
 logger = logging.getLogger(__name__)
 
@@ -44,20 +44,31 @@ class Plan:
 
     responsibility: Responsibility
     at_time: str = ""  # "13:35"; "" = no time that day
-    note: str = ""  # "Half day"
+    note: str = ""  # "Half day (about-me), time moved": for `shield about check`
+    label: str = ""  # "Half day": for the phone
     skipped: str = ""  # "No school (Winter break)"
 
 
-def _attribute_time(store: OntologyStore, person_name: str, attribute: str, day: date) -> Tuple[str, bool]:
+_FOLLOWS = re.compile(r"^([a-z_]+)\s*([+-].*)?$")
+
+
+def _attribute_time(store: OntologyStore, person_name: str, expression: str, day: date,
+                    events: Optional[List[Any]] = None) -> Tuple[str, bool]:
+    """"bus_dropoff" or "bus_dropoff -10m": that day's time for *person_name*."""
+    from shield.ontology import school_days
+    from shield.ontology.importer import shift_time
+
     person = store.resolve(person_name) if person_name else None
-    if person is None:
+    match = _FOLLOWS.match(expression.strip())
+    if person is None or match is None:
         return "", False
-    owners = [person, *store.related(person, "attends")]
-    for owner in owners:
-        for fact in store.facts(owner, attribute, on=day):
-            if fact.at_time and (fact.dated or days_match(fact.days, day)):
-                return fact.at_time, fact.dated
-    return "", False
+    fact = school_days.time_on(store, person, match.group(1), day, events=events)
+    if fact is None:
+        return "", False
+    at = fact.at_time
+    if match.group(2):
+        at = shift_time(at, match.group(2).replace(" ", "")) or at
+    return at, fact.dated
 
 
 def plan_day(store: OntologyStore, day: date, events: Optional[List[Any]] = None, owner: Optional[Any] = None) -> List[Plan]:
@@ -73,18 +84,25 @@ def plan_day(store: OntologyStore, day: date, events: Optional[List[Any]] = None
         raw = (r.at_time or "").strip()
         person = store.resolve(r.for_whom) if r.for_whom else None
         is_school = r.area == "school" or raw in school_days.SCHOOL_ATTRIBUTES
+        follows = _FOLLOWS.match(raw)
+        is_school = is_school or bool(follows and follows.group(1) in school_days.SCHOOL_ATTRIBUTES)
         if person is not None and is_school:
             info = school_days.day_info(store, person, day, events)
             if info.no_school:
-                plan.skipped = f"No school: {info.label}"
+                plan.skipped = f"No school: {info.label} ({info.source})"
             elif info.special:
-                plan.note = info.label
+                plan.note = f"{info.label} ({info.source})"
+                plan.label = info.label
         if raw and not _CLOCK.match(raw):
-            plan.at_time, moved = _attribute_time(store, r.for_whom, raw, day)
+            plan.at_time, moved = _attribute_time(store, r.for_whom, raw, day, events)
+            if moved and plan.note:
+                plan.note += ", time moved"
             if not plan.at_time and not plan.skipped:
-                plan.skipped = f"No {raw.replace('_', ' ')} that day"
+                plan.skipped = f"No {raw.split()[0].replace('_', ' ')} that day"
         elif raw:
             plan.at_time = raw
+            if plan.note and r.area == "school":
+                plan.note += ", fixed time: won't move (use time = \"bus_dropoff -10m\" to follow the bus)"
         plans.append(plan)
     return plans
 
@@ -104,7 +122,7 @@ def due(store: OntologyStore, now: datetime, lead_minutes: int, events: Optional
         r = plan.responsibility
         body = f"{spoken_time(plan.at_time)}" + (f" for {r.for_whom}" if r.for_whom else "")
         if plan.note:
-            body += f" ({plan.note})"
+            body += f" ({plan.label or plan.note})"
         key = f"{now.date().isoformat()}|{r.title}|{plan.at_time}"
         out.append(Reminder(key, at, r.title, body))
     return out
