@@ -163,6 +163,7 @@ def check(days: int) -> None:
                     when = spoken_time(p.at_time) if p.at_time else "any time"
                     extra = f"  [skipped: {p.skipped}]" if p.skipped else (f"  [{p.note}]" if p.note else "")
                     for_whom = f" (for {r.for_whom})" if r.for_whom else ""
+                    for_whom += f" @ {p.place}" if p.place else ""
                     click.echo(f"    {when}: {r.title}{for_whom}{extra}")
         if not result.errors:
             click.echo("\nLooks good. It's picked up each time you save (or now: shield about import).")

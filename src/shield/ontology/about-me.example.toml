@@ -168,6 +168,9 @@ value = "Morning coffee, no sugar"
 # area = school, health, finance, home, travel, work, family
 #        (school things are skipped on days with no school).
 # importance = critical, high, normal, low.
+# place = one of your places, schools, shops or organisations: shown in
+#         `shield about check`, today's list and the phone reminder. One that
+#         follows a bus time and has no place uses that bus fact's stop.
 
 [[responsibility]]
 title = "Walk Child Name to the morning bus"
@@ -211,6 +214,7 @@ area = "family"
 cadence = "weekly"
 days = "Wed"
 time = "16:40"
+place = "Sunrise Dance Studio"
 
 [[responsibility]]
 title = "Costco run"

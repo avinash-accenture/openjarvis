@@ -123,12 +123,14 @@ def _load(store: OntologyStore, data: Dict[str, Any], result: ImportResult) -> N
         where = f"[[responsibility]] #{i}"
         owner = find(str(entry["owner"]), where) if entry.get("owner") else None
         for_whom = find(str(entry["for"]), where) if entry.get("for") else None
+        place = find(str(entry["place"]), where) if entry.get("place") else None
         try:
             store.responsibility(
                 str(entry.get("title", "")).strip() or "(untitled)", owner=owner, for_whom=for_whom,
                 area=str(entry.get("area", "")), cadence=str(entry.get("cadence", "once")),
                 days=str(entry.get("days", "")), at_time=str(entry.get("time", "")), due=str(entry.get("due", "")),
                 importance=str(entry.get("importance", "normal")), notes=str(entry.get("notes", "")), source=SOURCE,
+                place=place,
             )
             result.responsibilities += 1
         except OntologyError as exc:
@@ -265,7 +267,7 @@ def import_file(path: Optional[Path] = None, store: Optional[OntologyStore] = No
 # -- shield about check ---------------------------------------------------------
 
 _FACT_KEYS = {"who", "attribute", "value", "time", "days", "place", "notes"}
-_RESPONSIBILITY_KEYS = {"title", "owner", "for", "area", "cadence", "days", "time", "due", "importance", "notes"}
+_RESPONSIBILITY_KEYS = {"title", "owner", "for", "area", "cadence", "days", "time", "due", "importance", "place", "notes"}
 
 
 def lint(data: Dict[str, Any], store: OntologyStore) -> List[str]:
