@@ -266,7 +266,7 @@ def classify(
 
     if weather_plans.wants_weather(q) and not fp._MAIL_WORDS.search(lowered):
         return Route("weather.day")
-    if fp._MAIL_WORDS.search(lowered):
+    if fp._MAIL_WORDS.search(lowered) or fp._SENT_ASK.search(lowered):
         return _mail(q) or _model_route(q, "mail question the fast path doesn't know")
     if re.search(r"\b(birthdays?|bday|anniversar(y|ies)|born)\b", lowered):
         return Route("calendar.special")

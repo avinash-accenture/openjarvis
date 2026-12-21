@@ -29,7 +29,7 @@ _LEAD = re.compile(
     r"how much is|work out|solve|tell me)?\s*",
     re.IGNORECASE,
 )
-_PERCENT_OF = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent)\s*of\s*(\d+(?:\.\d+)?)", re.I)
+_PERCENT_OF = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent)\s*(?:tip\s+)?(?:of|on|for)\s*\$?(\d+(?:\.\d+)?)", re.I)
 _SQRT = re.compile(r"(?:the\s+)?square root of\s*(\d+(?:\.\d+)?)", re.I)
 _ALLOWED = re.compile(r"^[\d\s.+\-*/%()]+$")
 

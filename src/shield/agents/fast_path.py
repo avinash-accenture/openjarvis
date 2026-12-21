@@ -56,9 +56,12 @@ _MONTHS = {
 }
 _CALENDAR_WORDS = re.compile(
     r"\b(calendar|events?|schedule|agenda|meetings?|appointments?|plans?|"
-    r"busy|free|what do i have|what have i got|what'?s on)\b"
+    r"busy|free|what do i have|what have i got|what'?s on|"
+    r"(?:do|did) i have anything|have i got anything|anything on)\b"
 )
 _MAIL_WORDS = re.compile(r"\b(e-?mails?|mails?|messages?|inbox)\b")
+# "What did I send to Priya?", "did I reply to ...": mail without a mail word.
+_SENT_ASK = re.compile(r"\b(?:what|did|have)\s+(?:did\s+)?i\s+(?:send|sent|email|emailed|reply|replied|respond|responded)\b")
 
 
 @dataclass
@@ -129,6 +132,18 @@ def date_range(question: str, today: date) -> Optional[Tuple[date, date, str]]:
             delta = 7
         d = today + timedelta(days=delta)
         return d, d, "today" if delta == 0 else f"on {_day_label(d)}"
+    # "on the 24th": the next 24th, this month or the next.
+    match = re.search(r"\b(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)\b", q)
+    if match:
+        number = int(match.group(1))
+        for ahead in (0, 1, 2):
+            year, month = today.year + (today.month - 1 + ahead) // 12, (today.month - 1 + ahead) % 12 + 1
+            try:
+                d = date(year, month, number)
+            except ValueError:
+                continue
+            if d >= today:
+                return d, d, f"on {_day_label(d)}"
     return None
 
 
@@ -344,11 +359,11 @@ _LATEST = re.compile(
 )
 _UNREAD = re.compile(
     r"\bunread\b.*?\b(?:e-?mails?|mails?|messages?)\b(?:\s+from\s+(?P<who>[\w .&'’@-]+?))?"
-    r"(?:\s+(?:in|on|at)\s+(?:my\s+|the\s+)?[\w .'’-]+?)?\s*\??$"
+    r"(?:\s+(?:in|on|at)\s+(?:my\s+|the\s+)?[\w .'’-]+?)?(?:\s+(?:do|have)\s+i\s+(?:have|got))?\s*\??$"
 )
 _ABOUT = re.compile(
-    r"\b(?:find|search(?: for)?|look for|show(?: me)?|any)\s+(?:my\s+)?(?:e-?mails?|mails?|messages?)\s+"
-    r"(?:about|regarding|re|on|mentioning)\s+(?P<topic>.+?)\s*\??$"
+    r"\b(?:find|search(?: for)?|look for|show(?: me)?|any)\s+(?:my\s+|in\s+my\s+)?(?:e-?mails?|mails?|messages?|inbox)\s+"
+    r"(?:about|regarding|re|on|mentioning|for)\s+(?P<topic>.+?)\s*\??$"
 )
 
 
@@ -533,11 +548,11 @@ def _mail_answer(
 
 
 _SENT = re.compile(
-    r"\b(?:sent|i (?:sent|wrote|emailed|mailed)|i replied|my (?:last |latest )?reply)\b"
+    r"\b(?:sent|i (?:sent|send|wrote|emailed|mailed)|i (?:replied|reply|respond|responded)|my (?:last |latest )?reply)\b"
 )
 _LATEST_WORD = re.compile(r"\b(?:latest|last|most recent|newest|recent)\b")
 _TO = re.compile(
-    r"\b(?:sent|wrote|emailed|mailed|replied)\s+(?:an?\s+|the\s+)?(?:e-?mail\s+|message\s+)?to\s+"
+    r"\b(?:sent|send|wrote|emailed|mailed|replied|reply)\s+(?:an?\s+|the\s+)?(?:e-?mail\s+|message\s+)?to\s+"
     r"(?P<who>[\w .&'’@-]+?)\s*(?:\?|$|\bfrom\b|\bin\b|\bon\b|\bon my\b|\babout\b|\busing\b)"
     r"|\bto\s+(?P<who2>[\w .&'’@-]+?)\s*(?:\?|$|\bfrom\b|\bin\b|\babout\b)"
 )
@@ -609,6 +624,8 @@ def _sent_answer(question: str, account: Optional[str]) -> FastAnswer:
     match = _TO.search(q)
     who = ((match.group("who") or match.group("who2")) if match else "") or ""
     who = who.strip(" .?'’")
+    # "the landlord's email" -> "landlord"
+    who = re.sub(r"^(?:the|my)\s+|(?:'s|’s)?\s+(?:e-?mail|message|mail)s?$", "", who).strip()
     if account and _covers(who, account):
         who = ""
     refs = search_sent(account=account or "", to=who, limit=1)
@@ -677,7 +694,7 @@ _REMEMBER_THAT = re.compile(
     re.IGNORECASE,
 )
 _RECALL = re.compile(
-    r"^(?:what|anything)\s+(?:else\s+)?(?:do|did|have)\s+you\s+"
+    r"^(?:what|anything)\s+(?:else\s+)?(?:(?:do|did|have)\s+)?you\s+"
     r"(?:remember|know|remembered|noted)(?:ed)?"
     r"(?:\s+(?:about|on|regarding)\s+(?P<topic>.+?))?\s*\??$",
     re.IGNORECASE,
@@ -995,7 +1012,8 @@ def _auto_approve_reminder(action_id: str) -> Optional[str]:
 _ACTION_COMMAND = re.compile(
     r"^(?:hey\s+\w+[,\s]+)?(?:please\s+|can you\s+|could you\s+|would you\s+|"
     r"will you\s+|i want you to\s+|i need you to\s+|help me\s+|go ahead and\s+)?"
-    r"(?:send|reply|respond|draft|write|compose|forward|schedule|book|add|create|"
+    r"(?:send|reply|respond|draft|write\s+(?:to|back|an?\s+(?:e-?mail|message|reply)|the\s+(?:e-?mail|reply|message))|"
+    r"compose|forward|schedule|book|add|create|"
     r"put|set up|invite|remind|move|reschedule|change|update|rename|cancel|"
     r"postpone|email|mail)\b"
 )
@@ -1043,7 +1061,7 @@ def answer(
 
         if weather_plans.wants_weather(q) and not _MAIL_WORDS.search(lowered):
             return weather_plans.answer(q, today, FastAnswer)
-        if _MAIL_WORDS.search(lowered):
+        if _MAIL_WORDS.search(lowered) or _SENT_ASK.search(lowered):
             return _mail_answer(q, summarize, now)
         if re.search(r"\b(birthdays?|bday|anniversar(y|ies)|born)\b", lowered):
             return _special_answer(q)

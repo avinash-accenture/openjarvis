@@ -58,5 +58,6 @@ shield config set router.trace false
 ## The test set
 
 `tests/router/requests.toml` holds over 200 realistic requests and the
-intent each should get. Requests that don't route as they should yet are
-listed as known gaps in `tests/router/test_router.py`, each with the reason.
+intent each should get. All of them route correctly now; a request that
+doesn't yet goes in `GAPS` in `tests/router/test_router.py`, with the reason.
+Your own misses (`shield router misses`) are the best source of new ones.

@@ -21,7 +21,8 @@ EMAIL_READING_TOOLS = frozenset(
 ACTION_REQUEST = re.compile(
     r"\b(send|reply|respond|draft|compose|forward|schedule|book|invite|"
     r"remind|reminder|add|create|put|set ?up|move|reschedule|postpone|"
-    r"cancel|change|update|rename|write (?:an?|the|back)|write to)\b"
+    r"cancel|change|update|rename|write back|write to|"
+    r"write (?:an?|the) (?:e-?mail|message|reply|note to|letter to))\b"
     r"|^(?:please\s+|can you\s+|could you\s+|would you\s+)?e-?mail\b"
     r"|\b(?:can|could|would|will) you\s+e-?mail\b",
     re.IGNORECASE,

@@ -19,29 +19,7 @@ CASES = tomllib.loads((Path(__file__).parent / "requests.toml").read_text())["ca
 ALL = [(intent, text) for intent, texts in CASES.items() for text in texts]
 
 #: Known misroutes: (text, what it should be, why it isn't yet).
-GAPS: dict = {
-    # Lists: ticking phrases the patterns don't know.
-    "got the milk": "lists.tick: 'got the X' isn't a tick pattern",
-    "bought rice at Costco": "lists.tick: 'bought X at <shop>' isn't a tick pattern",
-    # Memory and reminders.
-    "anything else you remember?": "memory.recall: needs 'do you' in the pattern",
-    "remind me to take the bins out tonight at 8": "reminder.create: 'tonight at 8' isn't parsed",
-    # Calendar dates.
-    "do I have anything tomorrow?": "calendar.query: 'anything' isn't a calendar word",
-    "what plans do I have on the 24th": "calendar.query: 'the 24th' isn't a date range",
-    # Mail patterns.
-    "what did I send to Priya": "mail.sent: 'send' isn't a mail word",
-    "did I reply to the landlord's email": "mail.sent: 'did I reply' isn't a sent pattern",
-    "how many unread messages do I have": "mail.unread: the pattern needs the sentence to end",
-    "search my email for the electricity bill": "mail.about: 'for' isn't an about-word",
-    "what's 18% tip on 64": "math: 'tip on' isn't understood",
-    # The model's tool filter: wrong tools cost prompt tokens (time).
-    "who wrote Pride and Prejudice": "general.chat: 'wrote' pulls in the mail tools",
-    "give me a recipe for dal": "general.chat: 'me' pulls in every personal tool",
-    "write a haiku about winter": "general.chat: 'write' reads as an action",
-    # Personal questions sent to the quick model WITHOUT your data: wrong answers.
-    "what did Priya say about the party?": "personal.ask: no personal word, so no mail tools",
-}
+GAPS: dict = {}
 
 
 ABOUT = """

@@ -49,7 +49,7 @@ _TICK = re.compile(
     re.I,
 )
 _BOUGHT = re.compile(
-    r"^(?:i|we)\s+(?:just\s+|already\s+)?(?:bought|got|picked up|grabbed|purchased)\s+(?P<items>.+?)"
+    r"^(?:(?:i|we)\s+)?(?:just\s+|already\s+)?(?:bought|got|picked up|grabbed|purchased)\s+(?P<items>.+?)"
     r"(?:\s+(?:from|at)\s+" + _LIST + r")?" + _END,
     re.I,
 )

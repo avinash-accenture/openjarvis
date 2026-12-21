@@ -257,6 +257,7 @@
   "what does API stand for",
   "write a haiku about winter",
   "what is a Roth IRA",
+  "tell me a joke",
 ]
 "personal.ask" = [
   "who did I meet with last Tuesday?",
@@ -264,5 +265,4 @@
   "what did Priya say about the party?",
   "when did I last see the dentist?",
   "how much did I spend at Costco this month",
-  "tell me a joke",
 ]

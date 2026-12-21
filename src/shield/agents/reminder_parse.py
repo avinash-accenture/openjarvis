@@ -93,6 +93,9 @@ def parse(question: str, now: datetime) -> Optional[ParsedReminder]:
             used.append(weekday.span())
         clock_match = _AT.search(rest)
         clock = _clock(clock_match) if clock_match else None
+        if (clock is not None and clock.hour < 12 and clock_match and not (clock_match.group("ap") or clock_match.group("ap2"))
+                and re.search(r"\b(?:tonight|this evening|in the evening|this afternoon|in the afternoon)\b", lowered)):
+            clock = time(clock.hour + 12, clock.minute)  # "tonight at 8" is 8 pm
         if clock_match:
             if clock is None:
                 return None

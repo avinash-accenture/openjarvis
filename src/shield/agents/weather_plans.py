@@ -47,8 +47,13 @@ _NOT_PLACES = {
 }
 
 
+# "Write a haiku about rain" is writing, not a forecast question.
+_CREATIVE = re.compile(r"^(?:please\s+|can you\s+|could you\s+)?(?:write|compose|make up)\b"
+                       r"|\b(?:poem|haiku|story|song|limerick|joke|essay)\b", re.I)
+
+
 def wants_weather(question: str) -> bool:
-    return bool(WEATHER_WORDS.search(question))
+    return bool(WEATHER_WORDS.search(question)) and not _CREATIVE.search(question)
 
 
 def _place_from_question(question: str) -> Optional[str]:

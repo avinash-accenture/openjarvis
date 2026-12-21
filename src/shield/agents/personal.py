@@ -27,8 +27,12 @@ _CALENDAR_TOOLS = frozenset(
     {"get_calendar_events", "search_calendar", "get_upcoming_special_dates"}
 )
 _MAIL_WORDS = re.compile(
-    r"\b(e-?mails?|mails?|inbox|messages?|sent|wrote|newsletter|receipt|"
-    r"order|invoice|reply|thread|unread)\b",
+    r"\b(e-?mails?|mails?|inbox|messages?|sent|(?:i|we|you|they|he|she) wrote|"
+    r"newsletter|receipt|order|invoice|reply|thread|unread)\b"
+    # "What did Priya say about the party?": someone's message, by name.
+    r"|\b(?:what did|did|has)\s+(?!(?:you|i|we|he|she|they|it|that|this)\b)"
+    r"[a-z][\w'’-]+\s+(?:say|said|write|written|reply|replied|mention|mentioned|"
+    r"email|emailed|send|sent)\b",
     re.IGNORECASE,
 )
 _CALENDAR_WORDS = re.compile(
@@ -51,7 +55,13 @@ _RECALL_WORDS = re.compile(
     r"i prefer|who is|who's)\b",
     re.IGNORECASE,
 )
-_FIRST_PERSON = re.compile(r"\b(i|me|my|mine|we|our|us)\b", re.IGNORECASE)
+# "me" after give/tell/show/teach is just asking ("give me a recipe"),
+# not about your own data.
+_FIRST_PERSON = re.compile(
+    r"\b(i|my|mine|we|our|us)\b"
+    r"|(?<!give )(?<!tell )(?<!show )(?<!teach )(?<!help )\bme\b",
+    re.IGNORECASE,
+)
 
 
 def _route_quietly(text: str, now: Any) -> Any:
