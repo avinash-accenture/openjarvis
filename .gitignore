@@ -41,3 +41,8 @@ target/
 .idea/
 .vscode/
 *.swp
+
+# Your own about-me data stays in ~/.shield on the Mac, never in the repo
+# (the template is src/shield/ontology/about-me.example.toml).
+about-me.toml
+ontology.db

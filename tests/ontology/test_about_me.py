@@ -181,7 +181,12 @@ def test_template_imports_and_cli(tmp_path, monkeypatch) -> None:
     assert "Child Name" in runner.invoke(about, ["show"]).output
     assert "spouse_of" in runner.invoke(about, ["vocab"]).output
     template = Path(__file__).parents[2] / "src/shield/ontology/about-me.example.toml"
-    assert "PartnerName" not in template.read_text() and "ChildName" not in template.read_text()
+    import tomllib
+
+    # The template holds placeholders only: no real family names.
+    data = tomllib.loads(template.read_text())
+    people = [data["me"]["name"]] + [p["name"] for p in data.get("person", [])]
+    assert set(people) <= {"Your Name", "Partner Name", "Child Name", "Grandparent Name"}, people
 
 
 def test_router_and_fast_path(store, monkeypatch) -> None:
