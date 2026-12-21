@@ -138,3 +138,17 @@ def test_marked_loaded_but_empty_table_is_loaded_again(tmp_path, monkeypatch):
     assert not get_store().entities()
     assert live.refresh(force=True, notify=False) == "loaded"
     assert [e.name for e in get_store().entities()] == ["Alex Example"]
+
+
+def test_a_failed_version_is_retried_after_the_vocabulary_changes(tmp_path, monkeypatch):
+    from shield.ontology import live
+    from shield.ontology.importer import about_path
+    from shield.ontology.store import get_store
+
+    monkeypatch.setenv("SHIELD_HOME", str(tmp_path))
+    about_path().write_text('[me]\nname = "Alex Example"\nfavourite_colour = "green"\n')
+    assert live.refresh(force=True, notify=False) == "error"  # not a known word
+    assert live.refresh(force=True, notify=False) == "error"  # same file, same words: not retried
+    (tmp_path / "vocabulary.toml").write_text('[attributes]\nfavourite_colour = "A colour they like"\n')
+    assert live.refresh(force=True, notify=False) == "loaded"  # the word is known now
+    assert [e.name for e in get_store().entities()] == ["Alex Example"]

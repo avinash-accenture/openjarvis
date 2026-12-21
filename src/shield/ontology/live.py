@@ -141,13 +141,14 @@ def _reload(path: Path, notify: bool) -> str:
     state = read_state()
     if state.get("loaded") == digest and _table_filled():
         return "current"
-    if state.get("error_for") == digest:
-        return "error"
+    tried = _attempt_key(data)
+    if state.get("error_for") == tried:
+        return "error"  # this exact file already failed with this vocabulary and code
     # Changed, or marked loaded while the table is empty (a new or replaced
     # ontology.db): load it.
     result = import_file(path)
     if result.errors:
-        state.update({"error_for": digest, "errors": result.errors[:10],
+        state.update({"error_for": tried, "errors": result.errors[:10],
                       "error_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
         _write_state(state)
         logger.warning("about-me.toml not loaded (the previous version stays in use): %s", result.errors[0])
@@ -159,6 +160,23 @@ def _reload(path: Path, notify: bool) -> str:
     logger.info("about-me.toml reloaded: %d people/places, %d facts, %d responsibilities",
                 result.entities, result.facts, result.responsibilities)
     return "loaded"
+
+
+def _attempt_key(data: bytes) -> str:
+    """The file together with the vocabulary and SHIELD's code: a version
+    that failed is tried again once any of them changes (a new word added,
+    or a git pull that taught SHIELD the word)."""
+    from shield.core.code_version import fingerprint
+    from shield.core.paths import get_config_dir
+
+    parts = [data]
+    for path in (Path(__file__).with_name("vocabulary.toml"), get_config_dir() / "vocabulary.toml"):
+        try:
+            parts.append(path.read_bytes())
+        except OSError:
+            parts.append(b"")
+    parts.append(fingerprint().encode())
+    return _digest(b"\0".join(parts))
 
 
 def _table_filled() -> bool:

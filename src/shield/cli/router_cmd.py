@@ -18,8 +18,10 @@ def router() -> None:
 @click.argument("text", nargs=-1, required=True)
 def explain(text: tuple) -> None:
     """Which intent and tier a request gets (nothing is carried out)."""
+    from shield.ontology.live import refresh
     from shield.router import classify
 
+    refresh(force=True, notify=False)  # route with the current about-me.toml
     route = classify(" ".join(text))
     info = route.info
     tier = {0: "0 (plain code, no model)", 1: "1 (one narrow model call)",
@@ -73,6 +75,17 @@ def _explain_about(question: str) -> None:
             return
         names = [e.name for e in store.mentioned(question)]
         click.echo(f"About-me: checked first; recognised: {', '.join(names) if names else 'no one by name'}")
+        from shield.ontology import changes
+
+        change = changes.parse(question, today_local(), store)
+        if change is not None:
+            if change.block:
+                click.echo(f"          a change, proposed for your approval: {change.description}")
+                for line in change.block.splitlines():
+                    click.echo(f"            {line}")
+            else:
+                click.echo(f"          a change it won't guess: {change.reply}")
+            return
         found = answer(question, today_local(), store)
         if found is None:
             click.echo("          no answer there, so it went on to the next step")
