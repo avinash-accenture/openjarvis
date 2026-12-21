@@ -67,6 +67,9 @@ def _store():
     ("Maya has no school from Jan 4 to Jan 6", "No school for Maya Q Example from Mon Jan 4 to Wed Jan 6", ['to = "2027-01-06"']),
     ("Wednesday is a half day", "Half day for Maya Q Example on Wed Dec 23: school and the afternoon bus 2h earlier", ['bus_dropoff = "-2h"', 'school_end = "-2h"']),
     ("Maya's afternoon bus is 20 minutes late all next week", "Maya Q Example's afternoon bus 20 minutes late from Mon Dec 28 to Fri Jan 1", ['bus_dropoff = "+20m"']),
+    ("Maya's afternoon bus is twenty minutes late tomorrow.", "Maya Q Example's afternoon bus 20 minutes late on Tue Dec 22", ['bus_dropoff = "+20m"']),
+    ("The afternoon bus for Maya is running late by half an hour tomorrow", "Maya Q Example's afternoon bus 30 minutes late on Tue Dec 22", ['bus_dropoff = "+30m"']),
+    ("no school on January the eighth", "No school for Maya Q Example on Fri Jan 8", ['date = "2027-01-08"']),
     ("Sam, remember that Maya's teacher is Ms. Lee", "Maya Q Example's teacher: Ms. Lee", ['attribute = "teacher"', 'value = "Ms. Lee"']),
     ("Maya is allergic to kiwi", "Maya Q Example's allergy: kiwi", ['attribute = "allergy"']),
 ])
@@ -83,6 +86,7 @@ def test_sentences_become_additions(home, said, description, lines):
     ("Maya's diet is vegan", "Change it there"),
     ("dance class moved to Saturdays", 'change "Drive Maya to dance class" in about-me.toml (line'),
     ("Maya's bus is now at 7:50", "change the bus time"),
+    ("the bus is super late, ugh", "I couldn't read that change"),
 ])
 def test_what_it_wont_guess(home, said, reply):
     found = changes.parse(said, TODAY, _store())

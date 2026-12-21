@@ -48,9 +48,39 @@ _NO_SCHOOL = re.compile(r"\bno school\b|\bschool(?:'s|\s+is)\s+(?:closed|off|out
 _HALF_DAY = re.compile(r"\b(?:half[- ]day|early dismissal|early release|ends? early|out early|gets? out early)\b", re.I)
 _BUS_SHIFT = re.compile(
     r"\bbus\b.*?\b(?:is\s+|will be\s+|runs?\s+|running\s+|comes?\s+)?(?P<n>\d+)\s*(?:minutes?|mins?)\s+(?P<dir>late|later|early|earlier)\b"
-    r"|\b(?P<n2>\d+)\s*(?:minutes?|mins?)\s+(?P<dir2>late|later|early|earlier)\b.*?\bbus\b",
+    r"|\b(?P<n2>\d+)\s*(?:minutes?|mins?)\s+(?P<dir2>late|later|early|earlier)\b.*?\bbus\b"
+    r"|\bbus\b.*?\b(?P<dir3>late|early)\s+by\s+(?P<n3>\d+)\s*(?:minutes?|mins?)\b",
     re.I,
 )
+_UNITS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+          "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+          "seventeen": 17, "eighteen": 18, "nineteen": 19}
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60}
+
+
+def _digits(text: str) -> str:
+    """Speech-to-text writes numbers as words: "twenty five minutes" -> "25
+    minutes", "half an hour" -> "30 minutes", "an hour" -> "60 minutes"."""
+    ordinals = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8,
+                "ninth": 9, "tenth": 10, "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14,
+                "fifteenth": 15, "sixteenth": 16, "seventeenth": 17, "eighteenth": 18, "nineteenth": 19}
+    # "the twenty fourth" -> "the 24th"; "the third" -> "the 3rd" (dates).
+    text = re.sub(r"\b(twenty|thirty)[\s-]+(" + "|".join(list(ordinals)[:9]) + r")\b",
+                  lambda m: f"{_TENS[m.group(1).lower()] + ordinals[m.group(2).lower()]}th", text, flags=re.I)
+    text = re.sub(r"\btwentieth\b", "20th", text, flags=re.I)
+    text = re.sub(r"\bthirtieth\b", "30th", text, flags=re.I)
+    text = re.sub(r"\b(the|on)\s+(" + "|".join(ordinals) + r")\b",
+                  lambda m: f"{m.group(1)} {ordinals[m.group(2).lower()]}th", text, flags=re.I)
+    text = re.sub(r"\bhalf an? hour\b", "30 minutes", text, flags=re.I)
+    text = re.sub(r"\b(?:an|one) hour\b", "60 minutes", text, flags=re.I)
+
+    def tens(m: re.Match) -> str:
+        return str(_TENS[m.group(1).lower()] + (_UNITS.get((m.group(2) or "").lower(), 0)))
+
+    text = re.sub(r"\b(" + "|".join(_TENS) + r")(?:[\s-]+(" + "|".join(_UNITS) + r"))?\b", tens, text, flags=re.I)
+    text = re.sub(r"\b(" + "|".join(_UNITS) + r")\b(?=\s*(?:minutes?|mins?|hours?|hrs?)\b)",
+                  lambda m: str(_UNITS[m.group(1).lower()]), text, flags=re.I)
+    return text
 _HOURS_EARLY = re.compile(r"\b(?P<n>\d+|an?|one|two|three)\s*(?:hours?|hrs?)\s+early\b", re.I)
 _MOVED = re.compile(r"\b(?:moved|moving|changed|changes|changing|is now|are now|will now|now (?:starts?|at|on|is))\b", re.I)
 
@@ -160,7 +190,7 @@ def _line_of(needle: str) -> int:
 
 def parse(text: str, today: date, store: OntologyStore) -> Optional[Change]:
     """A change to about-me.toml in *text*, or None if it isn't one."""
-    q = _LEAD.sub("", (text or "").strip(), count=1).strip()
+    q = _digits(_LEAD.sub("", (text or "").strip(), count=1).strip())
     if not q or len(q) > 200 or _QUESTION.search(q) or not store.entities():
         return None
 
@@ -170,8 +200,8 @@ def parse(text: str, today: date, store: OntologyStore) -> Optional[Change]:
         span = _span(q, today)
         if who is None or span is None:
             return None
-        n = int(m.group("n") or m.group("n2"))
-        later = (m.group("dir") or m.group("dir2")).lower().startswith("late")
+        n = int(m.group("n") or m.group("n2") or m.group("n3"))
+        later = (m.group("dir") or m.group("dir2") or m.group("dir3")).lower().startswith("late")
         if re.search(r"\b(?:morning|to school|pick(?:s|ing)? (?:her|him|them|\w+) up)\b", q, re.I):
             attribute = "bus_pickup"
         elif re.search(r"\b(?:afternoon|evening|home|drop(?:s|ping)?\s*off|back)\b", q, re.I):
@@ -246,7 +276,18 @@ def parse(text: str, today: date, store: OntologyStore) -> Optional[Change]:
                                 "It's picked up when you save. For one day or a week, say it with the date, "
                                 "like \"the bus is 20 minutes late tomorrow\".")
 
+    # Clearly a change to the school day, but not one I could read: say how,
+    # rather than letting it fall through to a calendar search.
+    if re.search(r"\b(?:bus|school)\b", q, re.I) and re.search(r"\b(?:late|early|no school|half[- ]day|closed|off)\b", q, re.I):
+        return Change(reply="I couldn't read that change. Say who, which bus, how much and when, like "
+                            "\"Maya's afternoon bus is 20 minutes late tomorrow\", \"no school on Friday\" or "
+                            "\"Wednesday is a half day\".".replace("Maya", _example_name(store)))
     return None
+
+
+def _example_name(store: OntologyStore) -> str:
+    pupils = [e for e in store.entities("person") if store.related(e, "attends")]
+    return pupils[0].name.split()[0] if pupils else "Maya"
 
 
 _COMMON = {"meet", "walk", "pack", "check", "take", "drive", "pick", "drop", "with", "from", "morning",
