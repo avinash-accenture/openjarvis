@@ -278,6 +278,8 @@ class OntologyStore:
         if area:
             area = self.vocab.check("areas", area)
         cadence = (cadence or "once").lower()
+        if re.fullmatch(r"(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?s?", cadence):
+            raise OntologyError(f"cadence is how often, not the day: use cadence = \"weekly\" and days = \"{cadence[:3].title()}\".")
         if cadence not in ("once", "daily", "weekdays", "weekly", "biweekly", "monthly", "yearly"):
             raise OntologyError("cadence is once, daily, weekdays, weekly, biweekly, monthly or yearly.")
         if cadence == "biweekly":

@@ -94,6 +94,7 @@ relation = "Partner Name works_at this"
 
 [[organization]]
 name = "Sunrise Dance Studio"
+address = "12 Oak St, Springfield"       # the street address goes on the place
 
 [[organization]]
 name = "Maple Pediatrics"
@@ -165,8 +166,10 @@ value = "Morning coffee, no sugar"
 #           biweekly (with due = a date it happens), monthly / yearly (with due).
 # time = "07:35" (fixed), or "bus_dropoff" / "bus_dropoff -10m" to follow
 #        that day's bus (half days and early dismissals move it too).
-# area = school, health, finance, home, travel, work, family
-#        (school things are skipped on days with no school).
+# area = a category, not a location: school, health, finance, home,
+#        travel, work, family, activities (school things are skipped on
+#        days with no school). Where it happens goes in place = "...", and
+#        that place's street address in its own entry (address = "...").
 # importance = critical, high, normal, low.
 # place = one of your places, schools, shops or organisations: shown in
 #         `shield about check`, today's list and the phone reminder. One that
@@ -210,7 +213,7 @@ time = "19:00"
 title = "Drive Child Name to dance class"
 owner = "me"
 for = "Child Name"
-area = "family"
+area = "activities"
 cadence = "weekly"
 days = "Wed"
 time = "16:40"

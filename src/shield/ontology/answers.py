@@ -48,6 +48,7 @@ _LOOKUPS = [
     (r"\b(?:diet|vegetarian|vegan|eat meat|halal)\b", "diet", "diet"),
     (r"\b(?:phone|number)\b", "phone", "phone"),
 ]
+_ADDRESS = re.compile(r"\baddress\b|^where(?:'s| is)\b", re.I)
 _WHO = re.compile(r"^(?:who(?:'s| is)|tell me about|what do you know about)\b", re.I)
 
 _RELATION_WORDS = {
@@ -279,6 +280,12 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
         person = next((e for e in store.mentioned(q) if not e.is_me), None)
         if person is not None:
             return _today(store, today, person)
+
+    if _ADDRESS.search(q):  # "what's the dance studio's address?", "where is Sunrise Dance Studio?"
+        for entity in store.mentioned(q):
+            facts = store.facts(entity, "address")
+            if facts:
+                return AboutAnswer(f"{entity.name}: {facts[0].value}.", "about.fact")
 
     by_role = _who_has_role(store, q)
     if by_role is not None:

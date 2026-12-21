@@ -354,3 +354,40 @@ value = "555-0100"
     ]:
         found = answer(question, WED, s)
         assert found is not None and found.text.startswith(expected), (question, found)
+
+
+def test_address_on_a_place_and_a_weekday_cadence_hint(tmp_path):
+    from datetime import date
+
+    from shield.ontology.answers import answer
+    from shield.ontology.importer import import_file
+    from shield.ontology.store import OntologyStore
+
+    path = tmp_path / "about-me.toml"
+    path.write_text("""
+[me]
+name = "Alex Example"
+
+[[organization]]
+name = "Sunrise Dance Studio"
+aliases = ["the dance studio"]
+address = "12 Oak St, Springfield"
+
+[[responsibility]]
+title = "Dance class"
+owner = "me"
+area = "activities"
+cadence = "weekly"
+days = "Sun"
+time = "11:00"
+place = "Sunrise Dance Studio"
+""")
+    s = OntologyStore(tmp_path / "o.db")
+    assert not import_file(path, s).errors
+    found = answer("what's the address of the dance studio?", date(2026, 12, 21), s)
+    assert found is not None and found.text == "Sunrise Dance Studio: 12 Oak St, Springfield."
+    assert [r.place for r in s.responsibilities()] == ["Sunrise Dance Studio"]
+
+    path.write_text(path.read_text().replace('cadence = "weekly"\ndays = "Sun"', 'cadence = "Sunday"'))
+    errors = import_file(path, OntologyStore(tmp_path / "o2.db")).errors
+    assert any('use cadence = "weekly" and days = "Sun"' in e for e in errors), errors

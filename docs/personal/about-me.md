@@ -139,6 +139,28 @@ importance = "high"                   # critical, high, normal, low
 place = "Elm St & Main St bus stop"   # optional: a [[place]] (or school, shop...)
 ```
 
+`area` is a category (school, health, finance, home, travel, work,
+family, activities), not a location. Where it happens goes in `place`,
+and the street address goes on that place's own entry:
+
+```toml
+[[organization]]
+name = "Sunrise Dance Studio"
+address = "12 Oak St, Springfield"
+
+[[responsibility]]
+title = "Dance class"
+owner = "me"
+for = "Child Name"
+area = "activities"
+cadence = "weekly"                    # how often...
+days = "Sun"                          # ...and which day
+time = "11:00"
+place = "Sunrise Dance Studio"
+```
+
+Then "what's the address of the dance studio?" has an answer too.
+
 A responsibility's `place` shows in `shield about check`, in "what am I
 handling today?" and in the phone reminder ("7:35 AM for Child Name at Elm
 St & Main St bus stop"). One that follows a bus time (`time = "bus_dropoff
