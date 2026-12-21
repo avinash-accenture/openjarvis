@@ -1256,7 +1256,7 @@ export async function fetchBriefingAudio(signal?: AbortSignal): Promise<Blob> {
 
 export interface ShieldAction {
   id: string;
-  kind: 'email_draft' | 'email_send' | 'calendar_create' | 'calendar_update' | 'reminder_create' | string;
+  kind: 'email_draft' | 'email_send' | 'calendar_create' | 'calendar_update' | 'reminder_create' | 'about_change' | string;
   label: string;
   summary: string;
   payload: Record<string, any>;

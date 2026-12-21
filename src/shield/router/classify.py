@@ -196,6 +196,14 @@ def _mail(q: str) -> Optional[Route]:
     return None
 
 
+def _about_change(q: str, today: date) -> Optional[Route]:
+    from shield.ontology import changes
+    from shield.ontology.store import get_store
+
+    found = changes.parse(q, today, get_store())  # reads only; nothing is proposed
+    return Route("about.change") if found is not None else None
+
+
 def _about(q: str, today: date) -> Optional[Route]:
     from shield.ontology.answers import answer
 
@@ -244,6 +252,7 @@ def classify(
     lowered = q.lower()
 
     steps = (
+        lambda: _safe(_about_change, q, today),
         lambda: _memory(q),
         lambda: _notes(q),
         lambda: _safe(_about, q, today),

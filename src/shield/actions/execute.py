@@ -18,4 +18,8 @@ def execute(action: Action) -> str:
         return calendar_exec.update_event(action.payload)
     if action.kind == "reminder_create":
         return calendar_exec.create_reminder(action.payload)
+    if action.kind == "about_change":
+        from shield.ontology import changes
+
+        return changes.apply(action.payload)
     raise ActionNotPerformed(f"Unknown action type {action.kind!r}.")

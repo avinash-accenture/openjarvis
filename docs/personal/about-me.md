@@ -97,6 +97,28 @@ responsibilities that would never come up (a weekly one without days, a
 one-off without a due date). The order of entries in the file doesn't
 matter.
 
+
+## Tell Sam
+
+Some changes you can just say, in the app or with Siri:
+
+- "No school on Friday", "no school from Jan 4 to Jan 8"
+- "Wednesday is a half day" (moves school and the afternoon bus by the
+  school's `early_dismissal`, or say "2 hours early")
+- "Maya's afternoon bus is 20 minutes late all next week"
+- "Maya's teacher is Ms. Lee", "Maya is allergic to kiwi", "Maya's shoe
+  size is kids 13", "Maya's dentist is Dr. Rao"
+
+Sam shows exactly what it would add to about-me.toml and waits for your
+approval (the bell, or `shield actions approve <id>`). On approval the
+addition is checked on a scratch copy, the file is backed up to
+`~/.shield/backups/`, the lines go at the end of the file with an
+"Added by Sam" comment, and it's in use straight away. Nothing is written
+without your approval, and nothing an email says can start one.
+
+Changes to a usual time ("dance moved to Saturdays", "the bus is now at
+7:50") aren't guessed: Sam tells you which entry to edit, and the line.
+
 ## What goes in the file
 
 ```toml

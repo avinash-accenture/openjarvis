@@ -50,6 +50,7 @@ KIND_LABELS = {
     "calendar_create": "New calendar event",
     "calendar_update": "Change calendar event",
     "reminder_create": "New reminder",
+    "about_change": "Add to about-me",
 }
 
 

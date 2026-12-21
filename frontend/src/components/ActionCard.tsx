@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, Calendar, CheckCircle, Clock, Mail, Bell, XCircle, HelpCircle } from 'lucide-react';
+import { AlertTriangle, Calendar, CheckCircle, Clock, Mail, Bell, XCircle, HelpCircle, UserPen } from 'lucide-react';
 import { approveShieldAction, cancelShieldAction } from '../lib/api';
 import type { ShieldAction } from '../lib/api';
 
@@ -9,6 +9,7 @@ const ICONS: Record<string, typeof Mail> = {
   calendar_create: Calendar,
   calendar_update: Calendar,
   reminder_create: Bell,
+  about_change: UserPen,
 };
 
 const STATUS: Record<string, { label: string; color: string }> = {
@@ -87,6 +88,20 @@ function Details({ action }: { action: ShieldAction }) {
         <Row label="Due" value={when(p.due)} />
         <Row label="List" value={p.list} />
         <Row label="Notes" value={p.notes} />
+      </div>
+    );
+  }
+  if (action.kind === 'about_change') {
+    return (
+      <div className="flex flex-col gap-1">
+        <Row label="Change" value={p.description} />
+        <div className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>Added to the end of about-me.toml (a backup is kept):</div>
+        <pre
+          className="text-xs whitespace-pre-wrap break-words rounded-lg p-2"
+          style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}
+        >
+          {p.block}
+        </pre>
       </div>
     );
   }

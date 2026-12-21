@@ -840,6 +840,49 @@ def _notes_answer(question: str) -> Optional[FastAnswer]:
 # ---------------------------------------------------------------------------
 
 
+def _about_change_answer(question: str, today: date) -> Optional[FastAnswer]:
+    """"No school on Friday", "Maya's teacher is Ms. Lee": an addition to
+    about-me.toml, prepared for your approval (never from email text)."""
+    try:
+        from shield.actions import context
+        from shield.ontology import changes
+        from shield.ontology.live import refresh
+        from shield.ontology.store import get_store
+
+        turn = context.current_turn()
+        if turn is not None and turn.read_email:
+            return None
+        refresh()
+        change = changes.parse(question, today, get_store())
+        if change is None:
+            return None
+        if not change.block:
+            return FastAnswer(change.reply, "about")
+        errors = changes.check(change.block, today)
+        if errors:
+            return FastAnswer(f"I couldn't add that to about-me.toml: {errors[0]}", "about")
+        from shield.actions.store import get_store as actions
+        from shield.tools.action_tools import _notify, _provenance_warnings
+
+        warnings, provenance = _provenance_warnings()
+        # Saying a fact is how you ask for this; that warning would be noise.
+        warnings = [w for w in warnings if "didn't ask for an action" not in w]
+        before = {a.id for a in actions().list(["pending"], limit=200)}
+        action = actions().propose(changes.KIND, {"block": change.block, "description": change.description},
+                                   change.description, warnings=warnings, provenance=provenance)
+        if action.id not in before:
+            _notify(change.description)
+    except Exception:  # noqa: BLE001 - never break answering
+        return None
+    action_id = action.id
+    return FastAnswer(
+        f"I'll add this to about-me.toml once you approve it: {change.description}. "
+        f"Approve it from the bell (or: shield actions approve {action_id}).",
+        "about",
+        [action_id],
+    )
+
+
 def _about_answer(question: str, today: date) -> Optional[FastAnswer]:
     try:
         from shield.ontology.answers import answer as about
@@ -1031,6 +1074,9 @@ def answer(
     if not q or len(q) > 300:
         return None
     lowered = q.lower()
+    change = _about_change_answer(q, today)
+    if change is not None:
+        return change
     remembered = _memory_answer(q)
     if remembered is not None:
         return remembered

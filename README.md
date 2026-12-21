@@ -79,6 +79,14 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **Tell Sam what changed**: "no school on Friday", "Wednesday is a half
+  day", "the afternoon bus is 20 minutes late all next week", "Maya's
+  teacher is Ms. Lee". Sam prepares the addition to about-me.toml and
+  writes it only when you approve (with a backup). See
+  [About me](docs/personal/about-me.md#tell-sam).
+- **Faster routing**: the router's known gaps are closed ("got the milk",
+  "tonight at 8", "what did I send to Priya", "18% tip on 64"...), and
+  general questions no longer pull in your mail or calendar tools.
 - **About me keeps up with you**: edit and save `~/.shield/about-me.toml`
   and SHIELD picks it up by itself (a broken save keeps the last good
   version and tells you). `shield about gaps` lists questions it couldn't
