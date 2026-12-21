@@ -25,7 +25,12 @@ _THEIR_DAY = re.compile(
     re.I,
 )
 _BUS = re.compile(r"\bbus\b", re.I)
-_AFTERNOON = re.compile(r"\b(?:afternoon|home|drop[- ]?off|back|return)\b", re.I)
+_AFTERNOON = re.compile(r"\b(?:afternoon|evening|home|drop[- ]?off|back|return)\b", re.I)
+# You picking someone up (or meeting, collecting them) is the bus home;
+# "when does the bus pick Maya up?" is still the morning one.
+_YOU_COLLECT = re.compile(r"\b(?:i|we)\s+(?:\w+\s+){0,3}?(?:pick(?:ing)?|collect(?:ing)?|meet(?:ing)?|get(?:ting)?)\b|"
+                         r"\bfrom (?:the )?bus\b", re.I)
+_PICK_UP = re.compile(r"\b(?:pick(?:ing)?\s+(?:\w+\s+){0,3}?up|collect(?:ing)?)\b", re.I)
 _SCHOOL_WHERE = re.compile(r"\b(?:where|which|what)\b.*\bschool\b|\bschool\b.*\b(?:called|name)\b|'s school\b", re.I)
 _SCHOOL_WHEN = re.compile(r"\bschool\b.*\b(?:start|begin|end|finish|out|over|get out)\b|\b(?:start|end)s? school\b", re.I)
 _ROLE = re.compile(r"\bwhat does\b.*\bdo\b|\b(?:job|work|works|occupation|profession|role|grade)\b", re.I)
@@ -134,11 +139,44 @@ def _when(question: str, today: date) -> Optional[date]:
     return None
 
 
+def _week(question: str, today: date) -> Optional[List[date]]:
+    """The days of "this week" (from today) or "next week" (Mon-Sun)."""
+    q = question.lower()
+    if re.search(r"\bnext week\b", q):
+        start = today + timedelta(days=7 - today.weekday())
+        return [start + timedelta(days=i) for i in range(7)]
+    if re.search(r"\b(?:this|the rest of the) week\b", q):
+        return [today + timedelta(days=i) for i in range(7 - today.weekday())]
+    return None
+
+
 def _school_day_answer(store: OntologyStore, who: Entity, attributes: List[str], today: date, asked: Optional[date],
-                       label: Dict[str, str], thing: str) -> Optional[AboutAnswer]:
+                       label: Dict[str, str], thing: str, week: Optional[List[date]] = None) -> Optional[AboutAnswer]:
     """Bus and school-hours answers: for a given day (half days, holidays
-    and the school calendar count), or as usual plus what's coming up."""
+    and the school calendar count), for each day of a week, or as usual
+    plus what's coming up."""
     from shield.ontology import school_days as sd
+
+    if week:
+        lines = []
+        for day in week:
+            info = sd.day_info(store, who, day)
+            when = day.strftime("%a %b ") + str(day.day)
+            if info.no_school:
+                if any(store.facts(who, a) or any(store.facts(s, a) for s in store.related(who, "attends")) for a in attributes):
+                    if day.weekday() < 5:
+                        lines.append(f"- {when}: no school ({info.label})")
+                continue
+            facts = [f for f in (sd.time_on(store, who, a, day, info) for a in attributes) if f is not None]
+            if not facts:
+                continue
+            times = ", ".join(f"{spoken_time(f.at_time)}" + (f" at {f.place}" if f.place else "") for f in facts)
+            special = f" ({info.label})" if info.special else ""
+            lines.append(f"- {when}{special}: {times}")
+        if not lines:
+            return None
+        heading = " and ".join(label.get(a, thing) for a in attributes)
+        return AboutAnswer(f"{heading}:\n" + "\n".join(lines), "about.fact")
 
     schools = store.related(who, "attends")
 
@@ -257,19 +295,23 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
     whose = "Your" if who.is_me else _possessive(who.name)
 
     asked = _when(q, today)
+    week = _week(q, today) if asked is None else None
 
-    if _BUS.search(q):
-        attribute = "bus_dropoff" if _AFTERNOON.search(q) else "bus_pickup"
-        wanted = [attribute] if store.facts(who, attribute) else ["bus_pickup", "bus_dropoff"]
+    if _BUS.search(q) or (_PICK_UP.search(q) and _YOU_COLLECT.search(q) and store.related(who, "attends")
+                          and not any(e.type != "person" for e in store.mentioned(q))
+                          and not re.search(r"\bfrom (?!(?:the )?(?:bus|school)\b)\w+", q, re.I)):
+        attribute = "bus_dropoff" if (_AFTERNOON.search(q) or _YOU_COLLECT.search(q)) else "bus_pickup"
+        wanted = [attribute] if (store.facts(who, attribute) or any(store.facts(s, attribute) for s in store.related(who, "attends"))) \
+            else ["bus_pickup", "bus_dropoff"]
         label = {"bus_pickup": f"{whose} morning bus", "bus_dropoff": f"{whose} afternoon bus"}
-        found = _school_day_answer(store, who, wanted, today, asked, label, "bus")
+        found = _school_day_answer(store, who, wanted, today, asked, label, "bus", week)
         return found or _gap(q, who, attribute, f"I don't have a bus time for {name} yet. Add it in about-me.toml.")
 
     if _SCHOOL_WHEN.search(q) or (asked is not None and re.search(r"\bschool\b", q, re.I) and not _SCHOOL_WHERE.search(q)):
         wanted = ["school_end"] if re.search(r"\b(?:end|finish|out|over)\b", q, re.I) else (
             ["school_start"] if re.search(r"\b(?:start|begin)\b", q, re.I) else ["school_start", "school_end"])
         label = {"school_start": "School starts", "school_end": "School ends"}
-        found = _school_day_answer(store, who, wanted, today, asked, label, "school")
+        found = _school_day_answer(store, who, wanted, today, asked, label, "school", week)
         return found or _gap(q, who, wanted[0], f"I don't have school hours for {name} yet.")
 
     if _SCHOOL_WHERE.search(q):

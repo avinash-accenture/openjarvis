@@ -51,6 +51,24 @@ shield about show
 shield about ask "when is the bus?"
 ```
 
+Your about-me file is checked before the calendar and the model. To see
+what it made of a question (who it recognised, and its answer if it had
+one), and where the question went:
+
+```bash
+shield router explain "when do I pick up Maya this week?"
+```
+
+What answered your last few questions (`fast_path:about` is this file):
+
+```bash
+shield router recent
+```
+
+A person's first name is enough ("Maya" for "Maya Q Example") unless two
+people share it. "When do I pick Maya up" means the bus home; "this week"
+and "next week" list each day, half days and holidays included.
+
 ## Keep it growing
 
 This file isn't a one-time exercise. Change it whenever life changes: a new

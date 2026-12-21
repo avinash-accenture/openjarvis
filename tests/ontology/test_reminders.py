@@ -329,3 +329,47 @@ def test_old_store_gets_the_place_column(tmp_path):
     s = OntologyStore(db)
     [r] = s.responsibilities()
     assert (r.title, r.place) == ("Old one", "")
+
+
+FULL_NAME = ABOUT.replace('name = "Maya"\n', 'name = "Maya Q Example"\n').replace('"Maya', '"Maya Q Example').replace(
+    '"Maya Q Example Q Example"', '"Maya Q Example"').replace("Meet Maya Q Example at", "Meet Maya at")
+
+
+@pytest.fixture
+def full_name_store(tmp_path, monkeypatch):
+    monkeypatch.setattr(school_days, "_read_calendar", lambda s, e: [])
+    school_days.clear_cache()
+    path = tmp_path / "about-me.toml"
+    path.write_text(FULL_NAME)
+    s = OntologyStore(tmp_path / "ontology.db")
+    assert not import_file(path, s).errors
+    yield s
+    school_days.clear_cache()
+
+
+def test_first_name_is_enough_and_i_pick_up_means_the_bus_home(full_name_store):
+    from datetime import date
+
+    from shield.ontology.answers import answer
+
+    today = date(2026, 12, 21)
+    found = answer("when do I have to pick up Maya this week from bus stop?", today, full_name_store)
+    assert found is not None
+    assert found.text.splitlines() == [
+        "Maya Q Example's afternoon bus:",
+        "- Mon Dec 21: 3:35 PM",
+        "- Tue Dec 22: 3:35 PM",
+        "- Wed Dec 23 (Half day): 1:35 PM",
+        "- Thu Dec 24: no school (Winter break)",
+        "- Fri Dec 25: no school (Winter break)",
+    ]
+    assert "3:35 PM" in answer("when do I pick up Maya?", today, full_name_store).text
+    assert answer("when do I pick up Maya from dance?", today, full_name_store) is None
+
+
+def test_first_name_shared_by_two_people_isnt_guessed(tmp_path):
+    s = OntologyStore(tmp_path / "o.db")
+    s.entity("person", "Sam One")
+    s.entity("person", "Sam Two")
+    s.entity("person", "Jo Three")
+    assert [e.name for e in s.mentioned("is Sam here, or Jo?")] == ["Jo Three"]

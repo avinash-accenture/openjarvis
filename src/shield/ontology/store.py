@@ -336,6 +336,17 @@ class OntologyStore:
             "SELECT a.alias, e.* FROM aliases a JOIN entities e ON e.id = a.entity_id WHERE a.trusted = 1"
         ):
             out.append((row["alias"], self._entity(row)))
+        # A person's first name ("Maya" for "Maya P Example"), when no one
+        # else is called that.
+        taken = {name.lower() for name, _ in out}
+        first: Dict[str, List[Entity]] = {}
+        for e in self.entities("person"):
+            parts = e.name.split()
+            if len(parts) > 1 and len(parts[0]) > 1:
+                first.setdefault(parts[0].lower(), []).append(e)
+        for word, people in first.items():
+            if len(people) == 1 and word not in taken and word not in ("i", "me", "my"):
+                out.append((people[0].name.split()[0], people[0]))
         return sorted(out, key=lambda pair: -len(pair[0]))
 
     def related(self, entity: Entity, predicate: str) -> List[Entity]:

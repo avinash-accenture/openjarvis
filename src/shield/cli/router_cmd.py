@@ -36,6 +36,34 @@ def explain(text: tuple) -> None:
         click.echo(f"  {key}: {value}")
     if route.reason:
         click.echo(f"Why:     {route.reason}")
+    _explain_about(" ".join(text))
+
+
+def _explain_about(question: str) -> None:
+    """What the about-me store (checked before the calendar and the model)
+    made of the question: who it recognised, and its answer if it had one."""
+    try:
+        from shield.ontology.answers import answer
+        from shield.ontology.live import refresh
+        from shield.ontology.store import get_store
+        from shield.tools.personal_data import today_local
+
+        refresh()
+        store = get_store()
+        if not store.entities():
+            click.echo("About-me: empty (nothing imported yet: shield about import)")
+            return
+        names = [e.name for e in store.mentioned(question)]
+        click.echo(f"About-me: checked first; recognised: {', '.join(names) if names else 'no one by name'}")
+        found = answer(question, today_local(), store)
+        if found is None:
+            click.echo("          no answer there, so it went on to the next step")
+        else:
+            click.echo("          answered it:")
+            for line in found.text.splitlines():
+                click.echo(f"          {line}")
+    except Exception as exc:  # noqa: BLE001
+        click.echo(f"About-me: couldn't check ({exc})")
 
 
 @router.command("stats")
@@ -65,6 +93,21 @@ def stats(last: int) -> None:
             f"  {intent:<22} {tier if tier is not None else '-':>3}  {len(values):>5}"
             f"  {statistics.median(values) / 1000:>5.1f}s {p90 / 1000:>5.1f}s"
         )
+
+
+@router.command("recent")
+@click.option("-n", "limit", default=10, show_default=True)
+def recent(limit: int) -> None:
+    """The last requests and what answered each (about-me, calendar, model...)."""
+    from shield.router import trace
+
+    found = trace.read(2000)[-limit:]
+    if not found:
+        click.echo("No requests traced yet.")
+        return
+    for e in found:
+        text = e.get("text") or "(text not recorded)"
+        click.echo(f"{e.get('ts', '')[:16]}  {e.get('intent', ''):<16} {e.get('answered_by', ''):<22} {text}")
 
 
 @router.command("misses")

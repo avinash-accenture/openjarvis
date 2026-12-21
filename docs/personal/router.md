@@ -20,6 +20,13 @@ What would happen to a request (nothing is carried out):
 shield router explain "add dentist on Friday at 3pm"
 ```
 
+It also says what the about-me store, which is checked first, made of the
+request. The last requests and what answered each:
+
+```bash
+shield router recent
+```
+
 Where the time goes: requests by intent and tier, with median times:
 
 ```bash
