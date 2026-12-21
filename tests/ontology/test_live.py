@@ -125,3 +125,16 @@ def test_biweekly_needs_a_start_date(tmp_path):
     s = OntologyStore(tmp_path / "o.db")
     with pytest.raises(OntologyError, match="biweekly needs due"):
         s.responsibility("Recycling", cadence="biweekly")
+
+
+def test_marked_loaded_but_empty_table_is_loaded_again(tmp_path, monkeypatch):
+    from shield.ontology import live
+    from shield.ontology.importer import about_path
+    from shield.ontology.store import get_store
+
+    monkeypatch.setenv("SHIELD_HOME", str(tmp_path))
+    about_path().write_text('[me]\nname = "Alex Example"\n')
+    live.mark_loaded(about_path().read_bytes())  # says loaded, but ontology.db is new and empty
+    assert not get_store().entities()
+    assert live.refresh(force=True, notify=False) == "loaded"
+    assert [e.name for e in get_store().entities()] == ["Alex Example"]

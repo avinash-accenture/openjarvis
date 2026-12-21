@@ -65,7 +65,14 @@ def status() -> None:
         return
     result = refresh(force=True, notify=False)
     state = read_state()
-    if result == "error":
+    from shield.ontology.store import get_store
+
+    if result == "error" and not get_store().entities():
+        click.echo(f"Nothing is loaded yet: {path.name} has a mistake, so Sam can't use it:")
+        for error in state.get("errors", []):
+            click.echo(f"  - {error}")
+        click.echo("Fix it and save; it's picked up by itself. Details: shield about check")
+    elif result == "error":
         click.echo(f"Your latest edit of {path.name} has a mistake, so the previous version is still in use:")
         for error in state.get("errors", []):
             click.echo(f"  - {error}")

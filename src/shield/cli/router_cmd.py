@@ -44,14 +44,27 @@ def _explain_about(question: str) -> None:
     made of the question: who it recognised, and its answer if it had one."""
     try:
         from shield.ontology.answers import answer
-        from shield.ontology.live import refresh
+        from shield.ontology.importer import about_path
+        from shield.ontology.live import read_state, refresh
         from shield.ontology.store import get_store
         from shield.tools.personal_data import today_local
 
-        refresh()
+        status = refresh(force=True, notify=False)
         store = get_store()
-        if not store.entities():
-            click.echo("About-me: empty (nothing imported yet: shield about import)")
+        if status == "missing":
+            click.echo(f"About-me: no {about_path()} (start with: shield about init)")
+            return
+        if status == "error":
+            errors = read_state().get("errors", [])
+            what = "nothing is loaded" if not store.entities() else "the previous version is in use"
+            click.echo(f"About-me: {about_path().name} has a mistake, so {what}:")
+            for error in errors[:3]:
+                click.echo(f"          - {error}")
+            click.echo("          details: shield about check")
+            if not store.entities():
+                return
+        elif not store.entities():
+            click.echo("About-me: empty (the file has no people or places yet)")
             return
         names = [e.name for e in store.mentioned(question)]
         click.echo(f"About-me: checked first; recognised: {', '.join(names) if names else 'no one by name'}")

@@ -139,10 +139,12 @@ def _reload(path: Path, notify: bool) -> str:
     data = path.read_bytes()
     digest = _digest(data)
     state = read_state()
-    if state.get("loaded") == digest:
+    if state.get("loaded") == digest and _table_filled():
         return "current"
     if state.get("error_for") == digest:
         return "error"
+    # Changed, or marked loaded while the table is empty (a new or replaced
+    # ontology.db): load it.
     result = import_file(path)
     if result.errors:
         state.update({"error_for": digest, "errors": result.errors[:10],
@@ -157,6 +159,15 @@ def _reload(path: Path, notify: bool) -> str:
     logger.info("about-me.toml reloaded: %d people/places, %d facts, %d responsibilities",
                 result.entities, result.facts, result.responsibilities)
     return "loaded"
+
+
+def _table_filled() -> bool:
+    try:
+        from shield.ontology.store import get_store
+
+        return bool(get_store().entities())
+    except Exception:  # noqa: BLE001
+        return True  # can't tell: don't reload over and over
 
 
 def _notify_mistake(errors: List[str]) -> None:
