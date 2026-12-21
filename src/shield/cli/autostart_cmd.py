@@ -259,6 +259,11 @@ def health() -> None:
     port = config.server.port
     line(_http_ok(f"http://127.0.0.1:{port}/health"), f"SHIELD server answering on 127.0.0.1:{port}")
     line(loaded(SERVER_LABEL), "SHIELD server starts at login")
+    from shield.core.code_version import stale_server
+
+    stale = stale_server()
+    if stale:
+        line(False, stale)
 
     binary = tailscale_binary()
     running = None

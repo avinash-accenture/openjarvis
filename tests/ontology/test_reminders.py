@@ -373,3 +373,13 @@ def test_first_name_shared_by_two_people_isnt_guessed(tmp_path):
     s.entity("person", "Sam Two")
     s.entity("person", "Jo Three")
     assert [e.name for e in s.mentioned("is Sam here, or Jo?")] == ["Jo Three"]
+
+
+def test_today_and_the_rest_of_this_week(full_name_store):
+    from datetime import date
+
+    from shield.ontology.answers import answer
+
+    found = answer("when should I pick up Maya today and rest of this week from the bus stop?", date(2026, 12, 21), full_name_store)
+    assert found is not None and found.text.splitlines()[1:4] == [
+        "- Mon Dec 21: 3:35 PM", "- Tue Dec 22: 3:35 PM", "- Wed Dec 23 (Half day): 1:35 PM"]

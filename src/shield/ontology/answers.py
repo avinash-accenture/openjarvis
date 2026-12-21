@@ -302,7 +302,11 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
     whose = "Your" if who.is_me else _possessive(who.name)
 
     asked = _when(q, today)
-    week = _week(q, today) if asked is None else None
+    week = _week(q, today)
+    if week and asked in (None, today):  # "today and the rest of this week"
+        asked = None
+    else:
+        week = None if asked is not None else week
 
     if _BUS.search(q) or (_PICK_UP.search(q) and _YOU_COLLECT.search(q) and store.related(who, "attends")
                           and not any(e.type != "person" for e in store.mentioned(q))

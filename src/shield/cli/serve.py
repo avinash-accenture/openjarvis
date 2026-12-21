@@ -952,4 +952,7 @@ def serve(
         ReminderService().start()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Reminders not started: %s", exc)
+    from shield.core.code_version import record_server_start
+
+    record_server_start()  # lets `shield health` spot a needed restart
     run_server(app, host=bind_host, port=bind_port, log_level="info")

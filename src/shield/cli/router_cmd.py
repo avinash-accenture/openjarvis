@@ -37,6 +37,11 @@ def explain(text: tuple) -> None:
     if route.reason:
         click.echo(f"Why:     {route.reason}")
     _explain_about(" ".join(text))
+    from shield.core.code_version import stale_server
+
+    stale = stale_server()
+    if stale:
+        click.echo(f"\nNote:    this is what the code on disk does. {stale}")
 
 
 def _explain_about(question: str) -> None:
