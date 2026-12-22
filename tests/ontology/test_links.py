@@ -261,3 +261,12 @@ def test_links_command_says_when_the_file_did_not_load(home, monkeypatch):
     out = CliRunner().invoke(about, ["links"]).output
     assert out.startswith("about-me.toml has a mistake, so your latest edits aren't in use yet (the previous version is):")
     assert 'email = ["a@x.org", "@y.org"]' in out
+
+
+def test_word_forms_and_places_link_events(home):
+    assert links._stem("swimming") == links._stem("swim") == links._stem("swimmer") == "swim"
+    assert links._stem("dancing") == links._stem("dance")
+    assert links.link_event("Maya dancing", "", date(2026, 12, 27)).responsibility.title == "Maya dance class"
+    by_place = links.link_event("Holiday show", "Sunrise Dance Studio")
+    assert by_place.responsibility.title == "Maya dance class" and by_place.address == "12 Oak St, Springfield, NJ"
+    assert not links.link_event("Sunday brunch").found

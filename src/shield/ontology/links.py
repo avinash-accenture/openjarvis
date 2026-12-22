@@ -276,8 +276,20 @@ def suggest_senders(senders: List[Tuple[str, str]], store: Optional[OntologyStor
 # -- calendar ------------------------------------------------------------------------
 
 
+def _stem(word: str) -> str:
+    """"swimming", "swimmer", "swim" -> "swim"; "dancing", "dance" -> "danc"."""
+    word = word.lower().removesuffix("'s").strip("'")
+    for suffix in ("ings", "ing", "ers", "er", "es", "s", "e"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            word = word[: -len(suffix)]
+            break
+    if len(word) >= 4 and word[-1] == word[-2] and word[-1] not in "aeiouls":
+        word = word[:-1]
+    return word
+
+
 def _words(text: str) -> set:
-    return {w for w in re.findall(r"[a-z][a-z']+", (text or "").lower()) if len(w) >= 4 and w not in _STOP}
+    return {_stem(w) for w in re.findall(r"[a-z][a-z']+", (text or "").lower()) if len(w) >= 4 and w not in _STOP}
 
 
 def link_event(title: str, location: str = "", day: Optional[date] = None, store: Optional[OntologyStore] = None) -> Link:
@@ -289,13 +301,17 @@ def link_event(title: str, location: str = "", day: Optional[date] = None, store
     mentioned = store.mentioned(text)
     people = {e.name.lower() for e in store.entities("person")} | {n.lower() for n, e in store.names() if e.type == "person"}
     name_words = {w for name in people for w in name.split()}
+    name_words = {_stem(w) for w in name_words}
     event_words = _words(title) - name_words
+    named = {e.name for e in mentioned}
     best: Optional[Tuple[float, Responsibility]] = None
     for r in store.responsibilities():
         shared = event_words & (_words(r.title) - name_words)
-        if not shared:
+        at_its_place = bool(r.place) and r.place in named  # "Little Fish Swim School" -> the swim responsibility
+        if not shared and not at_its_place:
             continue
-        score = len(shared) + (1.0 if day is not None and _resp_due(store, r, day) else 0.0)
+        score = len(shared) + (2.0 if at_its_place else 0.0)
+        score += 1.0 if day is not None and _resp_due(store, r, day) else 0.0
         if r.for_whom and any(e.name == r.for_whom for e in mentioned):
             score += 0.5
         if best is None or score > best[0]:

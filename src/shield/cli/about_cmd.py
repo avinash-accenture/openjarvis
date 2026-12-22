@@ -185,8 +185,9 @@ def check(days: int) -> None:
 
 @about.command("links")
 @click.option("--days", default=60, show_default=True, help="How far back to look at senders.")
+@click.option("--ahead", default=21, show_default=True, help="How many calendar days ahead to link.")
 @click.option("--propose", is_flag=True, help="Propose each suggested address for your approval.")
-def links_cmd(days: int, propose: bool) -> None:
+def links_cmd(days: int, ahead: int, propose: bool) -> None:
     """How mail and calendar link to your people and places, and senders
     worth linking (by name and address only; nothing is read from emails)."""
     from datetime import timedelta
@@ -247,11 +248,11 @@ def links_cmd(days: int, propose: bool) -> None:
     try:
         from shield.tools.personal_data import events_between
 
-        events = events_between(today, today + timedelta(days=7))
+        events = events_between(today, today + timedelta(days=ahead))
     except Exception as exc:  # noqa: BLE001
         events = []
         click.echo(f"\nCalendar: couldn't read it here ({exc}).")
-    click.echo("\nThe next 7 days on your calendar, linked:")
+    click.echo(f"\nThe next {ahead} days on your calendar, linked:")
     shown = 0
     for doc in events:
         about_ = (doc.metadata or {}).get("about") or {}
@@ -264,7 +265,10 @@ def links_cmd(days: int, propose: bool) -> None:
         added = " (address from about-me)" if (doc.metadata or {}).get("location_from") == "about-me" else ""
         click.echo(f"  {str((doc.metadata or {}).get('start', ''))[:16]}  {doc.title}: {'; '.join(bits)}{added}")
     if not shown:
-        click.echo("  none: events link by their title (\"Dance\" -> your dance responsibility) or by naming someone.")
+        click.echo("  none: events link by their title (\"Dance\" -> your dance responsibility), their place, or naming someone.")
+    others = sum(1 for doc in events if not (doc.metadata or {}).get("about"))
+    if others:
+        click.echo(f"  ({others} other event{'s' if others != 1 else ''} didn't link to anything in about-me.)")
 
 
 def _propose_links(suggestions: list) -> None:
