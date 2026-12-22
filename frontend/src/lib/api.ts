@@ -1433,3 +1433,30 @@ export async function setBriefingTime(time: string): Promise<void> {
   });
   if (!res.ok) throw await actionError(res);
 }
+
+// ---- Life areas (the Areas page) ----
+
+export interface AreaSpecialDay { day: string; who: string; text: string }
+export interface AreaResponsibility { title: string; time: string; place: string; cadence: string; days: string[] }
+export interface AreaEvent { title: string; start: string; all_day: boolean; location: string; responsibility: string; people: string[] }
+export interface AreaMail { who: string; subject: string; sender: string; received: string; unread: boolean; message_id: string }
+export interface LifeArea {
+  area: string;
+  description: string;
+  start: string;
+  end: string;
+  members: string[];
+  empty: boolean;
+  special_days: AreaSpecialDay[];
+  responsibilities: AreaResponsibility[];
+  events: AreaEvent[];
+  mail: AreaMail[];
+  problems: string[];
+}
+export interface AreasResponse { today: string; days: number; about_me: boolean; areas: LifeArea[] }
+
+export async function fetchAreas(days = 7): Promise<AreasResponse> {
+  const res = await apiFetch(`/api/areas?days=${days}`);
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}

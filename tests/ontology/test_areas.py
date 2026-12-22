@@ -147,3 +147,41 @@ def test_area_command(home):
     assert "school: School, homework, events, buses\n  people and places: Lincoln Elementary\n" in listing
     out = CliRunner().invoke(about, ["area", "dance", "--days", "7"]).output
     assert out.startswith("Activities,") and "Maya dance class" in out
+
+
+def test_areas_api(home, monkeypatch):
+    pytest.importorskip("fastapi")
+    from unittest.mock import MagicMock
+
+    from fastapi.testclient import TestClient
+
+    import shield.tools.personal_data as pd
+    from shield.core.config import ShieldConfig
+    from shield.server.app import create_app
+
+    monkeypatch.setattr(pd, "today_local", lambda: TODAY)
+    engine = MagicMock()
+    engine.list_models.return_value = ["m"]
+    cfg = ShieldConfig()
+    cfg.analytics.enabled = cfg.traces.enabled = cfg.security.enabled = False
+    key = "shield_sk_" + "k" * 40
+    client = TestClient(create_app(engine, "m", config=cfg, api_key=key))
+    auth = {"Authorization": f"Bearer {key}"}
+
+    assert client.get("/api/areas").status_code == 401
+    body = client.get("/api/areas", headers=auth).json()
+    assert body["today"] == "2026-12-21" and body["about_me"] is True
+    names = [a["area"] for a in body["areas"]]
+    assert names[:2] == ["school", "activities"]  # areas with something in them first
+    school = body["areas"][0]
+    assert school["members"] == ["Lincoln Elementary"] and not school["empty"]
+    assert {"day": "2026-12-24", "who": "Maya", "text": "No school (Winter break)"} in school["special_days"]
+    assert school["mail"][0]["subject"] == "Winter concert" and school["mail"][0]["who"] == "Lincoln Elementary"
+    assert [r["title"] for r in school["responsibilities"]] == ["Meet Maya at the bus", "Pay school lunch account"]
+    activities = body["areas"][1]
+    assert activities["events"][0]["title"] == "Dance" and activities["events"][0]["responsibility"] == "Maya dance class"
+    assert all(a["empty"] for a in body["areas"][2:])
+
+    one = client.get("/api/areas/dance", headers=auth).json()
+    assert one["area"] == "activities" and one["description"].startswith("Classes")
+    assert client.get("/api/areas/nonsense", headers=auth).status_code == 404

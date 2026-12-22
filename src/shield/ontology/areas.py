@@ -40,6 +40,35 @@ class AreaView:
     def empty(self) -> bool:
         return not (self.days or self.duties or self.events or self.mail)
 
+    def to_dict(self, store: Optional[OntologyStore] = None) -> Dict[str, Any]:
+        """For the app's Areas page."""
+        def day_text(info: Any) -> str:
+            if info.no_school:
+                return f"No school ({info.label})" if info.label else "No school"
+            return info.label or "Early dismissal"
+
+        events = []
+        for doc in self.events:
+            meta = doc.metadata or {}
+            about = meta.get("about") or {}
+            events.append({"title": doc.title or "", "start": str(meta.get("start", "")), "all_day": bool(meta.get("all_day")),
+                           "location": meta.get("location", "") or "", "responsibility": about.get("responsibility", ""),
+                           "people": about.get("people") or []})
+        return {
+            "area": self.area,
+            "description": (store.vocab.areas.get(self.area, "") if store is not None else ""),
+            "start": self.start.isoformat(),
+            "end": self.end.isoformat(),
+            "special_days": [{"day": info.day.isoformat(), "who": who, "text": day_text(info)} for who, info in self.days],
+            "responsibilities": [{"title": r.title, "time": r.at_time, "place": r.place, "cadence": r.cadence,
+                                  "days": [d.isoformat() for d in days]} for r, days in self.duties],
+            "events": events,
+            "mail": [{"who": who, "subject": ref.subject, "sender": getattr(ref, "sender_name", "") or ref.sender,
+                      "received": ref.received.isoformat(), "unread": bool(getattr(ref, "unread", False)),
+                      "message_id": ref.message_id} for who, ref in self.mail],
+            "problems": list(self.problems),
+        }
+
     def text(self, today: date) -> str:
         from shield.ontology.answers import spoken_time
         from shield.ontology.school_days import spoken_day
@@ -128,7 +157,7 @@ def find_area(text: str, store: OntologyStore) -> Optional[str]:
 
 
 def overview(area: str, start: date, end: date, store: Optional[OntologyStore] = None,
-             today: Optional[date] = None) -> AreaView:
+             today: Optional[date] = None, events: Optional[List[Any]] = None) -> AreaView:
     from shield.ontology import links
 
     store = links._store(store)
@@ -161,7 +190,7 @@ def overview(area: str, start: date, end: date, store: Optional[OntologyStore] =
         from shield.tools.personal_data import events_between
 
         seen = set()
-        for doc in events_between(start, end):
+        for doc in (events if events is not None else events_between(start, end)):
             meta = doc.metadata or {}
             key = (str(meta.get("start", ""))[:10], (doc.title or "").casefold().replace("\u2019", "'"))
             if (meta.get("about") or {}).get("area") == area and key not in seen:
@@ -272,6 +301,32 @@ def briefing_items(start: date, end: date, store: Optional[OntologyStore] = None
                           "kind": "responsibility", "place": r.place})
         day += timedelta(days=1)
     return items
+
+
+def all_areas(start: date, end: date, store: Optional[OntologyStore] = None) -> List[Dict[str, Any]]:
+    """Every area, for the Areas page: the calendar is read once. Areas with
+    something in them come first, in briefing order."""
+    from shield.ontology import links
+
+    store = links._store(store)
+    events: Optional[List[Any]]
+    try:
+        from shield.tools.personal_data import events_between
+
+        events = events_between(start, end)
+    except Exception:  # noqa: BLE001
+        events = None
+    members = dict(areas_of(store))
+    out = []
+    for key in store.vocab.areas:
+        view = overview(key, start, end, store, start, events=events)
+        item = view.to_dict(store)
+        item["members"] = [e.name for e in members.get(key, [])]
+        item["empty"] = view.empty
+        out.append(item)
+    rank = {k: i for i, k in enumerate(BRIEFING_ORDER)}
+    out.sort(key=lambda a: (a["empty"], rank.get(a["area"], len(rank))))
+    return out
 
 
 def areas_of(store: OntologyStore) -> List[Tuple[str, List[Entity]]]:

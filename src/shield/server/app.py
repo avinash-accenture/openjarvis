@@ -490,6 +490,9 @@ def create_app(
     from shield.server.memory_routes import router as memory_router
 
     app.include_router(memory_router)
+    from shield.server.areas_routes import router as areas_router
+
+    app.include_router(areas_router)
     from shield.server.assistant_pages_routes import router as assistant_pages_router
     from shield.server.lists_routes import router as lists_router
     from shield.server.notification_routes import router as notification_router
