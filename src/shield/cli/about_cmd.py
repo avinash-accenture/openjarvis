@@ -299,6 +299,34 @@ def _propose_links(suggestions: list) -> None:
         click.echo(f"  proposed: {description} (shield actions approve {action.id})")
 
 
+@about.command("area")
+@click.argument("name", required=False)
+@click.option("--days", default=7, show_default=True, help="How many days ahead.")
+def area_cmd(name: str | None, days: int) -> None:
+    """One life area: special days, responsibilities, linked events and mail.
+    Without a name: the areas and who's in each."""
+    from datetime import timedelta
+
+    from shield.ontology import areas
+    from shield.ontology.live import refresh
+    from shield.ontology.store import get_store
+    from shield.tools.personal_data import today_local
+
+    refresh(notify=False)
+    store = get_store()
+    if not name:
+        for key, members in areas.areas_of(store):
+            who = ", ".join(e.name for e in members) or "-"
+            click.echo(f"{key}: {store.vocab.areas[key]}\n  people and places: {who}")
+        click.echo("\nshield about area school   (or ask Sam: \"what's going on with school this week?\")")
+        return
+    found = areas.find_area(name, store)
+    if found is None:
+        raise click.ClickException(f"No area called {name!r}. Areas: {', '.join(store.vocab.areas)}.")
+    today = today_local()
+    click.echo(areas.overview(found, today, today + timedelta(days=days), store, today).text(today))
+
+
 @about.command("labels")
 def labels_cmd() -> None:
     """What's labelled private, and where it may appear (lock screen, cloud)."""

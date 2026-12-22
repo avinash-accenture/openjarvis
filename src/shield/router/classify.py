@@ -215,6 +215,14 @@ def _about_change(q: str, today: date) -> Optional[Route]:
     return Route("about.change") if found is not None else None
 
 
+def _about_area(q: str, today: date) -> Optional[Route]:
+    from shield.ontology.areas import parse
+    from shield.ontology.store import get_store
+
+    found = parse(q, today, get_store())
+    return Route("about.area", {"area": found[0]}) if found else None
+
+
 def _about(q: str, today: date) -> Optional[Route]:
     from shield.ontology.answers import answer
 
@@ -267,6 +275,7 @@ def classify(
         lambda: _safe(_about_change, q, today),
         lambda: _memory(q),
         lambda: _notes(q),
+        lambda: _safe(_about_area, q, today),
         lambda: _safe(_about, q, today),
         lambda: _reminder(q, now),
         lambda: (lambda k: Route(k) if k else None)(_safe(_list_kind, q)),

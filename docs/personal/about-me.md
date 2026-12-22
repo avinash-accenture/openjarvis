@@ -341,6 +341,30 @@ Pediatrics Front Desk" looks like Maple Pediatrics); nothing in an
 email's text is read for this. `shield about links --propose` asks you to
 approve each one before it's added.
 
+## Life areas
+
+Each person, place and responsibility belongs to an area (school,
+activities, health, work, family…; see `[areas]` in the vocabulary). Ask
+about one area and Sam gathers it in one answer:
+
+- "What's going on with school this week?"
+- "Anything new for activities?" ("dance" or "swimming" find the
+  activities area too, from its description)
+- "School stuff tomorrow", "what's happening with health next week?"
+
+The answer lists, for those days:
+
+- **Special days**: half days and no-school days (school only),
+- **Responsibilities** in that area (a daily one is shown once, with how
+  many days),
+- **Calendar** events linked to that area,
+- **Mail** from the last 7 days from the people and places in it (their
+  `email` lines).
+
+On the Mac: `shield about area` lists the areas and who is in each;
+`shield about area school --days 14` shows one. Everything is read on
+the Mac; nothing is sent anywhere.
+
 ## Where an answer came from
 
 Every person, place, fact and responsibility remembers its line in

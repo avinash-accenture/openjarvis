@@ -984,6 +984,18 @@ def _about_answer(question: str, today: date) -> Optional[FastAnswer]:
     return FastAnswer(found.text, "about") if found is not None else None
 
 
+def _area_answer(question: str, today: date) -> Optional[FastAnswer]:
+    """"What's going on with school this week?": one life area's special
+    days, responsibilities, linked events and recent mail."""
+    try:
+        from shield.ontology.areas import answer as area
+
+        text = area(question, today)
+    except Exception:  # noqa: BLE001 - never break answering
+        return None
+    return FastAnswer(text, "about") if text else None
+
+
 def _sources_answer(question: str) -> Optional[FastAnswer]:
     """"Where did you get that?": the lines in about-me.toml behind the last
     answer from it, and who wrote each one."""
@@ -1190,6 +1202,9 @@ def answer(
     noted = _notes_answer(q)
     if noted is not None:
         return noted
+    area = _area_answer(q, today)
+    if area is not None:
+        return area
     about = _about_answer(q, today)
     if about is not None:
         return about
