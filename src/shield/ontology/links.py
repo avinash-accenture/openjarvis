@@ -224,7 +224,7 @@ def _tokens(text: str) -> List[str]:
 def _their_name(display: str, entity: Entity, store: OntologyStore) -> bool:
     """Is the sender name *display* this entity's own name? A person: only
     their name's words (an initial is fine), so "Maya's Collection by
-    Lifetouch" isn't Maya. A school or organisation: all of its name's
+    Portrait Co" isn't Maya. A school or organisation: all of its name's
     words, and a one-word name only on its own, so "The Home Depot" isn't
     a place called Home."""
     shown = [t for t in _tokens(display) if t not in ("the", "via", "from", "team")]
