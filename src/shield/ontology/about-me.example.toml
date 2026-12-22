@@ -166,7 +166,9 @@ value = "Morning coffee, no sugar"
 # ============================================================================
 # owner = whose job (reminders go to your phone for yours).
 # cadence = once (with due), daily, weekdays, weekly (with days),
-#           biweekly (with due = a date it happens), monthly / yearly (with due).
+#           biweekly (with due = a date it happens), monthly, quarterly,
+#           twice_yearly, yearly (with due). due can list several dates:
+#           due = ["2027-02-01", "2027-09-01"].
 # time = "07:35" (fixed), or "bus_dropoff" / "bus_dropoff -10m" to follow
 #        that day's bus (half days and early dismissals move it too).
 # area = a category, not a location: school, health, finance, home,
@@ -268,6 +270,14 @@ area = "travel"
 cadence = "yearly"
 due = "2027-03-31"
 importance = "high"
+
+[[responsibility]]
+title = "Pay the sewer bill"
+owner = "me"
+area = "finance"
+cadence = "twice_yearly"
+due = ["2027-02-01", "2027-09-01"]   # one date instead = every 6 months from it
+time = "19:00"
 
 
 # ============================================================================

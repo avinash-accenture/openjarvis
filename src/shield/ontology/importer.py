@@ -16,7 +16,12 @@ from typing import Any, Dict, List, Optional
 
 import tomllib
 
-from shield.ontology.store import Entity, OntologyError, OntologyStore
+from shield.ontology.store import (
+    Entity,
+    OntologyError,
+    OntologyStore,
+    normalise_cadence,
+)
 
 SOURCE = "about-me.toml"
 _ENTRY_KEYS = {"name", "aliases", "relation", "relations", "notes"}
@@ -192,7 +197,7 @@ def _load(store: OntologyStore, data: Dict[str, Any], result: ImportResult, loc:
             store.responsibility(
                 str(entry.get("title", "")).strip() or "(untitled)", owner=owner, for_whom=for_whom,
                 area=str(entry.get("area", "")), cadence=str(entry.get("cadence", "once")),
-                days=str(entry.get("days", "")), at_time=str(entry.get("time", "")), due=str(entry.get("due", "")),
+                days=str(entry.get("days", "")), at_time=str(entry.get("time", "")), due=_due_text(entry.get("due", "")),
                 importance=str(entry.get("importance", "normal")), notes=str(entry.get("notes", "")), source=SOURCE,
                 place=place, **at("responsibility", i),
             )
@@ -337,6 +342,13 @@ def import_file(path: Optional[Path] = None, store: Optional[OntologyStore] = No
 # -- shield about check ---------------------------------------------------------
 
 _FACT_KEYS = {"who", "attribute", "value", "time", "days", "place", "notes"}
+def _due_text(due) -> str:  # noqa: ANN001
+    """due as written: a date, or a list of dates (due = ["2027-02-01", "2027-09-01"])."""
+    if isinstance(due, (list, tuple)):
+        return ", ".join(str(d) for d in due)
+    return str(due)
+
+
 _RESPONSIBILITY_KEYS = {"title", "owner", "for", "area", "cadence", "days", "time", "due", "importance", "place", "notes"}
 
 
@@ -367,13 +379,13 @@ def lint(data: Dict[str, Any], store: OntologyStore) -> List[str]:
         where = f"[[responsibility]] #{i} ({entry.get('title', '?')})"
         for key in sorted(set(entry) - _RESPONSIBILITY_KEYS):
             warnings.append(f"{where}: {key!r} isn't used (keys: {', '.join(sorted(_RESPONSIBILITY_KEYS))}).")
-        cadence = str(entry.get("cadence", "once")).lower()
+        cadence = normalise_cadence(str(entry.get("cadence", "once")))
         if cadence == "once" and not entry.get("due"):
             warnings.append(f"{where}: cadence is once (the default) but there's no due date, so it never comes up. "
                             "Add due = \"YYYY-MM-DD\" or a cadence like \"weekdays\".")
         if cadence == "weekly" and not entry.get("days"):
             warnings.append(f"{where}: weekly needs days, e.g. days = \"Wed\".")
-        if cadence in ("monthly", "yearly") and not entry.get("due"):
+        if cadence in ("monthly", "quarterly", "twice_yearly", "yearly") and not entry.get("due"):
             warnings.append(f"{where}: {cadence} needs due (the date it repeats from).")
         if entry.get("days") and not any(days_match(str(entry["days"]), _date(2026, 1, 5) + timedelta(days=d)) for d in range(7)):
             warnings.append(f"{where}: days = {entry['days']!r} doesn't match any day; use Mon-Fri, Sat, Mon,Wed...")

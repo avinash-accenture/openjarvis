@@ -419,3 +419,48 @@ def test_month_end_and_leap_day_due_dates() -> None:
     assert on("yearly", "2024-02-29", "2027-02-28") and on("yearly", "2024-02-29", "2028-02-29")
     assert not on("yearly", "2024-02-29", "2028-02-28")
     assert on("yearly", "2027-06-01", "2028-06-01") and not on("yearly", "2027-06-01", "2028-07-01")
+
+
+def test_quarterly_and_twice_yearly() -> None:
+    from datetime import date, timedelta
+
+    from shield.ontology.store import _due_on
+
+    def days(cadence: str, due: str, year: int = 2027) -> list:
+        start, out = date(year, 1, 1), []
+        for i in range(366 if year % 4 == 0 else 365):
+            d = start + timedelta(days=i)
+            if _due_on({"cadence": cadence, "due": due, "days": ""}, d):
+                out.append(d.strftime("%m-%d"))
+        return out
+
+    assert days("quarterly", "2027-01-15") == ["01-15", "04-15", "07-15", "10-15"]
+    assert days("quarterly", "2026-11-30") == ["02-28", "05-30", "08-30", "11-30"]  # from any year
+    assert days("twice_yearly", "2027-02-01, 2027-09-01") == ["02-01", "09-01"]  # not 6 months apart
+    assert days("twice_yearly", "2027-03-10") == ["03-10", "09-10"]  # one date: every 6 months
+    assert days("yearly", "02-01") == ["02-01"] and days("yearly", "2024-02-29") == ["02-28"]
+    assert days("yearly", "2024-02-29", 2028) == ["02-29"]
+    assert days("monthly", "2027-01-01, 2027-01-15")[:4] == ["01-01", "01-15", "02-01", "02-15"]
+
+
+def test_cadence_spellings_and_due_lists(tmp_path) -> None:
+    from shield.ontology.importer import import_file
+    from shield.ontology.store import OntologyError
+
+    path = tmp_path / "about-me.toml"
+    path.write_text('[me]\nname = "Alex Example"\n\n'
+                    '[[responsibility]]\ntitle = "Pay the sewer bill"\nowner = "me"\narea = "finance"\n'
+                    'cadence = "twice a year"\ndue = ["2027-02-01", "2027-09-01"]\n\n'
+                    '[[responsibility]]\ntitle = "Estimated taxes"\nowner = "me"\narea = "finance"\n'
+                    'cadence = "Quarterly"\ndue = "2027-01-15"\n')
+    store = OntologyStore(tmp_path / "o.db")
+    result = import_file(path, store)
+    assert result.responsibilities == 2, result.warnings
+    sewer = [r for r in store.responsibilities() if r.title == "Pay the sewer bill"][0]
+    assert sewer.cadence == "twice_yearly" and sewer.due == "2027-02-01, 2027-09-01"
+    assert [r.title for r in store.responsibilities(day=date(2028, 9, 1))] == ["Pay the sewer bill"]
+    assert [r.title for r in store.responsibilities(day=date(2028, 7, 15))] == ["Estimated taxes"]
+    with pytest.raises(OntologyError, match="quarterly needs due"):
+        store.responsibility("x", cadence="quarterly")
+    with pytest.raises(OntologyError, match="two dates"):
+        store.responsibility("x", cadence="twice_yearly", due="2027-01-01, 2027-05-01, 2027-09-01")

@@ -406,7 +406,7 @@ def show() -> None:
     if items:
         click.echo("\nResponsibilities:")
         for r in items:
-            when = " ".join(x for x in (r.cadence, r.days, r.at_time, r.due) if x)
+            when = " ".join(x for x in (r.cadence.replace("twice_yearly", "twice a year"), r.days, r.at_time, r.due) if x)
             click.echo(f"  [{r.importance}] {r.title}  ({when}){' for ' + r.for_whom if r.for_whom else ''}"
                        f"{' - ' + r.owner if r.owner else ''}")
 

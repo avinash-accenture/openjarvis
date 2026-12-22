@@ -309,11 +309,19 @@ class OntologyStore:
                        place: Optional[Entity] = None, line: int = 0, by: str = "you") -> None:
         if area:
             area = self.vocab.check("areas", area)
-        cadence = (cadence or "once").lower()
+        cadence = normalise_cadence(cadence)
         if re.fullmatch(r"(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?s?", cadence):
             raise OntologyError(f"cadence is how often, not the day: use cadence = \"weekly\" and days = \"{cadence[:3].title()}\".")
-        if cadence not in ("once", "daily", "weekdays", "weekly", "biweekly", "monthly", "yearly"):
-            raise OntologyError("cadence is once, daily, weekdays, weekly, biweekly, monthly or yearly.")
+        if cadence not in CADENCES:
+            raise OntologyError("cadence is once, daily, weekdays, weekly, biweekly, monthly, quarterly, "
+                                "twice_yearly or yearly.")
+        if cadence in ("quarterly", "twice_yearly"):
+            dates = due_dates(due)
+            if not dates:
+                raise OntologyError(f"{cadence} needs due = a date it happens on (YYYY-MM-DD), or several: "
+                                    "due = \"2027-02-01, 2027-09-01\".")
+            if cadence == "twice_yearly" and len(dates) > 2:
+                raise OntologyError("twice_yearly takes one date (then every 6 months) or two dates.")
         if cadence == "biweekly":
             try:
                 date.fromisoformat(due)
@@ -527,6 +535,37 @@ def citing() -> Iterator[list]:
         _CITED.reset(token)
 
 
+CADENCES = ("once", "daily", "weekdays", "weekly", "biweekly", "monthly", "quarterly", "twice_yearly", "yearly")
+_CADENCE_ALIASES = {
+    "twice a year": "twice_yearly", "twice-yearly": "twice_yearly", "twice yearly": "twice_yearly",
+    "semiannual": "twice_yearly", "semi-annual": "twice_yearly", "semiannually": "twice_yearly",
+    "half-yearly": "twice_yearly", "half yearly": "twice_yearly", "biannual": "twice_yearly",
+    "every 3 months": "quarterly", "every three months": "quarterly",
+    "annual": "yearly", "annually": "yearly", "every year": "yearly", "every month": "monthly",
+}
+
+
+def normalise_cadence(cadence: str) -> str:
+    cadence = (cadence or "once").strip().lower()
+    return _CADENCE_ALIASES.get(cadence, cadence)
+
+
+def due_dates(due: str) -> List[date]:
+    """The dates in *due*: one, or several separated by commas ("2027-02-01, 2027-09-01")."""
+    out = []
+    for part in re.split(r"[,;]|\band\b", due or ""):
+        try:
+            out.append(date.fromisoformat(part.strip()))
+        except ValueError:
+            continue
+    return out
+
+
+def _on_day(wanted: int, day: date) -> bool:
+    """*wanted* day of the month; the 29th-31st fall on the last day of shorter months."""
+    return min(wanted, _last_day(day)) == day.day
+
+
 def _due_on(row: sqlite3.Row, day: date) -> bool:
     cadence = row["cadence"]
     due = (row["due"] or "").strip()
@@ -544,17 +583,22 @@ def _due_on(row: sqlite3.Row, day: date) -> bool:
         except ValueError:
             return False
         return day >= start and (day - start).days % 14 == 0
+    dates = due_dates(due)
     if cadence == "monthly":
-        # The 29th-31st fall on the month's last day in shorter months.
-        if not (due and due[-2:].isdigit()):
-            return False
-        return min(int(due[-2:]), _last_day(day)) == day.day
-    if cadence == "yearly":
-        if not (len(due) >= 5 and due[-5:-3].isdigit() and due[-2:].isdigit()):
-            return False
-        month, wanted = int(due[-5:-3]), int(due[-2:])
-        # Feb 29 falls on Feb 28 when the year has no 29th.
-        return day.month == month and min(wanted, _last_day(day)) == day.day
+        if dates:
+            return any(_on_day(d.day, day) for d in dates)
+        return due[-2:].isdigit() and _on_day(int(due[-2:]), day)  # due = "15"
+    if cadence in ("quarterly", "twice_yearly", "yearly"):
+        step = {"quarterly": 3, "twice_yearly": 6, "yearly": 12}[cadence]
+        if not dates and len(due) == 5 and due[2] == "-":  # due = "02-01"
+            try:
+                dates = [date(2000, int(due[:2]), int(due[3:]))]
+            except ValueError:
+                return False
+        if cadence != "yearly" and len(dates) > 1:
+            step = 12  # several dates given: each one once a year
+        # Feb 29 (or the 31st in step months) falls on the month's last day.
+        return any((day.month - d.month) % step == 0 and _on_day(d.day, day) for d in dates)
     return False
 
 

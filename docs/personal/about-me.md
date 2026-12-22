@@ -179,10 +179,48 @@ title = "Walk to the morning bus"
 owner = "me"
 for = "Child Name"
 area = "school"
-cadence = "weekdays"                  # once, daily, weekdays, weekly, monthly, yearly
+cadence = "weekdays"                  # once, daily, weekdays, weekly, monthly, quarterly, twice_yearly, yearly
 time = "07:35"
 importance = "high"                   # critical, high, normal, low
 place = "Elm St & Main St bus stop"   # optional: a [[place]] (or school, shop...)
+```
+
+### Bills and other repeating dates
+
+`monthly` repeats on the day of the month in `due` (`due = "2027-01-12"` is
+the 12th of every month; the year and month don't matter). A day of the
+29th to 31st falls on the last day of shorter months, so "the 31st" is
+Feb 28, Apr 30 and so on.
+
+| cadence | `due` | Comes up |
+|---|---|---|
+| `monthly` | `"2027-01-12"` | the 12th of every month |
+| `quarterly` | `"2027-01-15"` | Jan 15, Apr 15, Jul 15, Oct 15 |
+| `twice_yearly` | `"2027-03-10"` | Mar 10 and Sep 10 (every 6 months) |
+| `twice_yearly` | `["2027-02-01", "2027-09-01"]` | Feb 1 and Sep 1 (the two dates you give) |
+| `yearly` | `"2027-06-01"` | Jun 1 (Feb 29 falls on Feb 28 in other years) |
+
+`due` can list several dates for any of these (`monthly` on the 1st and
+15th: `due = ["2027-01-01", "2027-01-15"]`). "twice a year", "semiannual"
+and "annual" work as cadences too.
+
+```toml
+[[responsibility]]
+title = "Pay the credit card"
+owner = "me"
+area = "finance"          # hidden on the lock screen, never sent to a cloud model
+cadence = "monthly"
+due = "2027-01-12"        # a few days before the statement's due date
+time = "19:00"            # phone reminder 10 minutes before
+importance = "high"
+
+[[responsibility]]
+title = "Pay the sewer bill"
+owner = "me"
+area = "finance"
+cadence = "twice_yearly"
+due = ["2027-02-01", "2027-09-01"]
+time = "19:00"
 ```
 
 `area` is a category (school, health, finance, home, travel, work,
@@ -292,7 +330,7 @@ title = "Meet Child Name at the bus"
 owner = "me"
 for = "Child Name"
 area = "school"            # school things are skipped on days with no school
-cadence = "weekdays"       # once (with due), daily, weekdays, weekly (with days), monthly, yearly
+cadence = "weekdays"       # once (with due), daily, weekdays, weekly (with days), monthly, quarterly, twice_yearly, yearly
 time = "bus_dropoff -10m"  # 10 min before that day's afternoon bus; or a fixed "15:25"
 importance = "high"
 ```
