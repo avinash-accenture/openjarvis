@@ -215,3 +215,49 @@ def test_suggestions_skip_lookalikes_and_shared_senders(home):
         {"who": "Lincoln Elementary", "value": "lincoln-a1b2@parentsquare.com", "seen": "Lincoln Elementary via ParentSquare"},
         {"who": "Sunrise Dance Studio", "value": "dolphins@ses.iclasspro.com", "seen": "SUNRISE DANCE STUDIO"},
     ]
+
+
+def test_shared_service_needs_the_name_and_ignores_tags(home, monkeypatch):
+    import shield.connectors.apple_mail_search as search
+
+    path = home / "about-me.toml"
+    path.write_text(path.read_text().replace('email = "@lincoln.example.org"',
+                                             'email = ["@lincoln.example.org", "donotreply@parentsquare.com"]'))
+    assert live.refresh(force=True, notify=False) == "loaded"
+    ours = links.link_sender("donotreply+f02a-11@parentsquare.com", "Lincoln Elementary via ParentSquare")
+    assert ours.entities[0].name == "Lincoln Elementary" and ours.via == "sender address and name"
+    assert not links.link_sender("donotreply+9b-22@parentsquare.com", "Oak Ridge Middle via ParentSquare").found
+    assert not links.link_sender("donotreply+9b-22@parentsquare.com").found  # no name: can't tell whose
+
+    box = [_ref(5, "donotreply+aa@parentsquare.com", "Picture day"), _ref(6, "donotreply+bb@parentsquare.com", "Bake sale")]
+    box[0].sender_name, box[1].sender_name = "Lincoln Elementary via ParentSquare", "Oak Ridge Middle via ParentSquare"
+    asked = []
+    monkeypatch.setattr(search, "search_messages", lambda q="", *, sender="", **k: (asked.append(sender), [r for r in box if sender in r.sender])[1])
+    label, refs = links.search_linked("Maya's school")
+    assert label == "Lincoln Elementary" and [r.subject for r in refs] == ["Picture day"]
+    assert asked == ["@lincoln.example.org", "@parentsquare.com"]
+
+
+def test_tagged_addresses_are_suggested_once(home):
+    found = links.suggest_senders([
+        ("donotreply+f02a-11@parentsquare.com", "Lincoln Elementary via ParentSquare"),
+        ("donotreply+9b-22@parentsquare.com", "Lincoln Elementary via ParentSquare"),
+    ])
+    assert found == [{"who": "Lincoln Elementary", "value": "donotreply@parentsquare.com", "seen": "Lincoln Elementary via ParentSquare"}]
+
+
+def test_links_command_says_when_the_file_did_not_load(home, monkeypatch):
+    from click.testing import CliRunner
+
+    import shield.connectors.apple_mail_search as search
+    import shield.tools.personal_data as pd
+    from shield.cli.about_cmd import about
+
+    monkeypatch.setattr(search, "recent_senders", lambda days: [])
+    monkeypatch.setattr(pd, "_events_between", lambda s, e: [])
+    path = home / "about-me.toml"
+    path.write_text(path.read_text().replace('email = "jordan.example@gmail.com"',
+                                             'email = "jordan.example@gmail.com"\nemail = "second@gmail.com"'))
+    out = CliRunner().invoke(about, ["links"]).output
+    assert out.startswith("about-me.toml has a mistake, so your latest edits aren't in use yet (the previous version is):")
+    assert 'email = ["a@x.org", "@y.org"]' in out

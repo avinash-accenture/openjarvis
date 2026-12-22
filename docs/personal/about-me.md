@@ -311,6 +311,13 @@ file, on your Mac:
   email = "@lincoln.example.org"
   ```
 
+  Several addresses go in a list (one `email =` per entry):
+  `email = ["@lincoln.example.org", "donotreply@parentsquare.com"]`.
+  Tags some services add per message (`donotreply+3f9a…@`) are ignored.
+  For services that send for many schools and clubs (ParentSquare,
+  iClassPro…), the sender name must also name the school ("Lincoln
+  Elementary via ParentSquare"), so another school's mail isn't linked.
+
   Then "any emails from Maya's school?", "unread email from my wife" and
   "latest email from Maya's teacher" (an address in the teacher fact)
   search those addresses, and mail lists show who it's from ("— Lincoln

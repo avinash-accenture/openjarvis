@@ -97,21 +97,49 @@ def _area_of(store: OntologyStore, entity: Entity) -> str:
     return ""
 
 
+def _plain(address: str) -> str:
+    """"donotreply+f02a...@parentsquare.com" -> "donotreply@parentsquare.com"
+    (many services tag each message's address)."""
+    local, _, domain = (address or "").strip().lower().partition("@")
+    return f"{local.split('+', 1)[0]}@{domain}" if domain else local
+
+
+def _shared(address: str) -> bool:
+    """Mail from a service that sends for many schools and clubs."""
+    domain = address.rpartition("@")[2].lower()
+    return ".".join(domain.split(".")[-2:]) in _SHARED
+
+
+def _names_entity(display: str, entity: Entity) -> bool:
+    """Does the sender name name this entity ("Lincoln Elementary via
+    ParentSquare" names Lincoln Elementary)?"""
+    own = [t for t in _tokens(entity.name) if t != "the"]
+    shown = set(_tokens(display))
+    return bool(own) and all(t in shown for t in own)
+
+
 def link_sender(address: str, display: str = "", store: Optional[OntologyStore] = None) -> Link:
-    """Who in about-me an email is from: by address first, then by domain."""
+    """Who in about-me an email is from: by address first, then by domain.
+    Mail from a shared service (ParentSquare, iClassPro...) also needs the
+    sender name to name them, since the same address sends for everyone."""
     store = _store(store)
-    address = (address or "").strip().lower()
+    address = _plain(address)
     if not address:
         return Link()
+    shared = _shared(address)
     best: Optional[Tuple[int, Entity, str]] = None
     for entity in store.entities():
         for known in addresses(store, entity):
-            if known == address:
+            if _plain(known) == address:
                 score, via = 2, "sender address"
             elif known.startswith("@") and (address.endswith(known) or address.endswith("." + known[1:])):
                 score, via = 1, "sender domain"
             else:
                 continue
+            if shared:
+                if not _names_entity(display, entity):
+                    continue
+                via += " and name"
             if best is None or score > best[0]:
                 best = (score, entity, via)
     if best is None:
@@ -156,13 +184,24 @@ def search_linked(who: str, *, unread_only: bool = False, days_back: int = 180, 
     label, patterns = found
     from shield.connectors.apple_mail_search import search_messages
 
+    store = _store(store)
     seen, refs = set(), []
     for pattern in patterns:
-        for ref in search_messages("", sender=pattern, account=account, unread_only=unread_only,
-                                   days_back=days_back, limit=limit):
-            if ref.row_id not in seen:
-                seen.add(ref.row_id)
-                refs.append(ref)
+        plain = _plain(pattern) if not pattern.startswith("@") else pattern
+        shared = _shared(plain)
+        # A shared service tags addresses per message and sends for many
+        # senders: look at its recent mail and keep what names them.
+        term = "@" + plain.rpartition("@")[2] if shared else plain
+        for ref in search_messages("", sender=term, account=account, unread_only=unread_only,
+                                   days_back=days_back, limit=25 if shared else limit):
+            if ref.row_id in seen:
+                continue
+            if shared:
+                link = link_sender(ref.sender, getattr(ref, "sender_name", ""), store)
+                if not link.found or link.entities[0].name != label:
+                    continue
+            seen.add(ref.row_id)
+            refs.append(ref)
     refs.sort(key=lambda r: r.received, reverse=True)
     return label, refs[:limit]
 
@@ -204,6 +243,7 @@ def _their_name(display: str, entity: Entity, store: OntologyStore) -> bool:
 
 def _suggested_value(address: str, display: str, entity: Entity) -> str:
     """An exact address unless the domain is clearly that sender's own."""
+    address = _plain(address)
     domain = address.split("@", 1)[1]
     labels_ = domain.split(".")
     base = ".".join(labels_[-2:])

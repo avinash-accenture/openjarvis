@@ -717,11 +717,11 @@ def _linked_mail(who: str, **kwargs: Any) -> Optional[tuple]:
         return None
 
 
-def _sender_tag(address: str) -> str:
+def _sender_tag(address: str, display: str = "") -> str:
     try:
         from shield.ontology.links import link_sender
 
-        link = link_sender(address)
+        link = link_sender(address, display)
     except Exception:  # noqa: BLE001
         return ""
     return f" — {link.entities[0].name}" if link.found else ""
@@ -730,7 +730,7 @@ def _sender_tag(address: str) -> str:
 def _mail_line(ref: Any) -> str:
     return (
         f'- {_day_label(ref.received.date())} {_time(ref.received)}: "{ref.subject}" '
-        f"from {ref.sender}{_sender_tag(ref.sender)} ({ref.account}) [{ref.message_id}]"
+        f"from {ref.sender}{_sender_tag(ref.sender, getattr(ref, 'sender_name', ''))} ({ref.account}) [{ref.message_id}]"
     )
 
 

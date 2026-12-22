@@ -196,8 +196,17 @@ def links_cmd(days: int, propose: bool) -> None:
     from shield.ontology.store import get_store
     from shield.tools.personal_data import today_local
 
-    refresh(notify=False)
+    status = refresh(force=True, notify=False)
     store = get_store()
+    if status == "error":
+        from shield.ontology.live import read_state
+
+        errors = read_state().get("errors", [])
+        click.echo("about-me.toml has a mistake, so your latest edits aren't in use yet"
+                   + (" (the previous version is):" if store.entities() else ":"))
+        for error in errors[:3]:
+            click.echo(f"  - {error}")
+        click.echo("  Fix it and save (details: shield about check). Several addresses: email = [\"a@x.org\", \"@y.org\"].\n")
     if not store.entities():
         click.echo("about-me.toml is empty: nothing to link yet.")
         return
@@ -208,8 +217,16 @@ def links_cmd(days: int, propose: bool) -> None:
     except Exception as exc:  # noqa: BLE001
         senders = []
         click.echo(f"Mail: couldn't read it here ({exc}).")
-    linked = [(a, n, c, links.link_sender(a, n, store)) for a, n, c in senders]
-    linked = [item for item in linked if item[3].found]
+    grouped: dict = {}
+    for address, name, count in senders:  # tagged addresses (a+123@x) counted as one
+        link = links.link_sender(address, name, store)
+        if link.found:
+            key = (links._plain(address), link.entities[0].name)
+            if key in grouped:
+                grouped[key][2] += count
+            else:
+                grouped[key] = [key[0], name, count, link]
+    linked = list(grouped.values())
     click.echo(f"Mail from the last {days} days linked to about-me:")
     if not linked:
         click.echo("  none yet: add email facts (an address, or a domain like \"@school.example.org\").")

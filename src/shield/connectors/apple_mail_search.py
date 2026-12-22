@@ -44,6 +44,7 @@ class MailRef:
     body_available: bool = False
     headers: Dict[str, object] = field(default_factory=dict)
     recipients: List[str] = field(default_factory=list)
+    sender_name: str = ""  # the display name ("Lincoln Elementary via ParentSquare")
 
 
 def parse_message_id(message_id: str) -> Optional[int]:
@@ -86,12 +87,20 @@ SELECT
     m.mailbox AS mailbox_id,
     s.subject AS subject,
     a.address AS sender,
+    {sender_name} AS sender_name,
     b.url AS mailbox_url
 FROM messages m
 JOIN subjects s ON s.ROWID = m.subject
 LEFT JOIN addresses a ON a.ROWID = m.sender
 JOIN mailboxes b ON b.ROWID = m.mailbox
 """
+
+
+def _select(conn: sqlite3.Connection) -> str:
+    """The message SELECT, with the sender's display name where Mail keeps
+    it (addresses.comment; older databases have no such column)."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(addresses)")}
+    return _SELECT.format(sender_name="a.comment" if "comment" in columns else "''")
 
 
 def _account_for(row: sqlite3.Row) -> tuple[str, str]:
@@ -199,7 +208,7 @@ def search_sent(
             "(" + " OR ".join(clauses) + ")",
         ]
         sql = (
-            _SELECT + " WHERE " + " AND ".join(where)
+            _select(conn) + " WHERE " + " AND ".join(where)
             + " ORDER BY COALESCE(m.date_sent, m.date_received) DESC LIMIT ?"
         )
         scan = limit if not to.strip() else MAX_LIMIT * 4
@@ -234,10 +243,15 @@ def _row_to_ref(row: sqlite3.Row, mail_time: Any = None) -> Optional[MailRef]:
         return None
     name, _ = _account_for(row)
     sender_name, address = parseaddr(str(row["sender"] or ""))
+    try:
+        sender_name = str(row["sender_name"] or "").strip() or sender_name
+    except (IndexError, KeyError):
+        pass
     return MailRef(
         message_id=f"m{int(row['row_id'])}",
         account=name,
         sender=address or sender_name or "Unknown sender",
+        sender_name=sender_name,
         subject=str(row["subject"] or "").strip() or "(No subject)",
         received=datetime.fromtimestamp(
             mail_time.to_unix(received) if mail_time else float(received), timezone.utc
@@ -320,13 +334,13 @@ def search_messages(
     terms = [t for t in re.split(r"\s+", query.strip()) if t]
 
     def run(term_sql: list, term_params: list, row_limit: int) -> List[MailRef]:
+        conn = _connect()
         sql = (
-            _SELECT
+            _select(conn)
             + " WHERE "
             + " AND ".join(where + term_sql)
             + " ORDER BY COALESCE(m.date_received, m.date_sent) DESC LIMIT ?"
         )
-        conn = _connect()
         try:
             mail_time = _mail.MailTime.detect(conn)
             # params[0] is the cutoff in Unix time; convert for this database.
@@ -376,14 +390,14 @@ def get_message(message_id: str) -> Optional[MailRef]:
     try:
         mail_time = _mail.MailTime.detect(conn)
         row = conn.execute(
-            _SELECT + f" WHERE m.ROWID = ? AND m.deleted = 0 AND {scope_sql}",
+            _select(conn) + f" WHERE m.ROWID = ? AND m.deleted = 0 AND {scope_sql}",
             [row_id, *scope_params],
         ).fetchone()
         if row is None:  # mail you sent, in an account's Sent folder
             sent_ids = [i for a in _mail.accounts() for i in _account_mailboxes(conn, a)[1]]
             if sent_ids:
                 row = conn.execute(
-                    _SELECT + f" WHERE m.ROWID = ? AND m.deleted = 0 AND m.mailbox IN ({','.join('?' * len(sent_ids))})",
+                    _select(conn) + f" WHERE m.ROWID = ? AND m.deleted = 0 AND m.mailbox IN ({','.join('?' * len(sent_ids))})",
                     [row_id, *sent_ids],
                 ).fetchone()
         recipients = _recipients(conn, row_id) if row is not None else []
@@ -410,7 +424,7 @@ def get_thread(message_id: str, limit: int = 10) -> List[MailRef]:
     try:
         mail_time = _mail.MailTime.detect(conn)
         rows = conn.execute(
-            _SELECT
+            _select(conn)
             + f" WHERE m.conversation_id = ? AND m.deleted = 0 AND {scope_sql}"
             + " ORDER BY COALESCE(m.date_received, m.date_sent) ASC LIMIT ?",
             [ref.conversation_id, *scope_params, max(1, min(int(limit), MAX_LIMIT))],
