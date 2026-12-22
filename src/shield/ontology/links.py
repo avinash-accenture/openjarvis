@@ -167,10 +167,57 @@ def search_linked(who: str, *, unread_only: bool = False, days_back: int = 180, 
     return label, refs[:limit]
 
 
+_PERSONAL = {"gmail.com", "googlemail.com", "yahoo.com", "icloud.com", "me.com", "mac.com", "outlook.com",
+             "hotmail.com", "live.com", "aol.com", "proton.me", "protonmail.com"}
+# Services that send mail for many schools, clubs and shops: their domain
+# isn't one sender's, so only the exact address is suggested.
+_SHARED = {"parentsquare.com", "iclasspro.com", "schoolmessenger.com", "remind.com", "classdojo.com", "bloomz.net",
+           "konstella.com", "signupgenius.com", "sendgrid.net", "mailchimp.com", "mcsv.net", "constantcontact.com",
+           "amazonses.com", "mailgun.org", "mandrillapp.com", "hubspotemail.net", "squarespace.com", "jackrabbitclass.com"}
+_SENDING = {"mg", "e", "em", "email", "emails", "mail", "mailer", "mailing", "ses", "news", "newsletter", "info",
+            "notify", "notification", "notifications", "bounce", "send", "marketing", "comms", "reply", "noreply"}
+
+
+def _tokens(text: str) -> List[str]:
+    return re.findall(r"[a-z0-9]+", (text or "").lower().replace("'s", ""))
+
+
+def _their_name(display: str, entity: Entity, store: OntologyStore) -> bool:
+    """Is the sender name *display* this entity's own name? A person: only
+    their name's words (an initial is fine), so "Maya's Collection by
+    Lifetouch" isn't Maya. A school or organisation: all of its name's
+    words, and a one-word name only on its own, so "The Home Depot" isn't
+    a place called Home."""
+    shown = [t for t in _tokens(display) if t not in ("the", "via", "from", "team")]
+    if not shown:
+        return False
+    names = [entity.name] + [alias for alias, e in store.names() if e.id == entity.id]
+    if entity.type == "person":
+        allowed = {t for n in names for t in _tokens(n)}
+        return all(t in allowed or len(t) == 1 for t in shown) and any(len(t) > 1 for t in shown)
+    own = [t for t in _tokens(entity.name) if t != "the"]
+    if len(own) == 1:
+        before_via = [t for t in _tokens(display.lower().split(" via ")[0]) if t != "the"]
+        return before_via == own
+    return all(t in shown for t in own)
+
+
+def _suggested_value(address: str, display: str, entity: Entity) -> str:
+    """An exact address unless the domain is clearly that sender's own."""
+    domain = address.split("@", 1)[1]
+    labels_ = domain.split(".")
+    base = ".".join(labels_[-2:])
+    if (entity.type == "person" or domain in _PERSONAL or base in _SHARED or " via " in f" {display.lower()} "
+            or (len(labels_) > 2 and labels_[0] in _SENDING) or address.split("@", 1)[0] in _SENDING):
+        return address
+    return "@" + domain
+
+
 def suggest_senders(senders: List[Tuple[str, str]], store: Optional[OntologyStore] = None) -> List[Dict[str, str]]:
-    """Senders (address, display name) that look like an entity in about-me
-    but aren't linked yet: [{"who", "value", "seen"}]. Only sender names
-    and addresses are compared; nothing is added until you approve it."""
+    """Senders (address, display name) whose name is an entity's own name in
+    about-me but who aren't linked yet: [{"who", "value", "seen"}]. Only
+    sender names and addresses are compared; nothing is added until you
+    approve it."""
     store = _store(store)
     out: Dict[Tuple[str, str], Dict[str, str]] = {}
     for address, display in senders:
@@ -178,14 +225,10 @@ def suggest_senders(senders: List[Tuple[str, str]], store: Optional[OntologyStor
         if not _EMAIL.fullmatch(address) or link_sender(address, display, store).found:
             continue
         for entity in store.mentioned(display or ""):
-            if entity.is_me or entity.type == "store":
+            if entity.is_me or entity.type in ("store", "place") or not _their_name(display, entity, store):
                 continue
-            domain = "@" + address.split("@", 1)[1]
-            personal = domain in ("@gmail.com", "@yahoo.com", "@icloud.com", "@me.com", "@outlook.com",
-                                  "@hotmail.com", "@aol.com", "@proton.me", "@protonmail.com")
-            value = address if personal or entity.type == "person" else domain
-            key = (entity.name, value)
-            out.setdefault(key, {"who": entity.name, "value": value, "seen": display.strip() or address})
+            value = _suggested_value(address, display, entity)
+            out.setdefault((entity.name, value), {"who": entity.name, "value": value, "seen": display.strip() or address})
             break
     return list(out.values())
 

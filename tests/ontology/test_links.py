@@ -196,3 +196,22 @@ def test_links_command(home, monkeypatch):
     [pending] = actions().list(["pending"])
     assert pending.payload["block"] == '[[fact]]\nwho = "Maple Pediatrics"\nattribute = "email"\nvalue = "@maplepeds.example.com"\n'
     assert "check it's really them" in pending.warnings[0]
+
+
+def test_suggestions_skip_lookalikes_and_shared_senders(home):
+    from shield.ontology.store import get_store
+
+    store = get_store()
+    store.entity("place", "Home")
+    found = links.suggest_senders([
+        ("store-news@mg.homedepot.example.com", "The Home Depot"),          # a shop, not your place "Home"
+        ("photos@e.lifetouch.example.com", "Maya's Collection by Lifetouch"),  # uses her name; not her
+        ("jordan.example2@gmail.com", "Jordan Example"),                   # a new address of hers
+        ("lincoln-a1b2@parentsquare.com", "Lincoln Elementary via ParentSquare"),
+        ("dolphins@ses.iclasspro.com", "SUNRISE DANCE STUDIO"),
+    ], store)
+    assert found == [
+        {"who": "Jordan Example", "value": "jordan.example2@gmail.com", "seen": "Jordan Example"},
+        {"who": "Lincoln Elementary", "value": "lincoln-a1b2@parentsquare.com", "seen": "Lincoln Elementary via ParentSquare"},
+        {"who": "Sunrise Dance Studio", "value": "dolphins@ses.iclasspro.com", "seen": "SUNRISE DANCE STUDIO"},
+    ]
