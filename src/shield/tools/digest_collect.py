@@ -725,7 +725,21 @@ def _mail_entry(doc: Document, item: ClassifiedMailItem) -> Dict[str, Any]:
         "deadline": item.deadline,
         "event_date": item.event_date,
         "effective_date": item.effective_date,
+        **_mail_about(doc.author or "", metadata.get("sender_name", "") or ""),
     }
+
+
+def _mail_about(sender: str, sender_name: str) -> Dict[str, str]:
+    """Who in about-me sent it, and its life area (for the briefing by area)."""
+    try:
+        from shield.ontology.links import link_sender
+
+        link = link_sender(sender, sender_name)
+    except Exception:  # noqa: BLE001 - about-me is optional
+        return {}
+    if not link.found:
+        return {}
+    return {"area": link.area, "about": link.entities[0].name if link.entities else ""}
 
 
 def _add_event_weather(events: List[Dict[str, Any]]) -> None:
@@ -763,6 +777,7 @@ def _event_entry(doc: Document) -> Dict[str, Any]:
         "all_day": bool(metadata.get("all_day", False)),
         "location": metadata.get("location", ""),
         "area": (metadata.get("about") or {}).get("area", ""),
+        "responsibility": (metadata.get("about") or {}).get("responsibility", ""),
     }
 
 
@@ -831,7 +846,22 @@ def _briefing_payload(
         "calendar": events,
         "special_events": [_event_entry(doc) for doc in special_events],
         "waiting": _waiting_actions(),
+        "area_items": _area_items(),
     }
+
+
+def _area_items() -> List[Dict[str, str]]:
+    """Special days and non-routine responsibilities, today to the day after tomorrow."""
+    try:
+        from datetime import timedelta
+
+        from shield.ontology.areas import briefing_items
+        from shield.tools.personal_data import today_local
+
+        today = today_local()
+        return briefing_items(today, today + timedelta(days=2))
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _waiting_actions() -> List[Dict[str, Any]]:

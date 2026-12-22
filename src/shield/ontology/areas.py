@@ -234,6 +234,46 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
     return overview(area, start, end, store, today).text(today)
 
 
+# The order areas are spoken in the morning briefing; others follow.
+BRIEFING_ORDER = ("school", "activities", "family", "health", "home", "finance", "travel", "work")
+
+
+def briefing_items(start: date, end: date, store: Optional[OntologyStore] = None) -> List[Dict[str, str]]:
+    """For the morning briefing: special days and the responsibilities that
+    aren't everyday routine (once, weekly...), as {area, day, title, time,
+    kind}. Everyday ones (the bus) are already reminders."""
+    from shield.ontology import links
+
+    store = links._store(store)
+    if not store.entities():
+        return []
+    items: List[Dict[str, str]] = []
+    for person in store.entities("person"):
+        if not store.related(person, "attends"):
+            continue
+        try:
+            from shield.ontology import school_days
+
+            found = school_days.upcoming(store, person, start, max(0, (end - start).days))
+        except Exception:  # noqa: BLE001
+            found = []
+        for info in found:
+            if info.day > end:
+                continue
+            what = f"no school ({info.label})" if info.no_school and info.label else "no school" if info.no_school else info.label or "early dismissal"
+            items.append({"area": "school", "day": info.day.isoformat(), "title": f"{person.name.split()[0]}: {what}",
+                          "time": "", "kind": "special_day"})
+    day = start
+    while day <= end:
+        for r in store.responsibilities(day):
+            if not r.area or r.cadence in ("daily", "weekdays"):
+                continue
+            items.append({"area": r.area, "day": day.isoformat(), "title": r.title, "time": r.at_time,
+                          "kind": "responsibility", "place": r.place})
+        day += timedelta(days=1)
+    return items
+
+
 def areas_of(store: OntologyStore) -> List[Tuple[str, List[Entity]]]:
     """Each area with the people and places in it (for shield about area)."""
     from shield.ontology import links

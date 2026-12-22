@@ -365,6 +365,13 @@ On the Mac: `shield about area` lists the areas and who is in each;
 `shield about area school --days 14` shows one. Everything is read on
 the Mac; nothing is sent anywhere.
 
+The morning briefing starts with the areas too ("By area. School…
+Activities…"): each area's special days and non-routine responsibilities
+(once, weekly; the everyday bus is already a reminder) for today to the
+day after tomorrow, its calendar events, and its email. Anything said
+there isn't repeated in the mail and calendar parts that follow, which
+cover the rest. With nothing linked, the briefing is as before.
+
 ## Where an answer came from
 
 Every person, place, fact and responsibility remembers its line in

@@ -245,9 +245,12 @@ def _mail_section(
     summaries: Dict[str, str],
     report_only: int,
     now: Optional[datetime] = None,
+    already: int = 0,
 ) -> str:
-    in_window = int(stats.get("in_window", len(lines) + report_only))
+    in_window = int(stats.get("in_window", len(lines) + report_only + already))
     spoken = len(lines)
+    if already and not spoken and not report_only:
+        return ""  # every email worth saying was said under its area
     if in_window == 0:
         newest = stats.get("newest_stored")
         if isinstance(newest, (int, float)) and now is not None:
@@ -271,7 +274,12 @@ def _mail_section(
         f"In the last 24 hours, {in_window} "
         f"email{'s' if in_window != 1 else ''} arrived across your accounts."
     )
-    if spoken:
+    if spoken and already:
+        opener += (
+            f" Besides those above, here {'are' if spoken != 1 else 'is'} the {spoken} "
+            f"that matter{'s' if spoken == 1 else ''} most."
+        )
+    elif spoken:
         opener += (
             f" Here {'are' if spoken != 1 else 'is'} the {spoken} "
             f"that matter{'s' if spoken == 1 else ''} most."
@@ -405,8 +413,10 @@ def _spoken_weather(text: str) -> str:
 
 
 def _calendar_section(
-    events: List[Dict[str, Any]], today: date, horizon_days: int
+    events: List[Dict[str, Any]], today: date, horizon_days: int, already: int = 0
 ) -> str:
+    if not events and already:
+        return "Nothing else is on your calendar."
     if not events:
         return _sentence(
             f"Nothing is on your calendar for today or the next {horizon_days} days"
@@ -470,6 +480,67 @@ def _special_section(events: List[Dict[str, Any]], today: date) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Life areas: school, activities, family... first
+# ---------------------------------------------------------------------------
+
+_AREA_ORDER = ("school", "activities", "family", "health", "home", "finance", "travel", "work")
+
+
+def _area_rank(area: str) -> tuple:
+    return (_AREA_ORDER.index(area) if area in _AREA_ORDER else len(_AREA_ORDER), area)
+
+
+def _areas_section(
+    mail_lines: List["_MailLine"],
+    events: List[Dict[str, Any]],
+    items: List[Dict[str, Any]],
+    today: date,
+    summaries: Dict[str, str],
+) -> str:
+    """Each life area together: its special days and responsibilities, its
+    calendar events, then its email."""
+    by_area: Dict[str, Dict[str, list]] = {}
+    for item in items:
+        by_area.setdefault(str(item.get("area")), {"items": [], "events": [], "mail": []})["items"].append(item)
+    for event in events:
+        by_area.setdefault(str(event.get("area")), {"items": [], "events": [], "mail": []})["events"].append(event)
+    for line in mail_lines:
+        by_area.setdefault(str(line.entry.get("area")), {"items": [], "events": [], "mail": []})["mail"].append(line)
+    if not by_area:
+        return ""
+    out = ["By area."]
+    for area in sorted(by_area, key=_area_rank):
+        group = by_area[area]
+        linked = {(str(_event_day(e)), str(e.get("responsibility") or "")) for e in group["events"]}
+        said: List[str] = []
+        for item in sorted(group["items"], key=lambda i: (str(i.get("day")), str(i.get("time") or ""))):
+            if (str(item.get("day")), str(item.get("title"))) in linked:
+                continue  # the calendar event says it
+            try:
+                day = date.fromisoformat(str(item.get("day")))
+            except ValueError:
+                continue
+            label = _speak_date(day, today)
+            text = f"{label[0].upper()}{label[1:]}: {_clean(str(item.get('title') or ''), 100)}"
+            when = _parse_dt(f"{day.isoformat()}T{item['time']}") if item.get("time") else None
+            if when:
+                text += f" at {_time(when)}"
+            if item.get("place"):
+                text += f", {_clean(str(item['place']), 60)}"
+            said.append(_sentence(text))
+        for event in sorted(group["events"], key=lambda e: str(e.get("start") or "")):
+            day = _event_day(event) or today
+            label = _speak_date(day, today)
+            said.append(f"{label[0].upper()}{label[1:]}, {_event_phrase(event, today)}")
+        for line in group["mail"]:
+            said.append(_email_sentence(line, today, summaries))
+        if said:
+            out.append(_sentence(area.capitalize()))
+            out.extend(said)
+    return " ".join(out) if len(out) > 1 else ""
+
+
+# ---------------------------------------------------------------------------
 # Assembly
 # ---------------------------------------------------------------------------
 
@@ -503,6 +574,7 @@ def build_briefing(
     words_per_minute: float = DEFAULT_WORDS_PER_MINUTE,
     max_minutes: float = DEFAULT_MAX_MINUTES,
     calendar_horizon_days: int = 2,
+    by_area: bool = True,
 ) -> Briefing:
     """Build the spoken briefing and its written report from *payload*."""
     today = now.date()
@@ -537,22 +609,32 @@ def build_briefing(
     ]
     report_only: List[Dict[str, Any]] = []
 
+    def in_area(entry: Dict[str, Any]) -> bool:
+        return by_area and bool(entry.get("area"))
+
+    area_items = list(payload.get("area_items") or []) if by_area else []
+
     def compose() -> str:
         parts = [opening]
+        area_mail = [line for line in lines if in_area(line.entry)] if "messages" in wanted else []
+        area_events = [e for e in events if in_area(e)] if "calendar" in wanted else []
+        parts.append(_areas_section(area_mail, area_events, area_items, today, summaries))
         if "messages" in wanted:
             if "messages" in failed and not mail:
                 parts.append(f"I could not retrieve your email {part_of_day(now)}.")
             else:
                 parts.append(
                     _mail_section(
-                        lines, stats, today, summaries, len(report_only), now
+                        [line for line in lines if line not in area_mail], stats, today, summaries,
+                        len(report_only), now, already=len(area_mail),
                     )
                 )
         if "calendar" in wanted:
             if "calendar" in failed and not events:
                 parts.append(f"I could not retrieve your calendar {part_of_day(now)}.")
             else:
-                parts.append(_calendar_section(events, today, calendar_horizon_days))
+                parts.append(_calendar_section([e for e in events if e not in area_events], today,
+                                               calendar_horizon_days, already=len(area_events)))
             special_text = _special_section(special, today)
             if special_text:
                 parts.append(special_text)
