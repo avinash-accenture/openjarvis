@@ -86,7 +86,7 @@ def test_messages_calendar_digest_uses_deterministic_formatting(tmp_path):
 [apple_mail][REVIEW][unclassified] An email needs review.
 
 === CALENDAR ===
-[apple_calendar] Tuesday, November 10 at 6:30 PM — Grandview Paint with Me Night
+[apple_calendar] Tuesday, November 10 at 6:30 PM — Lincoln Paint with Me Night
 [apple_calendar] Wednesday, November 11 (all day) — Veterans Day
 """
 
@@ -127,7 +127,7 @@ def test_messages_calendar_digest_uses_deterministic_formatting(tmp_path):
     assert "2 returned" in result.content
     assert "REVIEW / unclassified" in result.content
     assert "Tuesday, November 10 at 6:30 PM" in result.content
-    assert "Grandview Paint with Me Night" in result.content
+    assert "Lincoln Paint with Me Night" in result.content
     assert "Wednesday, November 11 (all day)" in result.content
     assert "Veterans Day" in result.content
     mock_engine.generate.assert_not_called()
@@ -141,7 +141,7 @@ def test_partial_collection_failure_preserves_successful_calendar(tmp_path):
     mock_collect_result = ToolResult(
         tool_name="digest_collect",
         content="""=== CALENDAR ===
-[apple_calendar] Tuesday, November 10 at 6:30 PM — Grandview Paint with Me Night
+[apple_calendar] Tuesday, November 10 at 6:30 PM — Lincoln Paint with Me Night
 """,
         success=True,
         metadata={
@@ -182,7 +182,7 @@ def test_partial_collection_failure_preserves_successful_calendar(tmp_path):
 
     assert "Message retrieval failed" in result.content
     assert "No messages were returned" not in result.content
-    assert "Grandview Paint with Me Night" in result.content
+    assert "Lincoln Paint with Me Night" in result.content
     assert "Tuesday, November 10 at 6:30 PM" in result.content
 
     mock_engine.generate.assert_not_called()
