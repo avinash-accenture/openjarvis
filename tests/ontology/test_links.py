@@ -270,3 +270,27 @@ def test_word_forms_and_places_link_events(home):
     by_place = links.link_event("Holiday show", "Sunrise Dance Studio")
     assert by_place.responsibility.title == "Maya dance class" and by_place.address == "12 Oak St, Springfield, NJ"
     assert not links.link_event("Sunday brunch").found
+
+
+def test_a_relatives_event_is_not_theirs(home):
+    for title in ("Jordan Dad's birthday", "Jordan Example\u2019s mom 68th Birthday", "Jordan's dad's birthday"):
+        link = links.link_event(title)
+        assert link.found and link.entities == [] and link.area == "family", title
+        assert link.relative.startswith("Jordan Example's "), title
+    assert links.link_event("Jordan's birthday").entities[0].name == "Jordan Example"
+
+
+def test_links_command_shows_an_event_once(home, monkeypatch):
+    from click.testing import CliRunner
+
+    import shield.connectors.apple_mail_search as search
+    import shield.tools.personal_data as pd
+    from shield.cli.about_cmd import about
+
+    monkeypatch.setattr(search, "recent_senders", lambda days: [])
+    docs = [SimpleNamespace(doc_id=f"e{i}", title=t, metadata={"start": "2027-01-03", "location": ""})
+            for i, t in enumerate(["Jordan Dad's birthday", "Jordan Dad\u2019s birthday", "Jordan Dad's birthday", "Team sync"])]
+    monkeypatch.setattr(pd, "_events_between", lambda s, e: [links.enrich_event(d) for d in docs])
+    out = CliRunner().invoke(about, ["links"]).output
+    assert out.count("Jordan Dad") == 1 and "Jordan Example's dad; area: family" in out
+    assert "(1 other event didn't link to anything in about-me.)" in out

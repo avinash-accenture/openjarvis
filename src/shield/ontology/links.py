@@ -38,10 +38,11 @@ class Link:
     address: str = ""
     area: str = ""
     via: str = ""  # how it was linked: "sender address", "sender domain", "title", "location"
+    relative: str = ""  # "Jordan Example's dad": about someone's family, not them
 
     @property
     def found(self) -> bool:
-        return bool(self.entities or self.responsibility)
+        return bool(self.entities or self.responsibility or self.relative)
 
     def describe(self) -> str:
         parts = []
@@ -52,6 +53,8 @@ class Link:
             parts.append(", ".join(names))
         if self.place is not None:
             parts.append(f"at {self.place.name}" + (f" ({self.address})" if self.address else ""))
+        if self.relative:
+            parts.append(self.relative)
         if self.area:
             parts.append(f"area: {self.area}")
         return "; ".join(parts) + (f" [by {self.via}]" if self.via else "")
@@ -292,13 +295,34 @@ def _words(text: str) -> set:
     return {_stem(w) for w in re.findall(r"[a-z][a-z']+", (text or "").lower()) if len(w) >= 4 and w not in _STOP}
 
 
+_FAMILY = (r"dad|daddy|father|mom|mommy|mum|mother|parents?|brother|sister|sibling|son|daughter|grandma|grandpa|"
+           r"grandmother|grandfather|granny|nana|nani|nanna|thatha|paati|uncle|aunt|auntie|cousin|niece|nephew|"
+           r"in-?laws?|father-in-law|mother-in-law|husband|wife|amma|appa")
+
+
+def _relatives(store: OntologyStore, text: str) -> Tuple[List[int], str]:
+    """People named only as someone's relative ("Jordan's dad's birthday",
+    "Jordan Dad birthday"): their ids, and how to say it."""
+    lowered = (text or "").lower().replace("’", "'")
+    ids, said = [], ""
+    for name, entity in store.names():
+        if entity.type != "person":
+            continue
+        m = re.search(rf"(?<![\w']){re.escape(name.lower())}(?:'s)?\s+({_FAMILY})(?:'s)?\b", lowered)
+        if m and entity.id not in ids:
+            ids.append(entity.id)
+            said = said or f"{entity.name}'s {m.group(1)}"
+    return ids, said
+
+
 def link_event(title: str, location: str = "", day: Optional[date] = None, store: Optional[OntologyStore] = None) -> Link:
     """What in about-me a calendar event is about."""
     store = _store(store)
     if not store.entities():
         return Link()
     text = f"{title} {location}"
-    mentioned = store.mentioned(text)
+    relative_ids, relative = _relatives(store, title)
+    mentioned = [e for e in store.mentioned(text) if e.id not in relative_ids]
     people = {e.name.lower() for e in store.entities("person")} | {n.lower() for n, e in store.names() if e.type == "person"}
     name_words = {w for name in people for w in name.split()}
     name_words = {_stem(w) for w in name_words}
@@ -333,10 +357,12 @@ def link_event(title: str, location: str = "", day: Optional[date] = None, store
     area = responsibility.area if responsibility is not None and responsibility.area else ""
     if not area:
         area = next((a for a in (_area_of(store, e) for e in entities) if a), "")
-    via = "title" if responsibility is not None or any(e.name.lower() in title.lower() for e in entities) else "location"
-    if not entities and responsibility is None:
+    via = "title" if responsibility is not None or any(e.name.lower() in title.lower() for e in entities) or relative else "location"
+    if not entities and responsibility is None and not relative:
         return Link()
-    return Link(entities, responsibility, place, address, area, via)
+    if relative and not area:
+        area = "family"
+    return Link(entities, responsibility, place, address, area, via, relative)
 
 
 def _resp_due(store: OntologyStore, r: Responsibility, day: date) -> bool:
@@ -368,6 +394,7 @@ def enrich_event(doc: Any, store: Optional[OntologyStore] = None) -> Any:
             "responsibility": link.responsibility.title if link.responsibility else "",
             "place": link.place.name if link.place else "",
             "area": link.area,
+            "relative": link.relative,
         }
         if not str(meta.get("location") or "").strip() and link.address:
             meta["location"] = f"{link.place.name}, {link.address}" if link.place else link.address

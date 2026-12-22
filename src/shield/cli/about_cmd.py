@@ -254,13 +254,20 @@ def links_cmd(days: int, ahead: int, propose: bool) -> None:
         click.echo(f"\nCalendar: couldn't read it here ({exc}).")
     click.echo(f"\nThe next {ahead} days on your calendar, linked:")
     shown = 0
+    seen: set = set()
     for doc in events:
         about_ = (doc.metadata or {}).get("about") or {}
         if not about_:
             continue
+        # The same event in several calendars (a shared calendar, Birthdays) shows once.
+        key = (str((doc.metadata or {}).get("start", ""))[:10], (doc.title or "").casefold().replace("\u2019", "'"))
+        if key in seen:
+            continue
+        seen.add(key)
         shown += 1
         bits = [b for b in (about_.get("responsibility") and f"responsibility \"{about_['responsibility']}\"",
-                            ", ".join(about_.get("people") or []), about_.get("place") and f"at {about_['place']}",
+                            ", ".join(about_.get("people") or []), about_.get("relative"),
+                            about_.get("place") and f"at {about_['place']}",
                             about_.get("area") and f"area: {about_['area']}") if b]
         added = " (address from about-me)" if (doc.metadata or {}).get("location_from") == "about-me" else ""
         click.echo(f"  {str((doc.metadata or {}).get('start', ''))[:16]}  {doc.title}: {'; '.join(bits)}{added}")
