@@ -396,3 +396,26 @@ place = "Sunrise Dance Studio"
     path.write_text(path.read_text().replace('cadence = "weekly"\ndays = "Sun"', 'cadence = "Sunday"'))
     errors = import_file(path, OntologyStore(tmp_path / "o2.db")).errors
     assert any('use cadence = "weekly" and days = "Sun"' in e for e in errors), errors
+
+
+def test_month_end_and_leap_day_due_dates() -> None:
+    from datetime import date
+
+    from shield.ontology.store import _due_on
+
+    def on(cadence: str, due: str, day: str) -> bool:
+        return _due_on({"cadence": cadence, "due": due, "days": ""}, date.fromisoformat(day))
+
+    # Due on the 31st: the last day of shorter months, once a month.
+    assert on("monthly", "2027-01-31", "2027-01-31")
+    assert on("monthly", "2027-01-31", "2027-02-28") and not on("monthly", "2027-01-31", "2027-02-27")
+    assert on("monthly", "2027-01-31", "2028-02-29")  # leap year
+    assert on("monthly", "2027-01-31", "2027-04-30") and not on("monthly", "2027-01-31", "2027-05-30")
+    assert on("monthly", "2027-01-30", "2027-02-28") and on("monthly", "2027-01-30", "2027-03-30")
+    february = [d for d in range(1, 29) if on("monthly", "2027-01-30", f"2027-02-{d:02d}")]
+    assert february == [28]  # exactly once
+    assert on("monthly", "2027-01-15", "2027-02-15") and not on("monthly", "2027-01-15", "2027-02-28")
+    # Feb 29 yearly: Feb 28 in years without a 29th.
+    assert on("yearly", "2024-02-29", "2027-02-28") and on("yearly", "2024-02-29", "2028-02-29")
+    assert not on("yearly", "2024-02-29", "2028-02-28")
+    assert on("yearly", "2027-06-01", "2028-06-01") and not on("yearly", "2027-06-01", "2028-07-01")

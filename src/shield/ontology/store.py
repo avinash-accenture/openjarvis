@@ -545,10 +545,23 @@ def _due_on(row: sqlite3.Row, day: date) -> bool:
             return False
         return day >= start and (day - start).days % 14 == 0
     if cadence == "monthly":
-        return bool(due) and due[-2:].isdigit() and int(due[-2:]) == day.day
+        # The 29th-31st fall on the month's last day in shorter months.
+        if not (due and due[-2:].isdigit()):
+            return False
+        return min(int(due[-2:]), _last_day(day)) == day.day
     if cadence == "yearly":
-        return bool(due) and due[-5:] == day.strftime("%m-%d")
+        if not (len(due) >= 5 and due[-5:-3].isdigit() and due[-2:].isdigit()):
+            return False
+        month, wanted = int(due[-5:-3]), int(due[-2:])
+        # Feb 29 falls on Feb 28 when the year has no 29th.
+        return day.month == month and min(wanted, _last_day(day)) == day.day
     return False
+
+
+def _last_day(day: date) -> int:
+    import calendar
+
+    return calendar.monthrange(day.year, day.month)[1]
 
 
 _store: Optional[OntologyStore] = None
