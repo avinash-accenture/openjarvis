@@ -101,3 +101,71 @@ travel    = "Trips, passports, visas"
 work      = "Your job"
 family    = "Birthdays, gatherings, care"
 activities = "Classes, lessons, sports, clubs: dance, swimming, music"
+
+# Sensitivity labels: what's private, and where it may appear.
+# A label covers people and places through relations (relations: the one
+# the link starts from, when it points to you or your partner, e.g. your
+# child in child_of; relation_objects: the one it points to from anyone,
+# e.g. the school in attends), types and areas; values through attributes
+# (an address, a phone number); and words (the start of a word: "allerg"
+# also covers allergic, allergy), when the text also names one of your
+# people ("Maya is allergic to...", not just "Add 'Dentist'").
+# Text Sam sends out (a notification, an export) carries the labels of
+# the people and values it mentions, and follows their strictest rule:
+#   lock_screen: "show"; "mask" (names become "your child", values
+#                "[address]"); or "hide" (only "Open SHIELD to see it")
+#   cloud:       "mask" (placeholders before anything leaves this Mac,
+#                for the masked cloud exit) or "never" (it never leaves)
+# Add your own in ~/.shield/vocabulary.toml, e.g. [labels.health] with
+# lock_screen = "mask" to see health reminders on the lock screen.
+[labels.people]
+meaning = "Names of the people in your life"
+types = ["person"]
+lock_screen = "show"
+cloud = "mask"
+
+[labels.child]
+meaning = "About a child: their name, their school"
+relations = ["child_of"]
+relation_objects = ["attends"]
+lock_screen = "mask"
+cloud = "mask"
+
+[labels.location]
+meaning = "Where someone lives or goes: addresses, stops, places"
+types = ["place"]
+attributes = ["address"]
+relation_objects = ["lives_at"]
+lock_screen = "mask"
+cloud = "mask"
+
+[labels.work]
+meaning = "Employers and work details"
+relation_objects = ["works_at"]
+attributes = ["work_hours"]
+lock_screen = "show"
+cloud = "mask"
+
+[labels.health]
+meaning = "Health: allergies, diet, doctors"
+attributes = ["allergy", "diet", "doctor"]
+areas = ["health"]
+relation_objects = ["sees"]
+words = ["allerg", "doctor", "dentist", "pediatric", "paediatric", "clinic", "medicine", "medication", "prescription",
+         "diagnos", "therapy", "therapist", "vaccin", "symptom", "fever", "sick"]
+lock_screen = "hide"
+cloud = "never"
+
+[labels.contact]
+meaning = "Phone numbers, emergency contacts, who may pick up a child"
+attributes = ["phone", "emergency_contact", "pickup_allowed"]
+words = ["emergency contact", "pickup list"]
+lock_screen = "hide"
+cloud = "never"
+
+[labels.finance]
+meaning = "Bills, taxes, savings"
+areas = ["finance"]
+words = ["bank", "salary", "paycheck", "tax return", "taxes", "credit card", "account number", "mortgage", "loan"]
+lock_screen = "hide"
+cloud = "never"

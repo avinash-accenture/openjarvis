@@ -14,10 +14,12 @@ import os
 import re
 import sqlite3
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import tomllib
 
@@ -40,6 +42,7 @@ class Vocabulary:
     relations: Dict[str, Dict[str, Any]]
     attributes: Dict[str, str]
     areas: Dict[str, str]
+    labels: Dict[str, Dict[str, Any]] = field(default_factory=dict)
 
     def check(self, kind: str, word: str) -> str:
         word = (word or "").strip().lower()
@@ -74,11 +77,14 @@ def load_vocabulary() -> Vocabulary:
         extra = tomllib.loads(extra_path.read_text(encoding="utf-8"))
         for key in ("types", "attributes", "areas", "relations"):
             data.setdefault(key, {}).update(extra.get(key, {}))
+        for name, rules in extra.get("labels", {}).items():  # yours change or add to ours
+            data.setdefault("labels", {}).setdefault(name, {}).update(rules)
     return Vocabulary(
         types={k.lower(): str(v) for k, v in data.get("types", {}).items()},
         relations={k.lower(): dict(v) for k, v in data.get("relations", {}).items()},
         attributes={k.lower(): str(v) for k, v in data.get("attributes", {}).items()},
         areas={k.lower(): str(v) for k, v in data.get("areas", {}).items()},
+        labels={k.lower(): dict(v) for k, v in data.get("labels", {}).items()},
     )
 
 
@@ -106,6 +112,11 @@ class Fact:
     # Set for one day or a few (a half day, a break): overrides the usual fact.
     valid_from: str = ""
     valid_to: str = ""
+    # Where it came from: its line in about-me.toml and who wrote it
+    # ("you", or "sam:2026-12-21" for an addition you approved).
+    line: int = field(default=0, compare=False)
+    by: str = field(default="you", compare=False)
+    entity: str = field(default="", compare=False)  # whose fact it is
 
     @property
     def dated(self) -> bool:
@@ -131,6 +142,17 @@ class Responsibility:
     importance: str = "normal"
     notes: str = ""
     place: str = ""
+    line: int = field(default=0, compare=False)
+    by: str = field(default="you", compare=False)
+
+
+@dataclass
+class EntryRef:
+    """A person or place entry itself, as a source ("Child Name (person)")."""
+
+    what: str
+    line: int = 0
+    by: str = "you"
 
 
 @dataclass
@@ -185,17 +207,24 @@ class OntologyStore:
 
     def _migrate(self) -> None:
         """Columns added after a store was first made."""
-        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(responsibilities)")}
-        if "place_id" not in columns:
-            with self._lock, self._conn:
-                self._conn.execute("ALTER TABLE responsibilities ADD COLUMN place_id INTEGER REFERENCES entities(id) ON DELETE SET NULL")
+        added = {
+            "responsibilities": [("place_id", "INTEGER REFERENCES entities(id) ON DELETE SET NULL")],
+            "entities": [], "relations": [], "facts": [],
+        }
+        for table, extra in added.items():
+            columns = {row["name"] for row in self._conn.execute(f"PRAGMA table_info({table})")}
+            for name, kind in extra + [("line", "INTEGER NOT NULL DEFAULT 0"), ("added_by", "TEXT NOT NULL DEFAULT 'you'")]:
+                if name not in columns:
+                    with self._lock, self._conn:
+                        self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
 
     def close(self) -> None:
         self._conn.close()
 
     # -- writing -------------------------------------------------------------
 
-    def entity(self, type_: str, name: str, *, is_me: bool = False, notes: str = "", source: str = "you") -> Entity:
+    def entity(self, type_: str, name: str, *, is_me: bool = False, notes: str = "", source: str = "you",
+               line: int = 0, by: str = "you") -> Entity:
         """Find or create the entity *name* of *type_*."""
         type_ = self.vocab.check("types", type_)
         name = (name or "").strip()
@@ -209,8 +238,8 @@ class OntologyStore:
                 self._conn.execute("UPDATE entities SET is_me = 0 WHERE is_me = 1")
             if row is None:
                 cur = self._conn.execute(
-                    "INSERT INTO entities (type, name, is_me, notes) VALUES (?, ?, ?, ?)",
-                    (type_, name, int(is_me), notes),
+                    "INSERT INTO entities (type, name, is_me, notes, line, added_by) VALUES (?, ?, ?, ?, ?, ?)",
+                    (type_, name, int(is_me), notes, line, by),
                 )
                 entity_id = int(cur.lastrowid)
             else:
@@ -232,7 +261,8 @@ class OntologyStore:
                 (entity.id, alias, kind, int(trusted), source),
             )
 
-    def relate(self, subject: Entity, predicate: str, obj: Entity, *, source: str = "you", notes: str = "") -> None:
+    def relate(self, subject: Entity, predicate: str, obj: Entity, *, source: str = "you", notes: str = "",
+               line: int = 0, by: str = "you") -> None:
         predicate = self.vocab.check("relations", predicate)
         rel = self.vocab.relations[predicate]
         for who, expected in ((subject, rel.get("subject")), (obj, rel.get("object"))):
@@ -246,12 +276,14 @@ class OntologyStore:
         with self._lock, self._conn:
             for a, p, b in links:
                 self._conn.execute(
-                    "INSERT OR IGNORE INTO relations (subject_id, predicate, object_id, notes, source) VALUES (?, ?, ?, ?, ?)",
-                    (a.id, p, b.id, notes, source),
+                    "INSERT OR IGNORE INTO relations (subject_id, predicate, object_id, notes, source, line, added_by) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (a.id, p, b.id, notes, source, line, by),
                 )
 
     def fact(self, entity: Entity, attribute: str, value: str = "", *, at_time: str = "", days: str = "",
-             place: Optional[Entity] = None, source: str = "you", valid_from: str = "", valid_to: str = "") -> None:
+             place: Optional[Entity] = None, source: str = "you", valid_from: str = "", valid_to: str = "",
+             line: int = 0, by: str = "you") -> None:
         attribute = self.vocab.check("attributes", attribute)
         if at_time and not re.fullmatch(r"\d{1,2}:\d{2}", at_time.strip()):
             raise OntologyError(f"Times are 24-hour HH:MM, e.g. 07:42 (got {at_time!r}).")
@@ -265,16 +297,16 @@ class OntologyStore:
             raise OntologyError(f"{valid_to} is before {valid_from}.")
         with self._lock, self._conn:
             self._conn.execute(
-                "INSERT INTO facts (entity_id, attribute, value, at_time, days, place_id, source, valid_from, valid_to) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO facts (entity_id, attribute, value, at_time, days, place_id, source, valid_from, valid_to, "
+                "line, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (entity.id, attribute, value, at_time.strip(), days, place.id if place else None, source,
-                 valid_from, valid_to),
+                 valid_from, valid_to, line, by),
             )
 
     def responsibility(self, title: str, *, owner: Optional[Entity] = None, for_whom: Optional[Entity] = None,
                        area: str = "", cadence: str = "once", days: str = "", at_time: str = "", due: str = "",
                        importance: str = "normal", notes: str = "", source: str = "you",
-                       place: Optional[Entity] = None) -> None:
+                       place: Optional[Entity] = None, line: int = 0, by: str = "you") -> None:
         if area:
             area = self.vocab.check("areas", area)
         cadence = (cadence or "once").lower()
@@ -291,10 +323,10 @@ class OntologyStore:
             raise OntologyError("importance is critical, high, normal or low.")
         with self._lock, self._conn:
             self._conn.execute(
-                "INSERT INTO responsibilities (title, owner_id, for_id, area, cadence, days, at_time, due, importance, notes, source, place_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO responsibilities (title, owner_id, for_id, area, cadence, days, at_time, due, importance, notes, source, place_id, "
+                "line, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (title, owner.id if owner else None, for_whom.id if for_whom else None, area, cadence, days,
-                 at_time, due, importance, notes, source, place.id if place else None),
+                 at_time, due, importance, notes, source, place.id if place else None, line, by),
             )
 
     def forget_source(self, source: str) -> None:
@@ -372,24 +404,27 @@ class OntologyStore:
         found = self._all_facts(entity, attribute)
         usual = [f for f in found if not f.dated]
         if on is None:
-            return usual
+            return _cite(usual)
         special = [f for f in found if f.dated and f.covers(on)]
         replaced = {f.attribute for f in special}
-        return sorted([f for f in usual if f.attribute not in replaced] + special,
-                      key=lambda f: (f.attribute, f.at_time))
+        # A special day's time is the usual one shifted: both are sources.
+        _cite([f for f in usual if f.attribute in replaced])
+        return _cite(sorted([f for f in usual if f.attribute not in replaced] + special,
+                            key=lambda f: (f.attribute, f.at_time)))
 
     def dated_facts(self, entity: Entity, start: date, end: date) -> List[Fact]:
         """Special-day facts overlapping [start, end]."""
         lo, hi = start.isoformat(), end.isoformat()
-        return [f for f in self._all_facts(entity) if f.dated and f.valid_from <= hi and (f.valid_to or f.valid_from) >= lo]
+        return _cite([f for f in self._all_facts(entity) if f.dated and f.valid_from <= hi and (f.valid_to or f.valid_from) >= lo])
 
     def _all_facts(self, entity: Entity, attribute: str = "") -> List[Fact]:
-        sql = ("SELECT f.*, p.name AS place FROM facts f LEFT JOIN entities p ON p.id = f.place_id "
-               "WHERE f.entity_id = ? AND f.trusted = 1")
+        sql = ("SELECT f.*, p.name AS place, e.name AS owner FROM facts f LEFT JOIN entities p ON p.id = f.place_id "
+               "JOIN entities e ON e.id = f.entity_id WHERE f.entity_id = ? AND f.trusted = 1")
         args: tuple = (entity.id,)
         if attribute:
             sql, args = sql + " AND f.attribute = ?", args + (attribute,)
-        return [Fact(r["attribute"], r["value"], r["at_time"], r["days"], r["place"] or "", r["valid_from"], r["valid_to"])
+        return [Fact(r["attribute"], r["value"], r["at_time"], r["days"], r["place"] or "", r["valid_from"], r["valid_to"],
+                     r["line"], r["added_by"], r["owner"])
                 for r in self._conn.execute(sql + " ORDER BY f.valid_from, f.attribute, f.at_time", args)]
 
     def profile(self, entity: Entity) -> Profile:
@@ -398,6 +433,8 @@ class OntologyStore:
         relations = [(r["predicate"], self._entity(r)) for r in self._conn.execute(
             "SELECT r.predicate, e.* FROM relations r JOIN entities e ON e.id = r.object_id "
             "WHERE r.subject_id = ? ORDER BY r.predicate, e.name", (entity.id,))]
+        line, by = self.entity_source(entity)
+        _cite([EntryRef(f"{entity.name} ({entity.type})", line, by)])
         return Profile(entity, aliases, relations, self.facts(entity))
 
     def responsibilities(self, day: Optional[date] = None, owner: Optional[Entity] = None) -> List[Responsibility]:
@@ -416,8 +453,17 @@ class OntologyStore:
                 continue
             out.append(Responsibility(int(r["id"]), r["title"], r["owner_name"] or "", r["for_name"] or "", r["area"],
                                       r["cadence"], r["days"], r["at_time"], r["due"], r["importance"], r["notes"],
-                                      r["place_name"] or ""))
-        return out
+                                      r["place_name"] or "", r["line"], r["added_by"]))
+        return _cite(out)
+
+    def relation_sources(self, subject: Entity, predicate: str, obj: Entity) -> Tuple[int, str]:
+        row = self._conn.execute("SELECT line, added_by FROM relations WHERE subject_id = ? AND predicate = ? AND object_id = ?",
+                                 (subject.id, predicate, obj.id)).fetchone()
+        return (int(row["line"]), row["added_by"]) if row else (0, "you")
+
+    def entity_source(self, entity: Entity) -> Tuple[int, str]:
+        row = self._conn.execute("SELECT line, added_by FROM entities WHERE id = ?", (entity.id,)).fetchone()
+        return (int(row["line"]), row["added_by"]) if row else (0, "you")
 
     # -- understanding text ----------------------------------------------------
 
@@ -454,6 +500,31 @@ class OntologyStore:
                 seen.add(entity.id)
                 ordered.append(entity)
         return ordered
+
+
+# -- which entries an answer used (for "where did you get that?") ------------
+
+_CITED: ContextVar[Optional[list]] = ContextVar("shield_ontology_cited", default=None)
+
+
+def _cite(items: list) -> list:
+    bucket = _CITED.get()
+    if bucket is not None:
+        for item in items:
+            if item not in bucket and getattr(item, "line", 0):
+                bucket.append(item)
+    return items
+
+
+@contextmanager
+def citing() -> Iterator[list]:
+    """Collect the facts and responsibilities read inside the block."""
+    bucket: list = []
+    token = _CITED.set(bucket)
+    try:
+        yield bucket
+    finally:
+        _CITED.reset(token)
 
 
 def _due_on(row: sqlite3.Row, day: date) -> bool:

@@ -86,13 +86,22 @@ def _explain_about(question: str) -> None:
             else:
                 click.echo(f"          a change it won't guess: {change.reply}")
             return
-        found = answer(question, today_local(), store)
+        from shield.ontology import sources
+        from shield.ontology.store import citing
+
+        with citing() as used:
+            found = answer(question, today_local(), store)
         if found is None:
             click.echo("          no answer there, so it went on to the next step")
         else:
             click.echo("          answered it:")
             for line in found.text.splitlines():
                 click.echo(f"          {line}")
+            cited = sources.lines(used)
+            if cited:
+                click.echo("          from about-me.toml:")
+                for line in cited:
+                    click.echo(f"            {line}")
     except Exception as exc:  # noqa: BLE001
         click.echo(f"About-me: couldn't check ({exc})")
 
@@ -126,9 +135,44 @@ def stats(last: int) -> None:
         )
 
 
+_SHOW_NAMES = click.option("--show-names", is_flag=True,
+                           help="Show real names and private values (masked by default, so it's safe to paste).")
+
+
+def _masker(show_names: bool):  # noqa: ANN202
+    """Masks the names and private values the about-me store knows."""
+    if show_names:
+        return lambda text: text
+    try:
+        from shield.ontology.labels import mask
+        from shield.ontology.live import refresh
+        from shield.ontology.store import get_store
+
+        refresh(notify=False)
+        store = get_store()
+        if not store.entities():
+            return lambda text: text
+    except Exception:  # noqa: BLE001
+        return lambda text: text
+
+    def masked(text: str) -> str:
+        found = mask(text, store, purpose="export")
+        return found.text + (" [has health/contact/finance details]" if found.blocked or any(
+            store.vocab.labels.get(n, {}).get("cloud") == "never" for n in found.labels) else "")
+
+    return masked
+
+
+def _masked_note(show_names: bool) -> None:
+    if not show_names:
+        click.echo("(Names and private values from about-me.toml are masked, e.g. [person 1]; others, like "
+                   "email senders, aren't known to SHIELD, so check before pasting. --show-names to see them.)")
+
+
 @router.command("recent")
 @click.option("-n", "limit", default=10, show_default=True)
-def recent(limit: int) -> None:
+@_SHOW_NAMES
+def recent(limit: int, show_names: bool) -> None:
     """The last requests and what answered each (about-me, calendar, model...)."""
     from shield.router import trace
 
@@ -136,14 +180,17 @@ def recent(limit: int) -> None:
     if not found:
         click.echo("No requests traced yet.")
         return
+    hide = _masker(show_names)
     for e in found:
-        text = e.get("text") or "(text not recorded)"
+        text = hide(e.get("text") or "") or "(text not recorded)"
         click.echo(f"{e.get('ts', '')[:16]}  {e.get('intent', ''):<16} {e.get('answered_by', ''):<22} {text}")
+    _masked_note(show_names)
 
 
 @router.command("misses")
 @click.option("-n", "limit", default=20, show_default=True)
-def misses(limit: int) -> None:
+@_SHOW_NAMES
+def misses(limit: int, show_names: bool) -> None:
     """Recent requests that went to the model or weren't answered: candidates
     for new intents."""
     from shield.router import trace
@@ -152,9 +199,11 @@ def misses(limit: int) -> None:
     if not found:
         click.echo("Every traced request was answered without the model.")
         return
+    hide = _masker(show_names)
     for e in found:
-        text = e.get("text") or "(text not recorded)"
+        text = hide(e.get("text") or "") or "(text not recorded)"
         click.echo(
             f"{e.get('ts', '')[:16]}  {e.get('intent', ''):<16} "
             f"{float(e.get('ms') or 0) / 1000:>5.1f}s  {text}"
         )
+    _masked_note(show_names)

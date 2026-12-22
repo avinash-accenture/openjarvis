@@ -39,6 +39,7 @@ _ALL: Tuple[Intent, ...] = (
     Intent("about.fact", "about", 0, "A fact about someone: bus, school, job, birthday"),
     Intent("about.person", "about", 0, "Who someone is and how they're connected"),
     Intent("about.today", "about", 0, "Your responsibilities due today"),
+    Intent("about.source", "about", 0, "Where the last about-me answer came from: lines and who wrote them"),
     Intent("about.change", "about", 0, "Add to or undo in about-me.toml: a special day or a fact (you approve it)", approval=True),
     Intent("reminder.create", "reminders", 0, "Prepare a reminder", approval=True),
     Intent("lists.show", "lists", 0, "What's on a shopping list"),

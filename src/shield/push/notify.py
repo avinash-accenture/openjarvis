@@ -35,6 +35,12 @@ def send_all(message: Dict[str, Any], *, topic: str = "", urgency: str = "normal
     targets = devices.devices()
     if not targets:
         return []
+    # What a locked phone may show: masked or hidden by the labels of the
+    # people and values it mentions (vocabulary.toml [labels]).
+    from shield.ontology.labels import for_lock_screen
+
+    message = dict(message)
+    message["title"], message["body"] = for_lock_screen(str(message.get("title", "")), str(message.get("body", "")))
     settings = _settings()
     subject = str(getattr(settings, "contact", "") or "mailto:shield@example.com")
     try:

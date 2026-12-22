@@ -920,12 +920,30 @@ def _cancel_latest_pending() -> Optional[FastAnswer]:
 
 def _about_answer(question: str, today: date) -> Optional[FastAnswer]:
     try:
+        from shield.ontology import sources
         from shield.ontology.answers import answer as about
+        from shield.ontology.store import citing
 
-        found = about(question, today)
+        with citing() as used:
+            found = about(question, today)
+        if found is not None:
+            sources.remember(question, used)  # for "where did you get that?"
     except Exception:  # noqa: BLE001 - the about-me store must never break answering
         return None
     return FastAnswer(found.text, "about") if found is not None else None
+
+
+def _sources_answer(question: str) -> Optional[FastAnswer]:
+    """"Where did you get that?": the lines in about-me.toml behind the last
+    answer from it, and who wrote each one."""
+    try:
+        from shield.ontology import sources
+
+        if not sources.is_ask(question):
+            return None
+        return FastAnswer(sources.answer(), "about")
+    except Exception:  # noqa: BLE001
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -1109,6 +1127,9 @@ def answer(
     if not q or len(q) > 300:
         return None
     lowered = q.lower()
+    cited = _sources_answer(q)
+    if cited is not None:
+        return cited
     change = _about_change_answer(q, today)
     if change is not None:
         return change

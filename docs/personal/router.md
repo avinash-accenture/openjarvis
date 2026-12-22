@@ -39,6 +39,10 @@ Requests that went to the model: candidates for new instant answers:
 shield router misses
 ```
 
+Names and private values from about-me.toml are masked ("[person 1]"), so
+the list is safe to paste somewhere; `--show-names` shows them. See
+[private labels](about-me.md#private-labels-what-may-appear-where).
+
 ## The trace
 
 Each request is recorded in `~/.shield/logs/router.jsonl` (on this Mac,

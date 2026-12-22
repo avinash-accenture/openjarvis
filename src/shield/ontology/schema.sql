@@ -10,7 +10,9 @@ CREATE TABLE IF NOT EXISTS entities (
     is_me     INTEGER NOT NULL DEFAULT 0,  -- exactly one row: you
     notes     TEXT NOT NULL DEFAULT '',
     created   TEXT NOT NULL DEFAULT (datetime('now')),
-    updated   TEXT NOT NULL DEFAULT (datetime('now'))
+    updated   TEXT NOT NULL DEFAULT (datetime('now')),
+    line      INTEGER NOT NULL DEFAULT 0,      -- where it is in about-me.toml
+    added_by  TEXT NOT NULL DEFAULT 'you'      -- you | sam:YYYY-MM-DD (you approved it)
 );
 
 -- Other ways to say the same one: nicknames, "my wife", "the school".
@@ -35,6 +37,8 @@ CREATE TABLE IF NOT EXISTS relations (
     notes       TEXT NOT NULL DEFAULT '',
     trusted     INTEGER NOT NULL DEFAULT 1,
     source      TEXT NOT NULL DEFAULT 'you',
+    line        INTEGER NOT NULL DEFAULT 0,
+    added_by    TEXT NOT NULL DEFAULT 'you',
     UNIQUE (subject_id, predicate, object_id)
 );
 
@@ -51,7 +55,9 @@ CREATE TABLE IF NOT EXISTS facts (
     valid_to    TEXT NOT NULL DEFAULT '',
     trusted     INTEGER NOT NULL DEFAULT 1,
     source      TEXT NOT NULL DEFAULT 'you',
-    updated     TEXT NOT NULL DEFAULT (datetime('now'))
+    updated     TEXT NOT NULL DEFAULT (datetime('now')),
+    line        INTEGER NOT NULL DEFAULT 0,
+    added_by    TEXT NOT NULL DEFAULT 'you'
 );
 
 -- What needs taking care of, by whom, for whom, and when.
@@ -69,7 +75,9 @@ CREATE TABLE IF NOT EXISTS responsibilities (
     status     TEXT NOT NULL DEFAULT 'active', -- active | paused | done
     notes      TEXT NOT NULL DEFAULT '',
     source     TEXT NOT NULL DEFAULT 'you',
-    place_id   INTEGER REFERENCES entities(id) ON DELETE SET NULL  -- where it happens
+    place_id   INTEGER REFERENCES entities(id) ON DELETE SET NULL,  -- where it happens
+    line       INTEGER NOT NULL DEFAULT 0,
+    added_by   TEXT NOT NULL DEFAULT 'you'
 );
 
 CREATE INDEX IF NOT EXISTS aliases_by_alias ON aliases(alias);

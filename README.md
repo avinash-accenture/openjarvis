@@ -30,7 +30,8 @@ architecture, not by good intentions:
   town; event titles, venues, streets and your questions never leave the Mac.
 - **Notifications are encrypted for your device.** Only once you turn them
   on: approvals and the briefing go through your phone's push service
-  (Apple's), which can't read them.
+  (Apple's), which can't read them. On the lock screen, private details
+  are masked or hidden by their labels.
 - **Local inference only.** A process-wide latch refuses any engine that is
   not on this machine. Cloud model providers cannot be enabled by accident.
 - **You approve every action.** An allowlist decides which tools can run at
@@ -78,6 +79,13 @@ uv run shield remote install-server && uv run shield remote setup --apply
 ```
 
 ## Recent changes
+
+- **Private labels and sources**: details are labelled (child, health,
+  location, contact, finance...) and notifications follow the labels
+  ("your child" on the lock screen; health details only in the app).
+  `shield router misses` masks names by default. Ask "where did you get
+  that?" after an answer: Sam gives the lines in about-me.toml and who
+  wrote them. See [About me](docs/personal/about-me.md#private-labels-what-may-appear-where).
 
 - **Tell Sam what changed**: "no school on Friday", "Wednesday is a half
   day", "the afternoon bus is 20 minutes late all next week", "Maya's

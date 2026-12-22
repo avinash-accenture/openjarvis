@@ -108,6 +108,9 @@ def _notify(summary: str) -> None:
 
     if sys.platform != "darwin" or not getattr(_settings(), "notify", True):
         return
+    from shield.ontology.labels import for_lock_screen
+
+    [summary] = for_lock_screen(summary)
     try:
         subprocess.Popen(  # values as arguments, not script text
             [

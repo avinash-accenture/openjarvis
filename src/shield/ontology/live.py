@@ -29,6 +29,9 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 CHECK_EVERY_SECONDS = 3.0
+# Bumped when an import records something new (2: each entry's line and
+# who wrote it), so a file loaded by older code is loaded again once.
+IMPORT_FORMAT = 2
 
 _LOCK = threading.Lock()
 _last_check = 0.0
@@ -93,7 +96,7 @@ def _file_lock():  # noqa: ANN202 - the CLI and the server may both reload
 def mark_loaded(data: bytes) -> None:
     """Record that this version of the file is the one in the table."""
     state = read_state()
-    state.update({"loaded": _digest(data), "loaded_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+    state.update({"loaded": _digest(data), "loaded_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "format": IMPORT_FORMAT})
     state.pop("error_for", None)
     state.pop("errors", None)
     _write_state(state)
@@ -139,7 +142,7 @@ def _reload(path: Path, notify: bool) -> str:
     data = path.read_bytes()
     digest = _digest(data)
     state = read_state()
-    if state.get("loaded") == digest and _table_filled():
+    if state.get("loaded") == digest and state.get("format") == IMPORT_FORMAT and _table_filled():
         return "current"
     tried = _attempt_key(data)
     if state.get("error_for") == tried:

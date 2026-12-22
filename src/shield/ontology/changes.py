@@ -25,6 +25,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from shield.ontology.importer import SAM_HEADER
 from shield.ontology.store import Entity, OntologyStore
 
 KIND = "about_change"
@@ -312,7 +313,7 @@ def _title_in(store: OntologyStore, text: str) -> Optional[str]:
 
 # -- what Sam added before -------------------------------------------------------
 
-_HEADER = re.compile(r"^# Added by Sam on (\d{4}-\d{2}-\d{2}) \(you approved it\)$")
+_HEADER = SAM_HEADER
 
 
 @dataclass

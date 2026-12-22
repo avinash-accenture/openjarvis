@@ -15,6 +15,11 @@
   "when does school start for Maya?",
   "is Maya allergic to anything?",
 ]
+"about.source" = [
+  "where did you get that?",
+  "how do you know that",
+  "Sam, what's your source?",
+]
 "about.change" = [
   "no school on Friday",
   "Maya's teacher is Ms. Lee",

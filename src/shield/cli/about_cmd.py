@@ -183,6 +183,42 @@ def check(days: int) -> None:
         raise SystemExit(1)
 
 
+@about.command("labels")
+def labels_cmd() -> None:
+    """What's labelled private, and where it may appear (lock screen, cloud)."""
+    from shield.ontology import labels
+    from shield.ontology.live import refresh
+    from shield.ontology.store import get_store
+
+    refresh(notify=False)
+    store = get_store()
+    defined = labels.defined(store)
+    if not defined:
+        click.echo("No labels defined (vocabulary.toml [labels]).")
+        return
+    carried: dict = {name: [] for name in defined}
+    for entity in store.entities():
+        for name in sorted(labels.entity_labels(store, entity, defined)):
+            carried[name].append(entity.name)
+    values: dict = {name: set() for name in defined}
+    for term in labels.terms(store):
+        if term.entity is None:
+            for name in term.labels:
+                values[name].add(term.attribute.replace("_", " "))
+    for name, label in defined.items():
+        click.echo(f"{name}: {label.meaning}")
+        click.echo(f"  lock screen: {label.lock_screen}   cloud: {label.cloud}")
+        if carried[name]:
+            click.echo(f"  people and places: {', '.join(carried[name])}")
+        if values[name]:
+            click.echo(f"  values: {', '.join(sorted(values[name]))}")
+        if label.words:
+            click.echo(f"  words: {', '.join(label.words)}")
+    for problem in labels.problems(store):
+        click.echo(f"Problem: {problem}")
+    click.echo("\nChange a rule in ~/.shield/vocabulary.toml, e.g. [labels.health] lock_screen = \"mask\".")
+
+
 @about.command("tidy")
 @click.option("--dry-run", is_flag=True, help="Only show what would go.")
 def tidy_cmd(dry_run: bool) -> None:

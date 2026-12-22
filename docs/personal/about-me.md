@@ -297,6 +297,67 @@ time = "bus_dropoff -10m"  # 10 min before that day's afternoon bus; or a fixed 
 importance = "high"
 ```
 
+## Where an answer came from
+
+Every person, place, fact and responsibility remembers its line in
+about-me.toml and who wrote it: you, or Sam (an addition you approved,
+under its "# Added by Sam on" comment). Straight after an answer, ask:
+
+- "Where did you get that?" / "How do you know that?"
+
+> My answer to "when is Maya's afternoon bus tomorrow?" came from about-me.toml:
+> - line 119: Maya's bus dropoff (you wrote it)
+> - line 294: Afternoon bus 20 min late for Maya on Tue Dec 22 (added by Sam on Sun Dec 20, you approved it)
+
+`shield router explain "<question>"` shows the same lines under the answer.
+
+## Private labels: what may appear where
+
+Some details are more private than others. Labels in the vocabulary say
+which, and where they may appear:
+
+| Label | Covers | Lock screen | Cloud (later) |
+|---|---|---|---|
+| people | everyone's names | shown | masked |
+| child | your children, their school | masked ("your child", "the school") | masked |
+| location | places, addresses | masked ("the usual spot", "[address]") | masked |
+| work | employers, work hours | shown | masked |
+| health | allergies, diet, doctors; health words about one of your people | hidden | never leaves |
+| contact | phone numbers, emergency contacts, pickup list | hidden | never leaves |
+| finance | the finance area; money words about one of your people | hidden | never leaves |
+
+Text Sam sends out takes on the labels of the people and values it
+mentions, and follows the strictest one:
+
+- **Notifications** (iPhone and Mac): "Bus drop-off for your child at
+  3:35 PM at the usual spot". If anything is hidden, the notification only
+  says "Open SHIELD to see it"; the details are in the app.
+- **`shield router misses` and `recent`** mask names and private values by
+  default ("[person 1]", "[school 1]", "[address 1]"), so they're safe to
+  paste somewhere. Names SHIELD doesn't know (an email sender, say) aren't
+  masked: check before pasting. `--show-names` shows everything.
+- **The cloud** (not built yet): the "cloud" rule is what a masked cloud
+  exit will follow. Masked details go out as placeholders and are put
+  back on this Mac; "never" details stop the request leaving at all.
+
+See what each label covers, and its rules:
+
+```bash
+shield about labels
+```
+
+Change a rule in `~/.shield/vocabulary.toml`. For example, to see health
+reminders on the lock screen, with names masked:
+
+```toml
+[labels.health]
+lock_screen = "mask"
+```
+
+You can add your own labels the same way (`types`, `relations`,
+`relation_objects`, `attributes`, `areas`, `words`); `shield about check`
+flags any word the vocabulary doesn't define.
+
 ## The functional sheet (vocabulary)
 
 The words you can use are defined in one place: the types (person, school,
