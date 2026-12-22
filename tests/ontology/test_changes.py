@@ -141,3 +141,97 @@ def test_router_sees_it_without_proposing(home):
     assert classify("No school on Jan 8", now=now).intent == "about.change"
     assert classify("is there school on Jan 8?", now=now).intent != "about.change"
     assert actions().list(["pending"]) == []
+
+
+# -- undo and tidy-up --------------------------------------------------------------
+
+
+def _say_and_approve(text, now=None):
+    from shield.actions.execute import execute
+    from shield.actions.store import get_store as actions
+    from shield.agents.fast_path import answer
+
+    now = now or datetime(2026, 12, 21, 9, 0, tzinfo=ZoneInfo("America/New_York"))
+    reply = answer(text, today=now.date(), now=now)
+    assert reply is not None and "once you approve it" in reply.text, reply
+    [pending] = actions().list(["pending"])
+    return actions().approve(pending.id, pending.payload_hash, execute), reply
+
+
+def test_bus_on_time_after_all_takes_sams_entry_out(home):
+    from shield.ontology.answers import answer as about
+
+    original = (home / "about-me.toml").read_text()
+    _say_and_approve("Maya's afternoon bus is 20 minutes late tomorrow")
+    assert "3:55 PM" in about("when is Maya's bus tomorrow?", TODAY).text
+
+    change = changes.parse("Maya's bus is on time tomorrow after all", TODAY, _store())
+    assert change is not None and change.remove.startswith("# Added by Sam on")
+    assert change.description == "Remove Afternoon bus 20 min late for Maya Q Example on Tue Dec 22"
+    done, reply = _say_and_approve("Maya's bus is on time tomorrow after all")
+    assert "take this out of about-me.toml" in reply.text
+    assert done.status == "done" and done.result.startswith("Removed from about-me.toml")
+    assert (home / "about-me.toml").read_text() == original  # exactly as before
+    assert "3:35 PM" in about("when is Maya's bus tomorrow?", TODAY).text
+
+
+def test_school_after_all_and_not_a_half_day(home):
+    _say_and_approve("No school on Jan 8")
+    _say_and_approve("Wednesday is a half day")
+    assert "No school" in changes.parse("Maya has school on Jan 8 after all", TODAY, _store()).description
+    assert "Half day" in changes.parse("Wednesday is not a half day", TODAY, _store()).description
+    reply = changes.parse("there is school on Jan 15 after all", TODAY, _store()).reply
+    assert "I didn't add a day off" in reply
+
+
+def test_undo_that_and_cancel_that(home):
+    from shield.actions.store import get_store as actions
+    from shield.agents.fast_path import answer
+
+    now = datetime(2026, 12, 21, 9, 0, tzinfo=ZoneInfo("America/New_York"))
+    before = (home / "about-me.toml").read_text()
+    answer("Maya's teacher is Ms. Lee", today=TODAY, now=now)
+    reply = answer("cancel that", today=TODAY, now=now)  # still waiting: just cancelled
+    assert reply.text.startswith("Cancelled: Maya Q Example's teacher: Ms. Lee") and actions().list(["pending"]) == []
+    assert (home / "about-me.toml").read_text() == before
+
+    _say_and_approve("Maya's teacher is Ms. Lee")
+    done, reply = _say_and_approve("undo that")  # already written: proposed for approval
+    assert "Maya Q Example's teacher: Ms. Lee" in reply.text
+    assert (home / "about-me.toml").read_text() == before
+
+
+def test_removal_refuses_an_entry_edited_since(home):
+    from shield.actions.execute import execute
+    from shield.actions.store import get_store as actions
+    from shield.agents.fast_path import answer
+
+    _say_and_approve("No school on Jan 8")
+    now = datetime(2026, 12, 21, 9, 0, tzinfo=ZoneInfo("America/New_York"))
+    answer("undo that", today=TODAY, now=now)
+    path = home / "about-me.toml"
+    path.write_text(path.read_text().replace('name = "No school"', 'name = "Snow day"'))
+    [pending] = actions().list(["pending"])
+    failed = actions().approve(pending.id, pending.payload_hash, execute)
+    assert failed.status == "failed" and "isn't there any more" in failed.error
+    assert 'name = "Snow day"' in path.read_text()
+
+
+def test_tidy_takes_out_only_sams_past_special_days(home):
+    path = home / "about-me.toml"
+    path.write_text(path.read_text() + '\n[[special_day]]\ndate = "2026-11-02"\nname = "Teacher day"\nwho = "Maya Q Example"\nno_school = true\n')
+    _say_and_approve("No school on Jan 8")
+    _say_and_approve("Maya's teacher is Ms. Lee")
+    with_ours = path.read_text()
+    old = with_ours.replace('date = "2027-01-08"', 'date = "2026-12-01"')
+    path.write_text(old)
+
+    preview = changes.tidy(TODAY, dry_run=True)
+    assert [b.first for b in preview.removed] == ["2026-12-01"] and path.read_text() == old
+    assert preview.yours == ["Teacher day (2026-11-02)"]
+
+    done = changes.tidy(TODAY)
+    text = path.read_text()
+    assert done.backup and '"2026-12-01"' not in text
+    assert 'date = "2026-11-02"' in text and 'value = "Ms. Lee"' in text  # yours, and facts, stay
+    assert changes.tidy(TODAY).removed == []

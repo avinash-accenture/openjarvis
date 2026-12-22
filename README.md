@@ -82,7 +82,9 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - **Tell Sam what changed**: "no school on Friday", "Wednesday is a half
   day", "the afternoon bus is 20 minutes late all next week", "Maya's
   teacher is Ms. Lee". Sam prepares the addition to about-me.toml and
-  writes it only when you approve (with a backup). See
+  writes it only when you approve (with a backup). "Cancel that", "undo
+  that" or "the bus is on time after all" take it back; old special days
+  Sam added are tidied away a week after they end. See
   [About me](docs/personal/about-me.md#tell-sam).
 - **Faster routing**: the router's known gaps are closed ("got the milk",
   "tonight at 8", "what did I send to Priya", "18% tip on 64"...), and

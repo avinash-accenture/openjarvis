@@ -35,6 +35,7 @@ class Change:
     description: str = ""  # "No school for Maya on Thu Dec 24"
     block: str = ""  # the TOML to add; "" = nothing to add, just *reply*
     reply: str = ""  # what to say when there's nothing to add
+    remove: str = ""  # an "Added by Sam" block to take out (an undo)
 
 
 _LEAD = re.compile(
@@ -194,6 +195,10 @@ def parse(text: str, today: date, store: OntologyStore) -> Optional[Change]:
     if not q or len(q) > 200 or _QUESTION.search(q) or not store.entities():
         return None
 
+    undo = _parse_undo(q, today, store)
+    if undo is not None:
+        return undo
+
     m = _BUS_SHIFT.search(q)
     if m:
         who = _person(store, q)
@@ -305,26 +310,163 @@ def _title_in(store: OntologyStore, text: str) -> Optional[str]:
     return None
 
 
-# -- applying an approved change ----------------------------------------------
+# -- what Sam added before -------------------------------------------------------
+
+_HEADER = re.compile(r"^# Added by Sam on (\d{4}-\d{2}-\d{2}) \(you approved it\)$")
+
+
+@dataclass
+class SamBlock:
+    """One addition Sam made (with your approval), as it is in the file."""
+
+    text: str  # the comment line and the entry, exactly as in the file
+    added: str  # "2026-12-21"
+    kind: str  # "special_day" | "fact"
+    entry: dict
+
+    @property
+    def who(self) -> List[str]:
+        who = self.entry.get("who", [])
+        return [str(w) for w in (who if isinstance(who, list) else [who])]
+
+    @property
+    def first(self) -> str:
+        return str(self.entry.get("date", ""))
+
+    @property
+    def last(self) -> str:
+        return str(self.entry.get("to", "") or self.entry.get("date", ""))
+
+    def describe(self) -> str:
+        if self.kind == "special_day":
+            name = self.entry.get("name", "Special day")
+            day, until = date.fromisoformat(self.first), date.fromisoformat(self.last)
+            return f"{name} for {', '.join(self.who)} {_when_words(day, until)}"
+        return f"{', '.join(self.who)}'s {str(self.entry.get('attribute', '')).replace('_', ' ')}: {self.entry.get('value', '')}"
+
+
+def sam_blocks(text: str) -> List[SamBlock]:
+    """The "Added by Sam" entries in *text*, oldest first. An entry runs from
+    its comment line to the next blank line (or the next comment of ours)."""
+    import tomllib
+
+    lines = text.splitlines()
+    found = []
+    i = 0
+    while i < len(lines):
+        m = _HEADER.match(lines[i].strip())
+        if not m:
+            i += 1
+            continue
+        j = i + 1
+        while j < len(lines) and lines[j].strip() and not _HEADER.match(lines[j].strip()):
+            j += 1
+        body = "\n".join(lines[i + 1:j])
+        try:
+            data = tomllib.loads(body)
+            kind = next(k for k in ("special_day", "fact") if k in data)
+            found.append(SamBlock("\n".join(lines[i:j]), m.group(1), kind, dict(data[kind][0])))
+        except (ValueError, StopIteration, IndexError, KeyError):
+            pass  # edited by hand into something else: leave it alone
+        i = j
+    return found
+
+
+def _current() -> str:
+    from shield.ontology.importer import about_path
+
+    try:
+        return about_path().read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+_UNDO_LAST = re.compile(r"^(?:undo|cancel|scratch|forget|remove|take back)\s+(?:that|it|this|the last (?:change|one|thing)|what you (?:just )?added)(?:\s+change)?[.!]*$"
+                        r"|^never\s?mind[.!]*$", re.I)
+_ON_TIME = re.compile(r"\bbus\b.*\b(?:on time|isn'?t (?:late|early)|not (?:late|early)|(?:won'?t|will not) be (?:late|early))\b", re.I)
+_SCHOOL_ON = re.compile(r"\b(?:there(?:'s| is)|(?:has|have)|is)\s+school\b|\bschool is (?:on|open)\b", re.I)
+_NOT_HALF = re.compile(r"\bnot a half[- ]day\b|\bhalf[- ]day\b.*\b(?:cancel+ed|called off|off)\b|\b(?:is )?a full day\b", re.I)
+
+
+def is_undo_last(text: str) -> bool:
+    """"Undo that", "cancel that", "never mind"."""
+    return bool(_UNDO_LAST.match(_LEAD.sub("", (text or "").strip(), count=1).strip()))
+
+
+def undo_last() -> Optional[Change]:
+    """Remove the most recent thing Sam added (proposed for your approval)."""
+    blocks = sam_blocks(_current())
+    if not blocks:
+        return None
+    last = blocks[-1]
+    return Change(description=f"Remove {last.describe()}", remove=last.text)
+
+
+def _parse_undo(q: str, today: date, store: OntologyStore) -> Optional[Change]:
+    if _ON_TIME.search(q):
+        keys, thing = ("bus_pickup", "bus_dropoff"), "bus change"
+    elif _NOT_HALF.search(q):
+        keys, thing = ("school_end",), "half day"
+    elif _SCHOOL_ON.search(q) and not _NO_SCHOOL.search(q):
+        keys, thing = ("no_school",), "day off"
+    else:
+        return None
+    who = _person(store, q)
+    if who is None:
+        return None
+    span = _span(q, today)
+    mine = []
+    for b in sam_blocks(_current()):
+        if b.kind != "special_day" or who.name not in b.who or not any(k in b.entry for k in keys):
+            continue
+        if span is None and b.last >= today.isoformat():
+            mine.append(b)
+        elif span is not None and b.first <= span[1].isoformat() and span[0].isoformat() <= b.last:
+            mine.append(b)
+    if len(mine) == 1:
+        b = mine[0]
+        if span is not None and (span[0].isoformat() > b.first or span[1].isoformat() < b.last):
+            return Change(reply=f"I added that {thing} for more days than you said ({b.describe()}). "
+                                f"Say \"undo that\" to take it all out, or change its dates in about-me.toml"
+                                f"{_where(b.text.splitlines()[0])}.")
+        return Change(description=f"Remove {b.describe()}", remove=b.text)
+    if len(mine) > 1:
+        listed = "; ".join(b.describe() for b in mine)
+        return Change(reply=f"I added more than one {thing}: {listed}. Say which day.")
+    when = f" {_when_words(*span)}" if span else ""
+    return Change(reply=f"I didn't add a {thing} for {who.name}{when}. If it's in about-me.toml as you wrote it, "
+                        "change it there; it's picked up when you save.")
+
+
+def _where(needle: str) -> str:
+    line = _line_of(needle)
+    return f" (line {line})" if line else ""
+
+
+# -- writing ----------------------------------------------------------------------
 
 
 def _with_block(text: str, block: str, today: date) -> str:
     return text.rstrip("\n") + f"\n\n# Added by Sam on {today.isoformat()} (you approved it)\n" + block
 
 
-def check(block: str, today: Optional[date] = None) -> List[str]:
-    """Errors the file would have with *block* added ([] = fine)."""
+def _without(text: str, block_text: str) -> Optional[str]:
+    """*text* with *block_text* taken out; None unless it's there exactly once."""
+    if not block_text or text.count(block_text) != 1:
+        return None
+    at = text.index(block_text)
+    head, tail = text[:at].rstrip("\n"), text[at + len(block_text):].lstrip("\n")
+    return head + ("\n\n" + tail if tail else "\n")
+
+
+def _errors_in(text: str) -> List[str]:
     import shutil
 
-    from shield.ontology.importer import about_path, check_file
+    from shield.ontology.importer import check_file
 
-    try:
-        current = about_path().read_text(encoding="utf-8")
-    except OSError:
-        return ["There's no about-me.toml yet: run shield about init."]
     with tempfile.TemporaryDirectory(prefix="shield-about-change-") as scratch:
         trial = Path(scratch) / "about-me.toml"
-        trial.write_text(_with_block(current, block, today or date.today()), encoding="utf-8")
+        trial.write_text(text, encoding="utf-8")
         result, _warnings, store = check_file(trial)
         if store is not None:
             path = store.db_path
@@ -333,34 +475,112 @@ def check(block: str, today: Optional[date] = None) -> List[str]:
     return list(result.errors)
 
 
-def apply(payload: dict) -> str:
-    """Add the approved block to about-me.toml (after a backup) and reload."""
+def check(block: str, today: Optional[date] = None) -> List[str]:
+    """Errors the file would have with *block* added ([] = fine)."""
+    current = _current()
+    if not current:
+        return ["There's no about-me.toml yet: run shield about init."]
+    return _errors_in(_with_block(current, block, today or date.today()))
+
+
+def _write(new_text: str) -> str:
+    """Back up about-me.toml, write *new_text* in its place, reload. Returns
+    the backup's name."""
     import os
     import time
 
-    from shield.actions.store import ActionNotPerformed
     from shield.core.paths import get_config_dir
     from shield.ontology import live
     from shield.ontology.importer import about_path
 
-    block = str(payload.get("block", ""))
-    if not block.strip():
-        raise ActionNotPerformed("Nothing to add.")
-    errors = check(block)
-    if errors:
-        raise ActionNotPerformed("about-me.toml wasn't changed: " + errors[0])
     path = about_path()
     current = path.read_text(encoding="utf-8")
     backups = get_config_dir() / "backups"
     backups.mkdir(parents=True, exist_ok=True)
     backup = backups / f"about-me-{time.strftime('%Y%m%d-%H%M%S')}.toml"
-    fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    n = 1
+    while backup.exists():
+        n += 1
+        backup = backups / f"about-me-{time.strftime('%Y%m%d-%H%M%S')}-{n}.toml"
+    fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(current)
     temp = path.with_suffix(".toml.tmp")
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(_with_block(current, block, date.today()))
+        fh.write(new_text)
     os.replace(temp, path)
     live.refresh(force=True, notify=False)
-    return f"Added to about-me.toml: {payload.get('description') or 'your change'}. (Backup: {backup.name})"
+    return backup.name
+
+
+def apply(payload: dict) -> str:
+    """Carry out an approved change: add a block, or take one of Sam's out."""
+    from shield.actions.store import ActionNotPerformed
+
+    current = _current()
+    if not current:
+        raise ActionNotPerformed("There's no about-me.toml.")
+    description = payload.get("description") or "your change"
+    remove = str(payload.get("remove", ""))
+    if remove:
+        new_text = _without(current, remove)
+        if new_text is None:
+            raise ActionNotPerformed("about-me.toml wasn't changed: that entry isn't there any more (removed or edited).")
+        verb = "Removed from"
+    else:
+        block = str(payload.get("block", ""))
+        if not block.strip():
+            raise ActionNotPerformed("Nothing to add.")
+        new_text = _with_block(current, block, date.today())
+        verb = "Added to"
+    errors = _errors_in(new_text)
+    if errors:
+        raise ActionNotPerformed("about-me.toml wasn't changed: " + errors[0])
+    backup = _write(new_text)
+    return f"{verb} about-me.toml: {description.removeprefix('Remove ')}. (Backup: {backup})"
+
+
+# -- tidying up ---------------------------------------------------------------------
+
+KEEP_DAYS = 7  # past special days Sam added stay this long, then go
+
+
+@dataclass
+class Tidy:
+    removed: List[SamBlock]
+    yours: List[str]  # past special days you wrote yourself (left alone)
+    backup: str = ""
+
+
+def tidy(today: Optional[date] = None, *, dry_run: bool = False, keep_days: int = KEEP_DAYS) -> Tidy:
+    """Take out the special days Sam added that ended more than *keep_days*
+    ago (with a backup). Your own entries are only listed, never changed."""
+    import tomllib
+
+    today = today or date.today()
+    cutoff = (today - timedelta(days=keep_days)).isoformat()
+    text = _current()
+    if not text:
+        return Tidy([], [])
+    old = [b for b in sam_blocks(text) if b.kind == "special_day" and b.last and b.last < cutoff]
+    yours = []
+    try:
+        sam_dates = {(b.first, b.last, tuple(b.who)) for b in sam_blocks(text)}
+        for entry in tomllib.loads(text).get("special_day", []) or []:
+            first = str(entry.get("date", ""))
+            last = str(entry.get("to", "") or first)
+            who = entry.get("who", [])
+            who = tuple(str(w) for w in (who if isinstance(who, list) else [who]))
+            if last and last < cutoff and (first, last, who) not in sam_dates:
+                yours.append(f"{entry.get('name', 'Special day')} ({first}{' to ' + last if last != first else ''})")
+    except ValueError:
+        pass
+    if dry_run or not old:
+        return Tidy(old, yours)
+    new_text = text
+    for b in old:
+        new_text = _without(new_text, b.text) or new_text
+    if new_text == text or _errors_in(new_text):
+        return Tidy([], yours)
+    return Tidy(old, yours, _write(new_text))

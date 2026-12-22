@@ -119,6 +119,30 @@ without your approval, and nothing an email says can start one.
 Changes to a usual time ("dance moved to Saturdays", "the bus is now at
 7:50") aren't guessed: Sam tells you which entry to edit, and the line.
 
+### Changed your mind
+
+- "Cancel that", straight after Sam proposes something: the proposal is
+  cancelled; nothing was written, so there's nothing to approve.
+- "Undo that": takes out the last thing Sam added (with your approval).
+- "The bus is on time tomorrow after all", "there's school on Friday after
+  all", "Wednesday isn't a half day": takes out the entry Sam added for
+  that (with your approval). Entries you wrote yourself are never changed
+  by Sam; it tells you to edit those.
+
+Every removal is backed up first, like every addition.
+
+### Tidy-up
+
+Special days Sam added are taken out of the file a week after they end,
+once a day by the server, with a backup, so about-me.toml doesn't fill up
+with old dates. Facts Sam added (a teacher, an allergy) stay. Past special
+days you wrote yourself are left alone; see them, and what Sam would take
+out, with:
+
+```bash
+shield about tidy --dry-run
+```
+
 ## What goes in the file
 
 ```toml

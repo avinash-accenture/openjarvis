@@ -200,6 +200,8 @@ def _about_change(q: str, today: date) -> Optional[Route]:
     from shield.ontology import changes
     from shield.ontology.store import get_store
 
+    if changes.is_undo_last(q):
+        return Route("about.change", {}, "undo or cancel the last change")
     found = changes.parse(q, today, get_store())  # reads only; nothing is proposed
     return Route("about.change") if found is not None else None
 

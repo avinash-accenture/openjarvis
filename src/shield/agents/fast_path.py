@@ -841,8 +841,10 @@ def _notes_answer(question: str) -> Optional[FastAnswer]:
 
 
 def _about_change_answer(question: str, today: date) -> Optional[FastAnswer]:
-    """"No school on Friday", "Maya's teacher is Ms. Lee": an addition to
-    about-me.toml, prepared for your approval (never from email text)."""
+    """"No school on Friday", "Maya's teacher is Ms. Lee", "the bus is on
+    time after all", "undo that": a change to about-me.toml, prepared for
+    your approval (never from email text). "Cancel that" right after a
+    proposal just cancels it: nothing was written, so nothing to approve."""
     try:
         from shield.actions import context
         from shield.ontology import changes
@@ -852,35 +854,68 @@ def _about_change_answer(question: str, today: date) -> Optional[FastAnswer]:
         turn = context.current_turn()
         if turn is not None and turn.read_email:
             return None
-        refresh()
-        change = changes.parse(question, today, get_store())
-        if change is None:
-            return None
-        if not change.block:
+        if changes.is_undo_last(question):
+            cancelled = _cancel_latest_pending()
+            if cancelled is not None:
+                return cancelled
+            change = changes.undo_last()
+            if change is None:
+                return None
+        else:
+            refresh()
+            change = changes.parse(question, today, get_store())
+            if change is None:
+                return None
+        if not change.block and not change.remove:
             return FastAnswer(change.reply, "about")
-        errors = changes.check(change.block, today)
-        if errors:
-            return FastAnswer(f"I couldn't add that to about-me.toml: {errors[0]}", "about")
+        if change.block:
+            errors = changes.check(change.block, today)
+            if errors:
+                return FastAnswer(f"I couldn't add that to about-me.toml: {errors[0]}", "about")
         from shield.actions.store import get_store as actions
         from shield.tools.action_tools import _notify, _provenance_warnings
 
         warnings, provenance = _provenance_warnings()
         # Saying a fact is how you ask for this; that warning would be noise.
         warnings = [w for w in warnings if "didn't ask for an action" not in w]
+        payload = {"description": change.description}
+        payload.update({"remove": change.remove} if change.remove else {"block": change.block})
         before = {a.id for a in actions().list(["pending"], limit=200)}
-        action = actions().propose(changes.KIND, {"block": change.block, "description": change.description},
-                                   change.description, warnings=warnings, provenance=provenance)
+        action = actions().propose(changes.KIND, payload, change.description, warnings=warnings, provenance=provenance)
         if action.id not in before:
             _notify(change.description)
     except Exception:  # noqa: BLE001 - never break answering
         return None
-    action_id = action.id
+    verb = "take this out of" if change.remove else "add this to"
+    what = change.description.removeprefix("Remove ") if change.remove else change.description
     return FastAnswer(
-        f"I'll add this to about-me.toml once you approve it: {change.description}. "
-        f"Approve it from the bell (or: shield actions approve {action_id}).",
+        f"I'll {verb} about-me.toml once you approve it: {what}. "
+        f"Approve it from the bell (or: shield actions approve {action.id}).",
         "about",
-        [action_id],
+        [action.id],
     )
+
+
+_CANCEL_WITHIN = timedelta(minutes=15)
+
+
+def _cancel_latest_pending() -> Optional[FastAnswer]:
+    """Cancel the newest proposal still waiting, if it's from the last few
+    minutes (cancelling never changes anything outside SHIELD)."""
+    from shield.actions.store import get_store as actions
+
+    pending = actions().list(["pending"], limit=50)
+    if not pending:
+        return None
+    latest = max(pending, key=lambda a: a.created_at)
+    try:
+        created = datetime.fromisoformat(latest.created_at)
+    except ValueError:
+        return None
+    if datetime.now(created.tzinfo) - created > _CANCEL_WITHIN:
+        return None
+    actions().cancel(latest.id)
+    return FastAnswer(f"Cancelled: {latest.summary}. Nothing was changed.", "about", [latest.id])
 
 
 def _about_answer(question: str, today: date) -> Optional[FastAnswer]:

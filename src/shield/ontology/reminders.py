@@ -246,8 +246,20 @@ class ReminderService:
         self._stop.set()
 
     def _run(self) -> None:
+        tidied: Optional[date] = None
         while not self._stop.wait(CHECK_SECONDS):
             try:
                 check_once()
             except Exception:  # noqa: BLE001 - try again next time
                 logger.exception("Reminder check failed")
+            if tidied != date.today():  # once a day: old special days Sam added
+                tidied = date.today()
+                try:
+                    from shield.ontology.changes import tidy
+
+                    done = tidy()
+                    if done.removed:
+                        logger.info("Tidied about-me.toml: removed %d past special day(s) Sam added (backup %s)",
+                                    len(done.removed), done.backup)
+                except Exception:  # noqa: BLE001
+                    logger.exception("about-me tidy failed")

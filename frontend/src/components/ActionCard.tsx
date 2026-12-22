@@ -95,12 +95,18 @@ function Details({ action }: { action: ShieldAction }) {
     return (
       <div className="flex flex-col gap-1">
         <Row label="Change" value={p.description} />
-        <div className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>Added to the end of about-me.toml (a backup is kept):</div>
+        <div className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
+          {p.remove ? 'Taken out of about-me.toml (a backup is kept):' : 'Added to the end of about-me.toml (a backup is kept):'}
+        </div>
         <pre
           className="text-xs whitespace-pre-wrap break-words rounded-lg p-2"
-          style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}
+          style={{
+            background: 'var(--color-bg-tertiary)',
+            color: 'var(--color-text)',
+            textDecoration: p.remove ? 'line-through' : undefined,
+          }}
         >
-          {p.block}
+          {p.remove || p.block}
         </pre>
       </div>
     );

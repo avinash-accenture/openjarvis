@@ -183,6 +183,28 @@ def check(days: int) -> None:
         raise SystemExit(1)
 
 
+@about.command("tidy")
+@click.option("--dry-run", is_flag=True, help="Only show what would go.")
+def tidy_cmd(dry_run: bool) -> None:
+    """Take out past special days Sam added (the server does this daily)."""
+    from shield.ontology.changes import KEEP_DAYS, tidy
+
+    done = tidy(dry_run=dry_run)
+    if done.removed:
+        head = "Would remove" if dry_run else "Removed"
+        click.echo(f"{head} these past special days Sam added (ended over {KEEP_DAYS} days ago):")
+        for block in done.removed:
+            click.echo(f"  - {block.describe()}")
+        if done.backup:
+            click.echo(f"Backup: ~/.shield/backups/{done.backup}")
+    else:
+        click.echo("Nothing of Sam's to tidy: no past special days it added.")
+    if done.yours:
+        click.echo("\nPast special days you wrote yourself (left alone; delete them when you like):")
+        for item in done.yours:
+            click.echo(f"  - {item}")
+
+
 @about.command("show")
 def show() -> None:
     """Everything in the about-me store."""
