@@ -30,7 +30,7 @@ flowchart TB
   subgraph Devices["Your devices"]
     phone["iPhone / iPad home-screen app<br/>chat, talk mode, Lists, Actions, Memory<br/><i>code built and tested by avinash</i>"]:::built
     siri["Siri Shortcut quick-add<br/><i>code built and tested by avinash</i>"]:::built
-    areaspage["Areas page in the app<br/><i>planned</i>"]:::planned
+    areaspage["Areas page in the app<br/><i>code built and tested by avinash</i>"]:::built
   end
 
   subgraph Mac["Your Mac · 127.0.0.1 · reached over Tailscale"]
@@ -63,8 +63,9 @@ flowchart TB
     actions["Actions you approve<br/>email, events, reminders; hash-chained log<br/><i>code built and tested by avinash</i>"]:::built
     briefing["Morning briefing by life area<br/>spoken + written report<br/><i>code built and tested by avinash</i>"]:::built
     lifeios["Life IOS local tier<br/>/api/lifeios/infer, protected window<br/><i>code built and tested by avinash</i>"]:::built
+    masking["Reversible PII masking<br/>/api/lifeios/mask, unmask; token map stays on the Mac<br/><i>code built and tested by avinash</i>"]:::built
     gate["Network gate<br/>one exit, allowlist, log<br/><i>code built and tested by avinash</i>"]:::built
-    cloudmask["Masked cloud exit<br/><i>planned</i>"]:::planned
+    cloudmask["Masked cloud exit<br/>one route: mask → cloud → unmask<br/><i>planned</i>"]:::planned
   end
 
   subgraph Out["Leaves the Mac (only through the gate)"]
@@ -74,13 +75,16 @@ flowchart TB
 
   phone --> api
   siri --> api
-  areaspage -.-> api
+  areaspage --> api
   api --> router
   router --> fast
   router --> queue --> agent
   router -.-> narrow
   agent --> latch --> ollama
   lifeios --> latch
+  lifeios --> masking
+  labels --> masking
+  masking -.-> cloudmask
   fast --> Data
   fast --> Ontology
   agent --> Data
@@ -123,10 +127,11 @@ flowchart TB
 | Voice | Talk mode, streaming speech, Mac voices | `src/shield/speech` | `tests/speech` | code built and tested by avinash |
 | Phone app | Home-screen web app: chat, Lists, Actions, Memory | `frontend/src` | `frontend` (`npm test`) | code built and tested by avinash |
 | Life IOS local tier | `POST /api/lifeios/infer`, protected window | `src/shield/lifeios` | `tests/lifeios` | code built and tested by avinash |
+| Reversible PII masking | Names, labelled values and fixed patterns (emails, phones, cards, SSNs, IBANs, accounts) to placeholders; token map on the Mac; names back in the reply | `src/shield/lifeios/masking.py` | `tests/lifeios/test_masking.py` | code built and tested by avinash |
+| Areas page | One card per life area in the app | `frontend/src/pages/AreasPage.tsx`, `src/shield/server/areas_routes.py` | `frontend` (`npm test`), `tests/ontology/test_areas.py` | code built and tested by avinash |
 | Ollama engine, agent base | Inference runtime and agent classes | `src/shield/engine`, `src/shield/agents` | `tests/engine`, `tests/agents` | framework base |
-| Areas page in the app | One card per area | | | planned |
 | Narrow model calls | Small model prompts for the router's misses | | | planned |
-| Masked cloud exit | Mask private details before anything reaches a cloud model | | | planned |
+| Masked cloud exit | One route that masks, calls the cloud model through the gate and unmasks (masking itself is built) | | | planned |
 
 ## How a request flows
 

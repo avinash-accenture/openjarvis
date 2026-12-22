@@ -58,7 +58,8 @@ flowchart LR
   about["About me: links, labels, life areas<br/><i>code built and tested by avinash</i>"]:::built
   brief["Morning briefing by area<br/><i>code built and tested by avinash</i>"]:::built
   gate["Network gate<br/><i>code built and tested by avinash</i>"]:::built
-  areas["Areas page<br/><i>planned</i>"]:::planned
+  areas["Areas page<br/><i>code built and tested by avinash</i>"]:::built
+  mask["PII masking for Life IOS<br/><i>code built and tested by avinash</i>"]:::built
   phone -->|Tailscale| router
   router --> data
   router --> about
@@ -66,7 +67,8 @@ flowchart LR
   brief --> about
   brief --> data
   gate -->|town name, encrypted push| out((outside))
-  areas -.-> router
+  areas --> router
+  mask -.->|before any cloud call| gate
 ```
 
 "code built and tested by avinash" marks parts that are built, covered by
@@ -111,6 +113,13 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **Areas page**: one card per life area in the app (school, activities,
+  family…): special days, what you're handling, linked events and recent
+  mail, for the next 7, 14 or 30 days.
+- **PII masking for Life IOS**: `/api/lifeios/mask` swaps names, card,
+  account and phone numbers, emails and other private details for
+  placeholders before a cloud call; `/unmask` puts them back in the reply.
+  The token map stays on the Mac. See [Life IOS setup](docs/lifeios/setup.md#masking-before-a-cloud-call).
 - **Life areas**: ask "what's going on with school this week?" or
   "anything new for activities?" for that area's special days,
   responsibilities, linked events and mail (`shield about area`). The

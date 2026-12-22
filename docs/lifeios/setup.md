@@ -7,6 +7,9 @@ tasks on SHIELD's local model:
 - `POST /api/lifeios/infer`: one plain call to the local model (classify,
   extract, redact, summarize). No agent, tools or memory context. Behind the
   API key and the local-only policy like the rest of `/api`.
+- `POST /api/lifeios/mask` and `/unmask`: reversible masking before any
+  cloud call. Names come back after (see "Masking before a cloud call"
+  below); the token map never leaves the Mac.
 - The Life IOS protected window (05:00–07:00, read from Life IOS's
   `cos-config.json`): `/v1/*` and `/api/*` answer 503 and approvals are
   refused. If the config can't be read, SHIELD fails closed.
@@ -126,6 +129,47 @@ cd /Users/avimac/Documents/lifeios/shield && uv run pytest tests/lifeios -q
 ```bash
 cd /Users/avimac/Documents/lifeios/life-ios-core && python3 -m unittest discover -s tests
 ```
+
+## Masking before a cloud call
+
+Anything that goes to a cloud model is masked on the Mac first, and the
+names are put back into the reply on the Mac:
+
+```bash
+curl -s -H "Authorization: Bearer $LIFEIOS_SHIELD_KEY" -H "Content-Type: application/json" -d '{"text":"Ask Maya to email jo@mail.example.com about card 4111 1111 1111 1111"}' http://127.0.0.1:8100/api/lifeios/mask
+```
+
+Answer: `{"text": "Ask [person 1] to email [email 1] about card [card 1]",
+"map_id": "m_…", "blocked": false, "placeholders": {...}, "labels": [...],
+"leaks": []}`. Send only `text` to the cloud model, then:
+
+```bash
+curl -s -H "Authorization: Bearer $LIFEIOS_SHIELD_KEY" -H "Content-Type: application/json" -d '{"text":"<the reply>","map_id":"m_…"}' http://127.0.0.1:8100/api/lifeios/unmask
+```
+
+- **What is masked:** names and labelled values from this copy's
+  `~/.life-ios/shield/about-me.toml` (people, places, schools, addresses,
+  health details; the same sensitivity labels SHIELD's lock screen uses),
+  plus fixed patterns whatever about-me says: email addresses, phone
+  numbers, card numbers (checksum-checked), social security numbers,
+  IBANs, account and routing numbers, and other numbers of 8+ digits.
+  Dates and amounts stay, so the model can still reason about them.
+- **Consistent:** the same value gets the same placeholder for as long as
+  the map lives. Pass `map_id` to `/mask` again to keep several calls on
+  one map.
+- **Kept on the Mac:** maps live in `~/.life-ios/shield/lifeios/masks.db`
+  (mode 600) and are deleted after 7 days, or at once with
+  `DELETE /api/lifeios/mask/<map_id>`. The API never returns a map's
+  contents.
+- **Blocked:** if a label says a detail must never leave (`cloud =
+  "never"`), the answer is `"blocked": true` with no text. Send nothing.
+- **Leaks:** `leaks` lists kinds of private values still found after
+  masking; it should be empty. Don't send if it isn't.
+- **Placeholders the model invents** (`[person 9]`) are left as they are and
+  listed in `unknown`.
+
+`life-ios-core`'s `_llm.call()` should mask before Claude and unmask after;
+until it does, keep `ANTHROPIC_API_KEY` unset.
 
 ## 7. Pick a model (optional, manual)
 

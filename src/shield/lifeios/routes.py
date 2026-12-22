@@ -52,3 +52,53 @@ async def infer(body: InferRequest, request: Request) -> dict:
         "content": (out or {}).get("content", "") or "",
         "usage": (out or {}).get("usage", {}) or {},
     }
+
+
+class MaskRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=200_000)
+    map_id: str = Field("", max_length=64)
+
+
+class UnmaskRequest(BaseModel):
+    text: str = Field(..., max_length=200_000)
+    map_id: str = Field(..., min_length=1, max_length=64)
+
+
+@router.post("/mask")
+async def mask_text(body: MaskRequest) -> dict:
+    """Mask private details before a cloud call. The token map stays on this
+    Mac; only its id is returned. ``blocked`` means a label says this must
+    never leave: send nothing."""
+    from shield.lifeios.masking import mask
+
+    out = await asyncio.to_thread(mask, body.text, body.map_id)
+    return {
+        "text": out.text,
+        "map_id": out.map_id,
+        "blocked": out.blocked,
+        "placeholders": out.placeholders,
+        "labels": out.labels,
+        "leaks": out.leaks,
+    }
+
+
+@router.post("/unmask")
+async def unmask_text(body: UnmaskRequest) -> dict:
+    """Put names and numbers back into a reply masked with *map_id*."""
+    from shield.lifeios.masking import unmask
+
+    try:
+        out = await asyncio.to_thread(unmask, body.text, body.map_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=404, detail="Unknown or expired map_id; mask again."
+        )
+    return {"text": out.text, "restored": out.restored, "unknown": out.unknown}
+
+
+@router.delete("/mask/{map_id}")
+async def forget_map(map_id: str) -> dict:
+    """Delete a token map now instead of after KEEP_DAYS."""
+    from shield.lifeios.masking import forget
+
+    return {"deleted": await asyncio.to_thread(forget, map_id)}
