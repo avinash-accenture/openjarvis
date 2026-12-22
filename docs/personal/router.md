@@ -5,7 +5,7 @@ Every request is first matched against a list of known kinds of request
 
 | Tier | What answers | Examples |
 |---|---|---|
-| 0 | Plain code on the Mac, no model | Lists, notes, reminders, clearly stated events, calendar and mail lookups, weather, maths, about-me questions |
+| 0 | Plain code on the Mac, no model | Lists, notes, reminders, clearly stated events, calendar and mail lookups, weather, maths, about-me questions, life areas ("what's going on with school this week?"), mail from someone in about-me |
 | 1 | One narrow model call (planned) | Summarise this email, is this urgent? |
 | 2 | The local assistant (Ollama) | Anything not recognised |
 

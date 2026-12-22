@@ -11,6 +11,9 @@ tasks on SHIELD's local model:
   `cos-config.json`): `/v1/*` and `/api/*` answer 503 and approvals are
   refused. If the config can't be read, SHIELD fails closed.
 
+Which SHIELD parts are built and tested, and how they connect:
+[SHIELD system architecture](../architecture/shield-system.md).
+
 All of it is off unless `LIFEIOS_COS_CONFIG` is set, which the `lshield`
 launcher does. Plain `shield` commands behave exactly as before.
 

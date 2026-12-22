@@ -166,6 +166,7 @@ nav:
       - Messaging Hub: tutorials/messaging-hub.md
       - Code Companion: tutorials/code-companion.md
   - Architecture:
+      - SHIELD system: architecture/shield-system.md
       - Overview: architecture/overview.md
       - Intelligence: architecture/intelligence.md
       - Engine: architecture/engine.md

@@ -43,11 +43,42 @@ architecture, not by good intentions:
 - **Email is untrusted.** Message bodies are marked as data, never
   instructions, and answers cite their sources (`[m1234]`, `[e1a2b3c4]`).
 
+## Architecture
+
+```mermaid
+flowchart LR
+  classDef built fill:#e6f4ea,stroke:#1e8e3e,color:#0d3b1e
+  classDef planned fill:#f5f5f5,stroke:#9e9e9e,stroke-dasharray:5 4,color:#555
+  classDef base fill:#e8eefc,stroke:#4a6fd8,color:#1b2c5c
+  phone["iPhone app + Siri<br/><i>code built and tested by avinash</i>"]:::built
+  router["Router + fast paths<br/><i>code built and tested by avinash</i>"]:::built
+  sam["Sam (local model, approvals)<br/><i>code built and tested by avinash</i>"]:::built
+  ollama["Ollama<br/><i>framework base</i>"]:::base
+  data["Mail, Calendar, Lists, Notes, Memory<br/><i>code built and tested by avinash</i>"]:::built
+  about["About me: links, labels, life areas<br/><i>code built and tested by avinash</i>"]:::built
+  brief["Morning briefing by area<br/><i>code built and tested by avinash</i>"]:::built
+  gate["Network gate<br/><i>code built and tested by avinash</i>"]:::built
+  areas["Areas page<br/><i>planned</i>"]:::planned
+  phone -->|Tailscale| router
+  router --> data
+  router --> about
+  router --> sam --> ollama
+  brief --> about
+  brief --> data
+  gate -->|town name, encrypted push| out((outside))
+  areas -.-> router
+```
+
+"code built and tested by avinash" marks parts that are built, covered by
+tests and checked in to the `lifeios` branch. The full diagram, with every
+component, its code and its tests: [SHIELD system architecture](docs/architecture/shield-system.md).
+
 ## What it does
 
 | | |
 |---|---|
-| **Morning briefing** | Calendar, birthdays and important mail at 9:10, spoken in a British English female voice (Serena). Built from your data, not invented by the model. |
+| **Morning briefing** | At 9:10, spoken in a British English female voice (Serena): first each life area (school, activities, family…), then your other mail and calendar. Built from your data, not invented by the model. |
+| **Life areas** | "What's going on with school this week?" Special days, responsibilities, linked events and recent mail for one area, in one answer. |
 | **Ask Sam anything** | "Hey Sam, what are my events this Sunday?", "When is Priya's birthday?", "What's 15% of 80?". Common questions (calendar, mail, notes, reminders, maths, weather) are answered straight from your data in about a second; the rest go to the local model. |
 | **Calendar with forecasts** | "There is 1 upcoming event on Sun at 4:30p at Bass Pro Shops, Sayreville, NJ: Fishing. The forecast is 32°F with clear skies." Every event with an address gets the forecast for that town at that hour, in answers and in the briefing. |
 | **Weather and your plans** | "What's the weather this Saturday, and will it affect my plans?" The forecast next to that day's events, flagging outdoor plans in rain and travel in snow. |
@@ -79,6 +110,17 @@ uv run shield remote install-server && uv run shield remote setup --apply
 ```
 
 ## Recent changes
+
+- **Life areas**: ask "what's going on with school this week?" or
+  "anything new for activities?" for that area's special days,
+  responsibilities, linked events and mail (`shield about area`). The
+  morning briefing now starts with each area. See
+  [About me](docs/personal/about-me.md#life-areas).
+- **Better linking**: services that send for many schools and clubs
+  (ParentSquare, iClassPro) link only when the sender name names yours;
+  per-message `+tag` addresses match; "Partner Dad's birthday" goes under
+  family, not your partner; "swimming" matches "swim"; `shield about links`
+  says when about-me.toml didn't load.
 
 - **Mail and calendar, linked**: add an `email` to someone in about-me (or
   a domain for a school) and "any emails from Maya's school?" just works;
@@ -169,6 +211,7 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Documentation
 
+- [SHIELD system architecture](docs/architecture/shield-system.md)
 - [Security baseline](docs/personal/security-baseline.md)
 - [Morning briefing](docs/personal/morning-briefing.md)
 - [Remote access](docs/personal/remote-access.md)

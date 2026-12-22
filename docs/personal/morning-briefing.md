@@ -19,7 +19,11 @@ report you can check.
    emails that have a body. A summary is kept only if every number and name in
    it appears in the email; otherwise the briefing uses a labelled preview.
 5. **Build** the spoken text from data and fixed templates only (no model
-   writes the briefing). Each important email is read individually: sender,
+   writes the briefing). It opens **by life area** (school, activities,
+   family…; see [About me](about-me.md#life-areas)): each area's special
+   days and non-routine responsibilities for the next two days, its linked
+   calendar events, and its email. The mail and calendar parts then cover
+   only the rest, so nothing is said twice. Each important email is read individually: sender,
    time, subject, then a *Summary*, a *Preview*, or the classification note.
    Lower-priority mail is named compactly by sender. Possible duplicate calendar
    entries are pointed out, never merged.
