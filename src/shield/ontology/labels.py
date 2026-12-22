@@ -116,6 +116,10 @@ def entity_labels(store: OntologyStore, entity: Entity, labels: Optional[Dict[st
     return out
 
 
+# Words that are never someone's name in a sentence, even if an entry or
+# alias is called that ("tell me about Rome" stays as it is).
+_PRONOUNS = {"i", "me", "my", "mine", "myself", "you", "your", "we", "us", "our", "he", "him", "his", "she", "her",
+             "they", "them", "their", "it"}
 _EMPTY = {"none", "none known", "n/a", "na", "no", "nothing", "-", "unknown"}
 
 
@@ -136,7 +140,7 @@ def terms(store: OntologyStore) -> List[Term]:
     for name, entity in store.names():
         if entity.id not in by_entity:
             by_entity[entity.id] = entity_labels(store, entity, labels)
-        if len(name) >= 2:
+        if len(name) >= 2 and name.strip().lower() not in _PRONOUNS:
             found.append(Term(name, by_entity[entity.id], entity))
     for entity in store.entities():
         for fact in store.facts(entity):

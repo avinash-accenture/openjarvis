@@ -77,6 +77,9 @@ relation = "Child Name attends this"
 school_start = { time = "08:30", days = "Mon-Fri" }
 school_end = { time = "15:10", days = "Mon-Fri" }
 phone = "555-0110"
+# Mail from this domain is from the school ("any emails from Child Name's
+# school?"); an exact address works too. shield about links suggests these.
+email = "@example-elementary.example.org"
 # The school's calendar as it's named in your Calendar app: on its
 # holidays and breaks, school reminders are skipped and Sam says "no bus".
 # calendar = "Example Elementary School"

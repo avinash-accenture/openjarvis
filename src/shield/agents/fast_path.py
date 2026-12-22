@@ -361,6 +361,11 @@ _UNREAD = re.compile(
     r"\bunread\b.*?\b(?:e-?mails?|mails?|messages?)\b(?:\s+from\s+(?P<who>[\w .&'’@-]+?))?"
     r"(?:\s+(?:in|on|at)\s+(?:my\s+|the\s+)?[\w .'’-]+?)?(?:\s+(?:do|have)\s+i\s+(?:have|got))?\s*\??$"
 )
+# "Any emails from Maya's school?", "show me emails from Jordan"
+_FROM_ANY = re.compile(
+    r"\b(?:any|show(?: me)?|find|recent|new|what)\s+(?:new\s+|recent\s+)?(?:e-?mails?|mails?|messages?)\s+"
+    r"(?:from|by)\s+(?P<who>[\w .&'’@-]+?)\s*(?:\bthis week\b|\blately\b|\brecently\b)?\s*\??$"
+)
 _ABOUT = re.compile(
     r"\b(?:find|search(?: for)?|look for|show(?: me)?|any)\s+(?:my\s+|in\s+my\s+)?(?:e-?mails?|mails?|messages?|inbox)\s+"
     r"(?:about|regarding|re|on|mentioning|for)\s+(?P<topic>.+?)\s*\??$"
@@ -479,7 +484,12 @@ def _mail_answer(
     match = _LATEST.search(q)
     if match:
         who = match.group("who").strip(" .?'’")
-        ref = latest_email(sender=who)
+        linked = _linked_mail(who, limit=1)
+        if linked is not None:
+            who, found = linked
+            ref = found[0] if found else None
+        else:
+            ref = latest_email(sender=who)
         if ref is None:
             return FastAnswer(
                 f"I found no email from {who} in the last 180 days.", "mail"
@@ -517,15 +527,35 @@ def _mail_answer(
         who = (match.group("who") or "").strip(" .?'’")
         if account and _covers(who, account):
             who = ""
-        refs = search_messages(
-            "", sender=who, account=account or "", unread_only=True, days_back=30, limit=10
-        )
+        linked = _linked_mail(who, unread_only=True, days_back=30, account=account or "") if who else None
+        if linked is not None:
+            who, refs = linked
+        else:
+            refs = search_messages(
+                "", sender=who, account=account or "", unread_only=True, days_back=30, limit=10
+            )
         scope = (f" from {who}" if who else "") + (f" in {account}" if account else "")
         if not refs:
             return FastAnswer(f"No unread email{scope} in the last 30 days.", "mail")
         return FastAnswer(
             f"{len(refs)}{'+' if len(refs) == 10 else ''} unread email{'s' if len(refs) != 1 else ''}{scope}:\n"
             + "\n".join(_mail_line(r) for r in refs),
+            "mail",
+            [r.message_id for r in refs],
+        )
+
+    match = _FROM_ANY.search(q)
+    if match:
+        who = match.group("who").strip(" .?'’")
+        linked = _linked_mail(who, days_back=30, account=account or "")
+        if linked is not None:
+            who, refs = linked
+        else:
+            refs = search_messages("", sender=who, account=account or "", days_back=30, limit=10)
+        if not refs:
+            return FastAnswer(f"No email from {who} in the last 30 days.", "mail")
+        return FastAnswer(
+            f"Email from {who} in the last 30 days, newest first:\n" + "\n".join(_mail_line(r) for r in refs),
             "mail",
             [r.message_id for r in refs],
         )
@@ -676,10 +706,31 @@ def _account_latest_answer(
     return FastAnswer(head + detail, "mail", [ref.message_id])
 
 
+def _linked_mail(who: str, **kwargs: Any) -> Optional[tuple]:
+    """(name, refs) for mail from whoever about-me links to *who* (their
+    email facts), or None to search by the words as before."""
+    try:
+        from shield.ontology.links import search_linked
+
+        return search_linked(who, **kwargs)
+    except Exception:  # noqa: BLE001 - about-me never breaks mail answers
+        return None
+
+
+def _sender_tag(address: str) -> str:
+    try:
+        from shield.ontology.links import link_sender
+
+        link = link_sender(address)
+    except Exception:  # noqa: BLE001
+        return ""
+    return f" — {link.entities[0].name}" if link.found else ""
+
+
 def _mail_line(ref: Any) -> str:
     return (
         f'- {_day_label(ref.received.date())} {_time(ref.received)}: "{ref.subject}" '
-        f"from {ref.sender} ({ref.account}) [{ref.message_id}]"
+        f"from {ref.sender}{_sender_tag(ref.sender)} ({ref.account}) [{ref.message_id}]"
     )
 
 

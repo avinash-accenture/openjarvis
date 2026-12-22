@@ -183,6 +183,94 @@ def check(days: int) -> None:
         raise SystemExit(1)
 
 
+@about.command("links")
+@click.option("--days", default=60, show_default=True, help="How far back to look at senders.")
+@click.option("--propose", is_flag=True, help="Propose each suggested address for your approval.")
+def links_cmd(days: int, propose: bool) -> None:
+    """How mail and calendar link to your people and places, and senders
+    worth linking (by name and address only; nothing is read from emails)."""
+    from datetime import timedelta
+
+    from shield.ontology import links
+    from shield.ontology.live import refresh
+    from shield.ontology.store import get_store
+    from shield.tools.personal_data import today_local
+
+    refresh(notify=False)
+    store = get_store()
+    if not store.entities():
+        click.echo("about-me.toml is empty: nothing to link yet.")
+        return
+    try:
+        from shield.connectors.apple_mail_search import recent_senders
+
+        senders = recent_senders(days)
+    except Exception as exc:  # noqa: BLE001
+        senders = []
+        click.echo(f"Mail: couldn't read it here ({exc}).")
+    linked = [(a, n, c, links.link_sender(a, n, store)) for a, n, c in senders]
+    linked = [item for item in linked if item[3].found]
+    click.echo(f"Mail from the last {days} days linked to about-me:")
+    if not linked:
+        click.echo("  none yet: add email facts (an address, or a domain like \"@school.example.org\").")
+    for address, name, count, link in linked:
+        click.echo(f"  {address} ({count}) -> {link.entities[0].name}" + (f", {link.area}" if link.area else "") + f" [by {link.via}]")
+
+    suggestions = links.suggest_senders([(a, n) for a, n, _ in senders], store)
+    if suggestions:
+        click.echo("\nSenders that look like someone in about-me (not linked yet):")
+        for s in suggestions:
+            click.echo(f"  {s['seen']} -> {s['who']}: email = \"{s['value']}\"")
+        if propose:
+            _propose_links(suggestions)
+        else:
+            click.echo("  Add them yourself, or: shield about links --propose (you approve each one).")
+
+    today = today_local()
+    try:
+        from shield.tools.personal_data import events_between
+
+        events = events_between(today, today + timedelta(days=7))
+    except Exception as exc:  # noqa: BLE001
+        events = []
+        click.echo(f"\nCalendar: couldn't read it here ({exc}).")
+    click.echo("\nThe next 7 days on your calendar, linked:")
+    shown = 0
+    for doc in events:
+        about_ = (doc.metadata or {}).get("about") or {}
+        if not about_:
+            continue
+        shown += 1
+        bits = [b for b in (about_.get("responsibility") and f"responsibility \"{about_['responsibility']}\"",
+                            ", ".join(about_.get("people") or []), about_.get("place") and f"at {about_['place']}",
+                            about_.get("area") and f"area: {about_['area']}") if b]
+        added = " (address from about-me)" if (doc.metadata or {}).get("location_from") == "about-me" else ""
+        click.echo(f"  {str((doc.metadata or {}).get('start', ''))[:16]}  {doc.title}: {'; '.join(bits)}{added}")
+    if not shown:
+        click.echo("  none: events link by their title (\"Dance\" -> your dance responsibility) or by naming someone.")
+
+
+def _propose_links(suggestions: list) -> None:
+    import json
+
+    from shield.actions.store import get_store as actions
+    from shield.ontology import changes
+
+    for s in suggestions:
+        block = f"[[fact]]\nwho = {json.dumps(s['who'])}\nattribute = \"email\"\nvalue = {json.dumps(s['value'])}\n"
+        errors = changes.check(block)
+        if errors:
+            click.echo(f"  skipped {s['value']}: {errors[0]}")
+            continue
+        description = f"{s['who']}'s email: {s['value']}"
+        action = actions().propose(
+            changes.KIND, {"block": block, "description": description}, description,
+            warnings=["Suggested from a sender's name and address in your mail; check it's really them."],
+            provenance={"from": "mail senders", "sender": s["seen"]},
+        )
+        click.echo(f"  proposed: {description} (shield actions approve {action.id})")
+
+
 @about.command("labels")
 def labels_cmd() -> None:
     """What's labelled private, and where it may appear (lock screen, cloud)."""

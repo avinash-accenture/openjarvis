@@ -50,6 +50,8 @@ _LOOKUPS = [
 ]
 _ADDRESS = re.compile(r"\baddress\b|^where(?:'s| is)\b", re.I)
 _WHO = re.compile(r"^(?:who(?:'s| is)|tell me about|what do you know about)\b", re.I)
+# "Any emails from Maya's school?" is a mail question, not about the school.
+_MAIL = re.compile(r"\b(?:e-?mails?|mails?|messages?|inbox|texts?)\b", re.I)
 
 _RELATION_WORDS = {
     "spouse_of": "spouse", "child_of": "child", "parent_of": "parent", "sibling_of": "sibling",
@@ -263,7 +265,7 @@ def _subject(store: OntologyStore, question: str) -> Optional[Entity]:
 def answer(question: str, today: date, store: Optional[OntologyStore] = None) -> Optional[AboutAnswer]:
     """An answer from the about-me store, or None if it isn't that kind of question."""
     q = (question or "").strip()
-    if not q or not _QUESTION.search(q):
+    if not q or not _QUESTION.search(q) or _MAIL.search(q):
         return None
     if store is None:
         from shield.ontology.live import refresh

@@ -83,6 +83,7 @@ diet          = "How they eat: vegetarian, vegan, no beef, halal..."
 teacher       = "Class teacher's name (value), and how to reach them"
 doctor        = "Pediatrician, family doctor or dentist: name, practice (place), phone"
 phone         = "A phone number (value), e.g. the school office or a mobile"
+email         = "An email address (value) mail from them comes from, or a whole domain: \"@school.example.org\" (links their mail to them)"
 emergency_contact = "Who to call in an emergency: name and phone (value)"
 pickup_allowed = "Who may pick them up from school or a class (value)"
 size          = "Clothing or shoe size (value), e.g. \"Shoes: kids 13\""
@@ -158,7 +159,7 @@ cloud = "never"
 
 [labels.contact]
 meaning = "Phone numbers, emergency contacts, who may pick up a child"
-attributes = ["phone", "emergency_contact", "pickup_allowed"]
+attributes = ["phone", "email", "emergency_contact", "pickup_allowed"]
 words = ["emergency contact", "pickup list"]
 lock_screen = "hide"
 cloud = "never"

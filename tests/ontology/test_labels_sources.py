@@ -208,3 +208,11 @@ def test_about_labels_command(home):
     out = CliRunner().invoke(about, ["labels"]).output
     assert "child: About a child" in out and "people and places: Maya Q Example, Lincoln Elementary" in out.replace("Lincoln Elementary, Maya Q Example", "Maya Q Example, Lincoln Elementary")
     assert "health:" in out and "lock screen: hide" in out and "values: allergy" in out
+
+
+def test_pronouns_are_never_masked(home):
+    from shield.ontology.store import get_store
+
+    store = get_store()
+    store.alias(store.me(), "me")
+    assert labels.mask("tell me about Alex Example", purpose="export").text == "tell me about [me]"

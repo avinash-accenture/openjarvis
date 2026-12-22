@@ -747,6 +747,12 @@ def _add_event_weather(events: List[Dict[str, Any]]) -> None:
 
 
 def _event_entry(doc: Document) -> Dict[str, Any]:
+    try:  # what about-me knows: the responsibility, people, place's address
+        from shield.ontology.links import enrich_event
+
+        enrich_event(doc)
+    except Exception:  # noqa: BLE001
+        pass
     metadata = doc.metadata or {}
     return {
         "doc_id": doc.doc_id,
@@ -756,6 +762,7 @@ def _event_entry(doc: Document) -> Dict[str, Any]:
         "end": metadata.get("end", ""),
         "all_day": bool(metadata.get("all_day", False)),
         "location": metadata.get("location", ""),
+        "area": (metadata.get("about") or {}).get("area", ""),
     }
 
 

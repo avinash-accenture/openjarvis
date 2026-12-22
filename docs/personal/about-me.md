@@ -297,6 +297,43 @@ time = "bus_dropoff -10m"  # 10 min before that day's afternoon bus; or a fixed 
 importance = "high"
 ```
 
+## Mail and calendar, linked
+
+Sam connects your mail and calendar to the people and places in this
+file, on your Mac:
+
+- **Mail.** Give someone (or a school, a clinic) an `email` fact: an
+  address, or a whole domain:
+
+  ```toml
+  [[school]]
+  name = "Lincoln Elementary"
+  email = "@lincoln.example.org"
+  ```
+
+  Then "any emails from Maya's school?", "unread email from my wife" and
+  "latest email from Maya's teacher" (an address in the teacher fact)
+  search those addresses, and mail lists show who it's from ("— Lincoln
+  Elementary").
+- **Calendar.** An event links to a responsibility by its title ("Dance"
+  to "Maya dance class", more surely on the day it's due) and to the
+  people and places it names. An event without a location gets the
+  place's address from this file, so it shows where it is and, in answers
+  and the briefing, gets a forecast. As always, only the town goes to the
+  weather service. Each linked event also gets its life area
+  (activities, school, health...).
+
+See what's linked, and senders worth linking:
+
+```bash
+shield about links
+```
+
+Suggestions come from a sender's name and address only ("Maple
+Pediatrics Front Desk" looks like Maple Pediatrics); nothing in an
+email's text is read for this. `shield about links --propose` asks you to
+approve each one before it's added.
+
 ## Where an answer came from
 
 Every person, place, fact and responsibility remembers its line in

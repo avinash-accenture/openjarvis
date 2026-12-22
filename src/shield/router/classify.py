@@ -190,6 +190,9 @@ def _mail(q: str) -> Optional[Route]:
     match = fp._UNREAD.search(lowered)
     if match:
         return Route("mail.unread", {"who": (match.group("who") or "").strip(" .?'’")})
+    match = fp._FROM_ANY.search(lowered)
+    if match:
+        return Route("mail.from", {"who": match.group("who").strip(" .?'’")})
     match = fp._ABOUT.search(lowered)
     if match and fp._MAIL_WORDS.search(lowered):
         return Route("mail.about", {"topic": match.group("topic").strip(" .?'’")})

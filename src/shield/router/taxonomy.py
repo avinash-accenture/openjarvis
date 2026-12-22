@@ -55,6 +55,7 @@ _ALL: Tuple[Intent, ...] = (
     Intent("mail.account_latest", "mail", 0, "Latest email in one account"),
     Intent("mail.latest_from", "mail", 0, "Latest email from someone"),
     Intent("mail.unread", "mail", 0, "Unread email"),
+    Intent("mail.from", "mail", 0, "Recent email from someone (about-me links: \"Maya's school\")"),
     Intent("mail.about", "mail", 0, "Email about a topic"),
     Intent("weather.day", "weather", 0, "Forecast and its effect on plans", network="weather"),
     Intent("math", "general", 0, "Arithmetic"),

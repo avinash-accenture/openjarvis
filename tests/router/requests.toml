@@ -216,6 +216,11 @@
   "how many unread messages do I have",
   "unread email from the school",
 ]
+"mail.from" = [
+  "any emails from Maya's school?",
+  "show me emails from Jordan",
+  "any new messages from the dentist",
+]
 "mail.about" = [
   "find emails about the passport",
   "search my email for the electricity bill",

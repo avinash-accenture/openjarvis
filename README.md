@@ -80,6 +80,13 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **Mail and calendar, linked**: add an `email` to someone in about-me (or
+  a domain for a school) and "any emails from Maya's school?" just works;
+  calendar events link to your responsibilities and places, so "Dance"
+  shows the studio's address and its forecast. `shield about links` shows
+  what's linked and suggests senders (you approve each). See
+  [About me](docs/personal/about-me.md#mail-and-calendar-linked).
+
 - **Private labels and sources**: details are labelled (child, health,
   location, contact, finance...) and notifications follow the labels
   ("your child" on the lock screen; health details only in the app).

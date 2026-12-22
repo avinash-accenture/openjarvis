@@ -249,6 +249,36 @@ def _row_to_ref(row: sqlite3.Row, mail_time: Any = None) -> Optional[MailRef]:
     )
 
 
+def recent_senders(days_back: int = 60, limit: int = 300) -> List[tuple]:
+    """(address, display name, messages) for who emailed you in the last
+    *days_back* days, most frequent first. Addresses and names only: no
+    subjects or message text."""
+    since = datetime.now(timezone.utc) - timedelta(days=max(1, int(days_back)))
+    scope_sql, scope_params = _scope()
+    conn = _connect()
+    try:
+        mail_time = _mail.MailTime.detect(conn)
+        for name_column in ("MAX(a.comment)", "''"):  # older databases have no comment column
+            sql = (
+                f"SELECT a.address AS address, {name_column} AS name, COUNT(*) AS n FROM messages m "
+                "LEFT JOIN addresses a ON a.ROWID = m.sender JOIN mailboxes b ON b.ROWID = m.mailbox "
+                f"WHERE m.deleted = 0 AND COALESCE(m.date_received, m.date_sent) >= ? AND {scope_sql} "
+                "AND a.address IS NOT NULL GROUP BY a.address ORDER BY n DESC LIMIT ?"
+            )
+            try:
+                rows = conn.execute(sql, [mail_time.to_db(since.timestamp()), *scope_params, int(limit)]).fetchall()
+                break
+            except sqlite3.OperationalError:
+                rows = []
+    finally:
+        conn.close()
+    out = []
+    for row in rows:
+        name, address = parseaddr(str(row["address"] or ""))
+        out.append(((address or "").lower(), str(row["name"] or name or "").strip(), int(row["n"])))
+    return out
+
+
 def _like(term: str) -> str:
     escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
