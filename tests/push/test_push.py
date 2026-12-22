@@ -99,6 +99,7 @@ def test_message_is_encrypted_for_the_device(home, monkeypatch):
     assert request.headers["Content-Encoding"] == "aes128gcm"
     assert request.headers["Urgency"] == "high"
     assert request.headers["Authorization"].startswith("vapid t=")
+    assert "Topic" not in request.headers  # Apple answers 400 BadWebPushTopic
     assert b"Dentist" not in request.content  # the push service can't read it
     assert _decrypt(request.content, key, auth)["body"] == "Add 'Dentist'"
 

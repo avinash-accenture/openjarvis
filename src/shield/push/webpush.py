@@ -160,8 +160,10 @@ def send(
         "TTL": str(int(ttl)),
         "Urgency": urgency,
     }
-    if topic:
-        headers["Topic"] = topic[:32]
+    # No Topic header: Apple's service answers 400 BadWebPushTopic to it, and a
+    # topic would let a newer push replace an undelivered one (two reminders
+    # close together). *topic* only picks the setting that allows the push.
+    del topic
     import httpx
 
     own = client is None
