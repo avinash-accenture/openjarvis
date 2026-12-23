@@ -1,0 +1,154 @@
+# Records: passports, visas and other documents (Layer 3)
+
+`shield records` keeps the details you'd otherwise hunt for in a drawer:
+passport, US visa stamp, I-94, I-797, EAD, green card, Canada visitor visa,
+eTA/ESTA, driver's license, state ID, Global Entry, OCI. SHIELD uses the
+dates to remind you to renew, to check a trip before you book it, and to
+tell the Chief of Staff how far ahead you can plan travel.
+
+It's the first part of the Layer-3 structured database; finance comes later
+(see "What's next").
+
+## Where it lives, and what protects it
+
+- **One file on this Mac:** `~/.shield/records/records.db` (folder mode 700,
+  file mode 600). It's outside the repository, so it's never committed.
+- **Numbers and notes are encrypted** (AES-256-GCM) before they're written.
+  The key is in your macOS login Keychain as "SHIELD records", not next to
+  the file, so a copy of `records.db` (a backup, a stray sync) can't be read.
+- **Dates, kind and whose are plain**, so reminders and trip checks work
+  without unlocking anything. They never leave the Mac either.
+- **Nothing sends a number anywhere.** The API (`/api/records/...`, owner key
+  only) returns kinds and dates, never numbers or notes. There are no write
+  routes: you add documents on the Mac.
+- **Masked if they slip out:** every document number is added to the PII
+  masking list, so if one turns up in a note that goes through
+  `/api/lifeios/mask` (Life IOS's Claude calls), it becomes
+  `[document number 1]`.
+- **Change log:** every add, change, removal and reveal is logged (what and
+  when, never the values): `shield records status`.
+
+Time Machine backs up `records.db` like any file; the numbers in it stay
+encrypted, and the key stays in the Keychain.
+
+## Adding documents
+
+```bash
+shield records add passport --whose me --country India --issued 2019-04-02 --expires 2029-04-01
+```
+
+It asks for the number and any notes with hidden typing (so they never land
+in your shell history). For someone else, use their name from about-me:
+
+```bash
+shield records add passport --whose "Maya Q Example" --expires 2031-01-01
+```
+
+```bash
+shield records add us_visa --label "H-1B visa stamp" --expires 2027-10-01
+```
+
+```bash
+shield records add i94 --expires 2028-09-30
+```
+
+```bash
+shield records add canada_visa --expires 2027-08-01
+```
+
+```bash
+shield records add drivers_license --country NJ --expires 2030-05-12
+```
+
+Kinds: `passport`, `us_visa`, `i94`, `i797`, `ead`, `green_card`,
+`canada_visa`, `eta`, `drivers_license`, `state_id`, `global_entry`, `oci`,
+`other` ("I-94", "driver's license", "Canada visa" work too).
+
+```bash
+shield records list                      # everything, no numbers
+shield records show 3 --reveal           # one document with its number (logged)
+shield records edit 3 expires=2034-03-31 # after a renewal
+shield records edit 3 number=            # asks for the new number, hidden
+shield records remove 3
+```
+
+## Renewal reminders
+
+Each document reminds you 6, 3 and 1 months before it expires, and once when
+it has expired (`--remind 9,6,3` changes that). They come as push
+notifications to your iPhone and Mac, checked once a day by the running
+server. The lock screen shows only "A document on file expires in about 6
+months"; which one is on the Mac:
+
+```bash
+shield records due              # expired or expiring in the next 6 months
+shield records due --months 12
+```
+
+A document added late (say with 6 weeks left) gets one reminder, the 3-month
+one, not three at once. Changing the expiry after a renewal starts its
+reminders again.
+
+## Checking a trip
+
+```bash
+shield records trip 2027-04-10 2027-04-18 --to Canada
+shield records trip 2027-07-01 2027-07-21 --to India --who me --who "Maya Q Example"
+shield records trip 2027-12-20 2027-12-27            # a US trip: valid ID
+```
+
+For each traveller it flags:
+
+- **blocker:** no passport for travel abroad; passport, Canada visa or green
+  card expiring before the trip ends;
+- **warning:** under 6 months on the passport after the trip (many countries
+  and airlines want 6); a US visa stamp, I-797 or EAD that ends before you're
+  back (re-entry usually needs it); an I-94 that ends during the trip;
+- **note:** no Canada visa on file for a Canada trip; a license expiring
+  mid-trip.
+
+These compare the dates on file with common rules. They're not legal advice:
+immigration questions still go to your attorney.
+
+## Planning ahead: travel windows
+
+```bash
+shield records windows
+```
+
+```
+  Alex Example: international travel OK until 2027-10-01 (limited by US visa stamp); Canada until 2027-08-01
+```
+
+That's the date the Chief of Staff plans against: the earliest of the
+passport minus 6 months, the US visa stamp, I-797, EAD, green card and
+I-94. A spring-break trip abroad after that date means renewing first.
+
+## For Life IOS (the Chief of Staff)
+
+The Life IOS copy of SHIELD reads the same database (its `lshield`
+launcher sets `SHIELD_RECORDS_DIR=~/.shield/records`; re-run
+`scripts/lifeios/setup-mac.sh` once to get that line). The CoS can ask:
+
+| Route | Returns |
+|---|---|
+| `GET /api/records/windows` | per person: international travel OK until, limited by what |
+| `GET /api/records/trip?start=…&end=…&to=Canada` | blockers, warnings and notes for a trip |
+| `GET /api/records/due?months=6` | documents to renew |
+| `GET /api/records/documents` | kinds, whose and dates (no numbers) |
+
+Dates and kinds go to Claude only through `_llm.call()`, which masks names
+first; numbers aren't in any of these answers.
+
+## What's next
+
+1. **School breaks as trip windows:** spring break, summer break and winter
+   holidays from the school calendar, checked against each person's travel
+   window automatically ("Spring break Apr 12–19: OK for everyone; summer:
+   renew the visa stamp first").
+2. **Sam answers:** "when does my passport expire?", "can we go to Canada at
+   spring break?".
+3. **Finance:** accounts, balances and holdings in the same database
+   (amounts plain for planning, account numbers encrypted), then
+   recommendations and a house-purchase plan. Same rules: nothing leaves the
+   Mac except masked, through `_llm.call()`.

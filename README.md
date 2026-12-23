@@ -113,6 +113,10 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **Records (Layer 3)**: passports, visas, I-94, licenses… in an encrypted
+  database on the Mac (`shield records`): renewal reminders 6, 3 and 1 months
+  ahead, trip checks, and travel windows for planning. Numbers never leave
+  the Mac. See [Records](docs/personal/records.md).
 - **Areas page**: one card per life area in the app (school, activities,
   family…): special days, what you're handling, linked events and recent
   mail, for the next 7, 14 or 30 days.

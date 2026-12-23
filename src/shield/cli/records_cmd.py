@@ -1,0 +1,210 @@
+# ruff: noqa: E501
+"""``shield records``: the Layer-3 records (documents now), encrypted on this Mac.
+
+Not ``shield vault``, which stores API credentials."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import click
+
+
+def _store():
+    from shield.records.store import get_records
+
+    return get_records()
+
+
+def _fail(exc: Exception) -> None:
+    raise click.ClickException(str(exc))
+
+
+def _row(d) -> str:  # noqa: ANN001
+    extra = " ".join(x for x in (d.country, f"issued {d.issued}" if d.issued else "") if x)
+    marks = " ".join(x for x in ("number on file" if d.has_number else "", "notes" if d.has_notes else "") if x)
+    return f"  #{d.id:<3} {d.name:<34} {d.whose:<14} {('expires ' + d.expires) if d.expires else 'no expiry':<19} {extra}  {marks}".rstrip()
+
+
+@click.group()
+def records() -> None:
+    """Passports, visas, I-94, licenses... encrypted on this Mac (never in git, never sent)."""
+
+
+@records.command("add")
+@click.argument("kind")
+@click.option("--whose", default="me", show_default=True, help="Whose document: me, or a name from about-me.")
+@click.option("--country", default="", help="Issuing country or state, e.g. India, NJ.")
+@click.option("--label", default="", help="Your own name for it, e.g. 'H-1B visa stamp'.")
+@click.option("--issued", default="", help="Issue date, YYYY-MM-DD.")
+@click.option("--expires", default="", help="Expiry date, YYYY-MM-DD.")
+@click.option("--remind", default="6,3,1", show_default=True, help="Months before expiry to remind you.")
+@click.option("--no-number", is_flag=True, help="Don't ask for the document number.")
+def add_cmd(kind, whose, country, label, issued, expires, remind, no_number) -> None:  # noqa: ANN001
+    """Add a document. KIND: passport, us_visa, i94, i797, ead, green_card, canada_visa,
+    eta, drivers_license, state_id, global_entry, oci, other.
+
+    The number is asked for with hidden typing (not as an option, so it
+    never lands in your shell history), then encrypted."""
+    from shield.records.store import RecordsError
+
+    if not expires:
+        expires = click.prompt("Expiry date (YYYY-MM-DD, Enter if none)", default="", show_default=False)
+    number = "" if no_number else click.prompt("Document number (hidden, Enter to skip)", default="",
+                                               hide_input=True, show_default=False)
+    notes = click.prompt("Notes (hidden, encrypted; Enter to skip)", default="", hide_input=True, show_default=False)
+    try:
+        doc = _store().add(kind, whose=whose, country=country, label=label, issued=issued, expires=expires,
+                           number=number, notes=notes, remind=remind)
+    except RecordsError as exc:
+        _fail(exc)
+    click.echo(f"Added #{doc.id}: {doc.name} for {doc.whose}" + (f", expires {doc.expires}" if doc.expires else "") +
+               (". Number encrypted." if doc.has_number else "."))
+
+
+@records.command("list")
+@click.option("--whose", default="", help="Only this person's documents.")
+def list_cmd(whose: str) -> None:
+    """Everything on file (numbers are never shown here)."""
+    docs = _store().documents(whose)
+    if not docs:
+        click.echo("Nothing in records yet. Start with: shield records add passport")
+        return
+    for d in docs:
+        click.echo(_row(d))
+
+
+@records.command("show")
+@click.argument("doc_id", type=int)
+@click.option("--reveal", is_flag=True, help="Also show the number and notes (logged).")
+def show_cmd(doc_id: int, reveal: bool) -> None:
+    """One document; --reveal decrypts its number and notes."""
+    from shield.records.store import RecordsError
+
+    try:
+        store = _store()
+        click.echo(_row(store.get(doc_id)))
+        if reveal:
+            secret = store.reveal(doc_id)
+            click.echo(f"  number: {secret['number'] or '(none)'}")
+            if secret["notes"]:
+                click.echo(f"  notes:  {secret['notes']}")
+    except RecordsError as exc:
+        _fail(exc)
+
+
+@records.command("edit")
+@click.argument("doc_id", type=int)
+@click.argument("changes", nargs=-1, required=True)
+def edit_cmd(doc_id: int, changes) -> None:  # noqa: ANN001
+    """Change fields: shield records edit 3 expires=2031-05-01 remind=6,1
+    (number= or notes= with no value asks for it hidden)."""
+    from shield.records.store import RecordsError
+
+    fields = {}
+    for change in changes:
+        if "=" not in change:
+            _fail(click.ClickException(f"{change!r}: use field=value."))
+        key, value = change.split("=", 1)
+        key = key.strip()
+        if key in ("number", "notes") and not value:
+            value = click.prompt(f"New {key} (hidden)", default="", hide_input=True, show_default=False)
+        fields[key] = value
+    try:
+        doc = _store().update(doc_id, **fields)
+    except RecordsError as exc:
+        _fail(exc)
+    click.echo("Updated:")
+    click.echo(_row(doc))
+
+
+@records.command("remove")
+@click.argument("doc_id", type=int)
+@click.confirmation_option(prompt="Remove this document from records?")
+def remove_cmd(doc_id: int) -> None:
+    """Delete a document (the change log keeps that it was removed, not what it said)."""
+    from shield.records.store import RecordsError
+
+    try:
+        doc = _store().remove(doc_id)
+    except RecordsError as exc:
+        _fail(exc)
+    click.echo(f"Removed #{doc.id}: {doc.name} for {doc.whose}.")
+
+
+@records.command("due")
+@click.option("--months", default=6, show_default=True, help="Look this far ahead.")
+def due_cmd(months: int) -> None:
+    """What expires soon (or has expired): start these renewals."""
+    from shield.records.rules import due
+
+    items = due(_store(), date.today(), months)
+    if not items:
+        click.echo(f"Nothing expires in the next {months} months.")
+        return
+    click.echo(f"Expired or expiring in the next {months} months:")
+    for item in items:
+        click.echo(f"  #{item.document.id:<3} {item.text}")
+
+
+@records.command("trip")
+@click.argument("start")
+@click.argument("end")
+@click.option("--to", "destination", default="", help="Where: a country (e.g. Canada, India), or leave out for a US trip.")
+@click.option("--who", multiple=True, help="Who travels (repeat); default everyone in records.")
+def trip_cmd(start: str, end: str, destination: str, who) -> None:  # noqa: ANN001
+    """Check documents for a trip: shield records trip 2027-04-12 2027-04-19 --to Canada"""
+    from shield.records.rules import trip_check
+
+    try:
+        issues = trip_check(_store(), date.fromisoformat(start), date.fromisoformat(end), destination, list(who) or None)
+    except ValueError as exc:
+        _fail(exc)
+    where = destination or "a US trip"
+    if not issues:
+        click.echo(f"Documents look fine for {where}, {start} to {end}.")
+        return
+    click.echo(f"{where}, {start} to {end}:")
+    for issue in issues:
+        click.echo(f"  [{issue.level}] {issue.whose}: {issue.text}")
+    click.echo("These compare dates on file; they're not legal advice.")
+
+
+@records.command("windows")
+def windows_cmd() -> None:
+    """Until when each person can travel abroad and come back, on what's on file."""
+    from shield.records.rules import travel_windows
+
+    windows = travel_windows(_store(), date.today())
+    if not windows:
+        click.echo("Nothing in records yet.")
+        return
+    for person, w in windows.items():
+        until = w["international_until"]
+        line = f"  {person}: international travel OK until {until}" if until else f"  {person}: {w['limited_by']}"
+        if until:
+            line += f" (limited by {w['limited_by']})"
+        if w.get("canada_until"):
+            line += f"; Canada until {w['canada_until']}"
+        click.echo(line)
+
+
+@records.command("status")
+def status_cmd() -> None:
+    """Where the records database is, where its key is, and the last changes."""
+    import os
+    import stat
+
+    from shield.records import crypto
+    from shield.records.store import folder
+
+    store = _store()
+    mode = stat.S_IMODE(os.stat(store.path).st_mode)
+    click.echo(f"Records: {store.path} (mode {mode:o})")
+    click.echo(f"Key:   {crypto.key_location(folder())}")
+    click.echo(f"Documents: {len(store.documents())}")
+    rows = store.changes(5)
+    if rows:
+        click.echo("Last changes:")
+        for r in rows:
+            click.echo(f"  {r['at']}  {r['action']:<7} #{r['document_id']}  {r['what']}")

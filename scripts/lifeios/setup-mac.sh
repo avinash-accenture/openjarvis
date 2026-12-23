@@ -43,6 +43,8 @@ cat > "$LIFEIOS/bin/lshield" <<EOF
 # Life IOS copy of SHIELD. Keeps its own state, separate from ~/.shield.
 export SHIELD_HOME="\$HOME/.life-ios/shield"
 export LIFEIOS_COS_CONFIG="\$HOME/Dropbox/_SYSTEM/Config/cos-config.json"
+# One records database (passports, visas...), shared with your everyday SHIELD.
+export SHIELD_RECORDS_DIR="\$HOME/.shield/records"
 cd "$SHIELD_REPO" && exec uv run shield "\$@"
 EOF
 chmod +x "$LIFEIOS/bin/lshield"

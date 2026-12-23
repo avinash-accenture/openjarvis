@@ -1,0 +1,226 @@
+# ruff: noqa: E501
+"""What the records' dates mean: renewals, trip checks, travel windows.
+
+These are checks, not legal advice: they compare dates on file and flag
+what usually matters (a passport valid 6 months past the trip, a US visa
+stamp for re-entry, a Canada visitor visa). Immigration questions still go
+to your attorney.
+"""
+
+from __future__ import annotations
+
+import calendar
+from dataclasses import asdict, dataclass
+from datetime import date
+from typing import Dict, List, Optional
+
+from shield.records.store import KINDS, Document, RecordsStore
+
+DOMESTIC = {"", "us", "usa", "u.s.", "united states", "domestic", "home"}
+# Needed to come back into the US, if you have them on file.
+_REENTRY = ("us_visa", "i797", "ead", "green_card")
+
+
+def months_before(day: date, months: int) -> date:
+    month = day.month - months
+    year = day.year + (month - 1) // 12
+    month = (month - 1) % 12 + 1
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def months_after(day: date, months: int) -> date:
+    return months_before(day, -months)
+
+
+def _when(day: date, today: date) -> str:
+    days = (day - today).days
+    if days < 0:
+        return f"expired {day.strftime('%b %-d, %Y')}"
+    if days < 45:
+        return f"expires {day.strftime('%b %-d, %Y')} ({days} days)"
+    return f"expires {day.strftime('%b %-d, %Y')} (about {round(days / 30.4)} months)"
+
+
+@dataclass
+class Due:
+    document: Document
+    expires: date
+    days_left: int
+    text: str
+
+    def to_dict(self) -> dict:
+        return {"document": self.document.to_dict(), "expires": self.expires.isoformat(),
+                "days_left": self.days_left, "text": self.text}
+
+
+def due(store: RecordsStore, today: date, months: int = 6) -> List[Due]:
+    """Documents that have expired or expire within *months*."""
+    limit = months_after(today, months)
+    out = []
+    for doc in store.documents():
+        exp = doc.expires_on()
+        if exp is not None and exp <= limit:
+            out.append(Due(doc, exp, (exp - today).days, f"{doc.name} ({doc.whose}): {_when(exp, today)}"))
+    return sorted(out, key=lambda d: d.expires)
+
+
+@dataclass
+class Issue:
+    whose: str
+    level: str  # blocker | warning | note
+    text: str
+    document_id: Optional[int] = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def _latest(docs: List[Document]) -> Dict[str, Document]:
+    out: Dict[str, Document] = {}
+    for d in docs:
+        if d.kind not in out or (d.expires or "") > (out[d.kind].expires or ""):
+            out[d.kind] = d
+    return out
+
+
+def trip_check(store: RecordsStore, start: date, end: date, destination: str = "",
+               whose: Optional[List[str]] = None, today: Optional[date] = None) -> List[Issue]:
+    """Problems with a trip from *start* to *end*, per traveller."""
+    if end < start:
+        raise ValueError("The trip ends before it starts.")
+    today = today or date.today()
+    dest = destination.strip().lower()
+    abroad = dest not in DOMESTIC
+    people = whose or sorted({d.whose for d in store.documents()})
+    issues: List[Issue] = []
+    for person in people:
+        docs = _latest(store.documents(person))
+        if not docs:
+            issues.append(Issue(person, "note", "Nothing on file in records."))
+            continue
+
+        def expiry(kind: str) -> Optional[date]:
+            return docs[kind].expires_on() if kind in docs else None
+
+        if abroad:
+            passport = docs.get("passport")
+            exp = expiry("passport")
+            if passport is None:
+                issues.append(Issue(person, "blocker", "No passport on file."))
+            elif exp is None:
+                issues.append(Issue(person, "note", "Passport on file has no expiry date.", passport.id))
+            elif exp < end:
+                issues.append(Issue(person, "blocker", f"Passport {_when(exp, today)}, before the trip ends.", passport.id))
+            elif exp < months_after(end, 6):
+                issues.append(Issue(person, "warning", f"Passport {_when(exp, today)}: under 6 months left after the trip. "
+                                    "Many countries and airlines want 6 months.", passport.id))
+            for kind in _REENTRY:
+                exp = expiry(kind)
+                if exp is not None and exp < end:
+                    level = "blocker" if kind == "green_card" else "warning"
+                    issues.append(Issue(person, level, f"{KINDS[kind]} {_when(exp, today)}, before you're back. "
+                                        "Coming back into the US usually needs it valid; check with your attorney.",
+                                        docs[kind].id))
+            if "canada" in dest:
+                exp = expiry("canada_visa")
+                if "canada_visa" not in docs:
+                    issues.append(Issue(person, "note", "No Canada visitor visa on file: check whether you need one or an eTA."))
+                elif exp is not None and exp < end:
+                    issues.append(Issue(person, "blocker", f"Canada visitor visa {_when(exp, today)}, before the trip ends.",
+                                        docs["canada_visa"].id))
+        else:
+            ids = [k for k in ("drivers_license", "state_id", "passport") if k in docs]
+            valid = [k for k in ids if (expiry(k) or date.max) >= end]
+            if not ids:
+                issues.append(Issue(person, "note", "No ID on file (driver's license, state ID or passport)."))
+            elif not valid:
+                issues.append(Issue(person, "warning", "Every ID on file expires before the trip ends."))
+        exp = expiry("i94")
+        if exp is not None and exp < end:
+            issues.append(Issue(person, "warning", f"I-94 (authorized stay) {_when(exp, today)}, before the trip ends. "
+                                "Check your status dates with your attorney.", docs["i94"].id))
+        exp = expiry("drivers_license")
+        if exp is not None and start <= exp <= end:
+            issues.append(Issue(person, "note", f"Driver's license {_when(exp, today)}, during the trip (renting a car?).",
+                                docs["drivers_license"].id))
+    order = {"blocker": 0, "warning": 1, "note": 2}
+    return sorted(issues, key=lambda i: (order[i.level], i.whose))
+
+
+def travel_windows(store: RecordsStore, today: date) -> Dict[str, dict]:
+    """Per person: until when international travel (and coming back) works
+    on the documents on file, and what limits it. For planning months ahead."""
+    out: Dict[str, dict] = {}
+    for person in sorted({d.whose for d in store.documents()}):
+        docs = _latest(store.documents(person))
+        limits = []
+        if "passport" in docs and docs["passport"].expires_on():
+            limits.append((months_before(docs["passport"].expires_on(), 6), "passport (6 months' validity)"))
+        for kind in _REENTRY + ("i94",):
+            if kind in docs and docs[kind].expires_on():
+                limits.append((docs[kind].expires_on(), KINDS[kind]))
+        if "passport" not in docs:
+            out[person] = {"international_until": None, "limited_by": "no passport on file", "ok_now": False}
+            continue
+        if not limits:
+            out[person] = {"international_until": None, "limited_by": "no expiry dates on file", "ok_now": True}
+            continue
+        until, by = min(limits)
+        out[person] = {"international_until": until.isoformat(), "limited_by": by, "ok_now": until > today}
+        if "canada_visa" in docs and docs["canada_visa"].expires_on():
+            out[person]["canada_until"] = min(until, docs["canada_visa"].expires_on()).isoformat()
+    return out
+
+
+# -- renewal reminders -------------------------------------------------------------------
+
+def reminders_due(store: RecordsStore, today: date) -> List[tuple]:
+    """(document, months) to remind about today: the most urgent threshold
+    passed and not yet sent. Earlier thresholds passed at the same time are
+    marked sent too, so adding a document late doesn't send three at once."""
+    out = []
+    for doc in store.documents():
+        exp = doc.expires_on()
+        if exp is None:
+            continue
+        thresholds = sorted({int(m) for m in doc.remind.split(",") if m} | {0})
+        passed = [m for m in thresholds if today >= months_before(exp, m)]
+        if not passed:
+            continue
+        nearest = min(passed)
+        if not store.was_reminded(doc, nearest):
+            out.append((doc, nearest))
+        for m in passed:
+            if m != nearest and not store.was_reminded(doc, m):
+                store.mark_reminded(doc, m)
+    return out
+
+
+def check_reminders(store: Optional[RecordsStore] = None, today: Optional[date] = None) -> List[tuple]:
+    """Send renewal reminders that are due. Lock-screen safe: no names or numbers."""
+    from shield.records.store import exists, get_records
+
+    if store is None:
+        if not exists():
+            return []
+        store = get_records()
+    today = today or date.today()
+    sent = []
+    for doc, months in reminders_due(store, today):
+        exp = doc.expires_on()
+        if months == 0:
+            body = "A document on file has expired."
+        else:
+            body = f"A document on file expires in about {months} month{'s' if months != 1 else ''}: time to start the renewal."
+        try:
+            from shield.push import devices
+            from shield.push.notify import send_all
+
+            if devices.devices():
+                send_all({"title": "Renewal coming up", "body": body + " Details: shield records due",
+                          "url": "/", "tag": f"records-{doc.id}-{exp}-{months}"}, topic="reminders", urgency="normal")
+        except Exception:  # noqa: BLE001 - mark it anyway; `shield records due` still shows it
+            pass
+        store.mark_reminded(doc, months)
+        sent.append((doc, months))
+    return sent

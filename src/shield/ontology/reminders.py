@@ -255,6 +255,12 @@ class ReminderService:
             if tidied != date.today():  # once a day: old special days Sam added
                 tidied = date.today()
                 try:
+                    from shield.records.rules import check_reminders
+
+                    check_reminders()  # documents to renew (6, 3, 1 months before)
+                except Exception:  # noqa: BLE001
+                    logger.exception("Records renewal check failed")
+                try:
                     from shield.ontology.changes import tidy
 
                     done = tidy()

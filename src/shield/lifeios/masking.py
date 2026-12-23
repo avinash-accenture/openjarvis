@@ -169,6 +169,17 @@ def _store():
         return None
 
 
+def _record_numbers() -> List[str]:
+    """Passport, visa, license numbers from the records database, so they're
+    masked even if they turn up in a note. Empty if there's no database."""
+    try:
+        from shield.records.store import exists, get_records
+
+        return sorted(get_records().numbers(), key=len, reverse=True) if exists() else []
+    except Exception:  # noqa: BLE001 - masking still runs on names and patterns
+        return []
+
+
 def _hits(text: str, store) -> List[Tuple[int, int, str, str, str]]:  # noqa: ANN001
     """(start, end, kind, key, original), non-overlapping, in order."""
     hits: List[Tuple[int, int, str, str, str]] = []
@@ -188,6 +199,10 @@ def _hits(text: str, store) -> List[Tuple[int, int, str, str, str]]:  # noqa: AN
                 kind = (term.attribute or "private").replace("_", " ")
                 key = f"value:{term.text}"
             hits.append((start, end, kind, key, text[start:end]))
+    for number in _record_numbers():
+        for m in re.finditer(re.escape(number), text, re.I):
+            if free(m.start(), m.end()):
+                hits.append((m.start(), m.end(), "document number", f"doc:{number.casefold()}", m.group(0)))
     for kind, pattern, check in _PATTERNS:
         for m in pattern.finditer(text):
             if check is not None and not check(m):  # type: ignore[operator]
