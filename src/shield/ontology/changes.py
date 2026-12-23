@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import json
 import re
-import tempfile
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -178,10 +177,10 @@ def _already_off(store: OntologyStore, who: Entity, day: date, until: date) -> b
 
 def _line_of(needle: str) -> int:
     """The line in about-me.toml that mentions *needle* (0 if none)."""
-    from shield.ontology.importer import about_path
+    from shield.ontology import aboutfile
 
     try:
-        lines = about_path().read_text(encoding="utf-8").splitlines()
+        lines = aboutfile.read().splitlines()
     except OSError:
         return 0
     for i, line in enumerate(lines, 1):
@@ -374,10 +373,10 @@ def sam_blocks(text: str) -> List[SamBlock]:
 
 
 def _current() -> str:
-    from shield.ontology.importer import about_path
+    from shield.ontology import aboutfile
 
     try:
-        return about_path().read_text(encoding="utf-8")
+        return aboutfile.read()
     except OSError:
         return ""
 
@@ -463,9 +462,10 @@ def _without(text: str, block_text: str) -> Optional[str]:
 def _errors_in(text: str) -> List[str]:
     import shutil
 
+    from shield.ontology import aboutfile
     from shield.ontology.importer import check_file
 
-    with tempfile.TemporaryDirectory(prefix="shield-about-change-") as scratch:
+    with aboutfile.scratch_dir("shield-about-change-") as scratch:
         trial = Path(scratch) / "about-me.toml"
         trial.write_text(text, encoding="utf-8")
         result, _warnings, store = check_file(trial)
@@ -491,26 +491,21 @@ def _write(new_text: str) -> str:
     import time
 
     from shield.core.paths import get_config_dir
-    from shield.ontology import live
-    from shield.ontology.importer import about_path
+    from shield.ontology import aboutfile, live
 
-    path = about_path()
-    current = path.read_text(encoding="utf-8")
+    current = aboutfile.read()
+    suffix, data = aboutfile.backup_bytes(current)  # encrypted when about-me is
     backups = get_config_dir() / "backups"
     backups.mkdir(parents=True, exist_ok=True)
-    backup = backups / f"about-me-{time.strftime('%Y%m%d-%H%M%S')}.toml"
+    backup = backups / f"about-me-{time.strftime('%Y%m%d-%H%M%S')}{suffix}"
     n = 1
     while backup.exists():
         n += 1
-        backup = backups / f"about-me-{time.strftime('%Y%m%d-%H%M%S')}-{n}.toml"
+        backup = backups / f"about-me-{time.strftime('%Y%m%d-%H%M%S')}-{n}{suffix}"
     fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(current)
-    temp = path.with_suffix(".toml.tmp")
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(new_text)
-    os.replace(temp, path)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+    aboutfile.write(new_text)
     live.refresh(force=True, notify=False)
     return backup.name
 

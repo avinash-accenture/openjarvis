@@ -52,7 +52,7 @@ flowchart TB
     end
 
     subgraph Ontology["About me (ontology)"]
-      aboutme["about-me.toml → SQLite<br/>people, places, facts, responsibilities<br/><i>code built and tested by avinash</i>"]:::built
+      aboutme["about-me.toml (encrypted or plain) → SQLite<br/>people, places, facts, responsibilities<br/><i>code built and tested by avinash</i>"]:::built
       days["Special days + reminders<br/>half days, breaks, school calendar<br/><i>code built and tested by avinash</i>"]:::built
       changes["Tell Sam what changed<br/>approve, undo, tidy<br/><i>code built and tested by avinash</i>"]:::built
       labels["Sensitivity labels + sources<br/><i>code built and tested by avinash</i>"]:::built
@@ -65,6 +65,7 @@ flowchart TB
     lifeios["Life IOS local tier<br/>/api/lifeios/infer, protected window<br/><i>code built and tested by avinash</i>"]:::built
     masking["Reversible PII masking<br/>/api/lifeios/mask, unmask; token map stays on the Mac<br/><i>code built and tested by avinash</i>"]:::built
     records["Records database (Layer 3)<br/>documents, encrypted numbers, renewals, trip checks<br/><i>code built and tested by avinash</i>"]:::built
+    keys["Master key, recovery code, encrypted backup<br/>about-me encrypted at rest<br/><i>code built and tested by avinash</i>"]:::built
     gate["Network gate<br/>one exit, allowlist, log<br/><i>code built and tested by avinash</i>"]:::built
     cloudmask["Masked cloud exit<br/>one route: mask → cloud → unmask<br/><i>planned</i>"]:::planned
   end
@@ -87,6 +88,8 @@ flowchart TB
   labels --> masking
   masking -.-> cloudmask
   records -->|"numbers to mask"| masking
+  keys --> records
+  keys -->|"encrypted at rest"| aboutme
   lifeios --> records
   fast --> Data
   fast --> Ontology
@@ -130,6 +133,7 @@ flowchart TB
 | Voice | Talk mode, streaming speech, Mac voices | `src/shield/speech` | `tests/speech` | code built and tested by avinash |
 | Phone app | Home-screen web app: chat, Lists, Actions, Memory | `frontend/src` | `frontend` (`npm test`) | code built and tested by avinash |
 | Life IOS local tier | `POST /api/lifeios/infer`, protected window | `src/shield/lifeios` | `tests/lifeios` | code built and tested by avinash |
+| Master key and backup | One key for everything encrypted at rest (macOS Keychain / system keyring / file), recovery code, `shield backup`/`restore` (encrypted, cross-platform), `shield about encrypt`/`edit` (about-me and its database off disk) | `src/shield/security/master_key.py`, `src/shield/security/backup.py`, `src/shield/ontology/aboutfile.py`, `src/shield/cli/keys_cmd.py` | `tests/security/test_master_key_backup.py`, `tests/ontology/test_about_encrypted.py` | code built and tested by avinash |
 | Records database (Layer 3) | Passports, visas, I-94, licenses: numbers and notes AES-GCM encrypted (key in the macOS Keychain); renewal reminders; trip checks; travel windows; read-only API without numbers | `src/shield/records/`, `src/shield/cli/records_cmd.py`, `src/shield/server/records_routes.py` | `tests/records` | code built and tested by avinash |
 | Reversible PII masking | Names, labelled values and fixed patterns (emails, phones, cards, SSNs, IBANs, accounts) to placeholders; token map on the Mac; names back in the reply | `src/shield/lifeios/masking.py` | `tests/lifeios/test_masking.py` | code built and tested by avinash |
 | Areas page | One card per life area in the app | `frontend/src/pages/AreasPage.tsx`, `src/shield/server/areas_routes.py` | `frontend` (`npm test`), `tests/ontology/test_areas.py` | code built and tested by avinash |

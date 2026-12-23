@@ -19,11 +19,12 @@ def about() -> None:
 @about.command("init")
 def init() -> None:
     """Create ~/.shield/about-me.toml from the template to fill in."""
+    from shield.ontology import aboutfile
     from shield.ontology.importer import about_path
 
     path = about_path()
-    if path.exists():
-        click.echo(f"{path} already exists. Edit it, then: shield about import")
+    if path.exists() or aboutfile.encrypted():
+        click.echo(f"{aboutfile.current_path()} already exists. Edit it, then: shield about import")
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(Path(__file__).parents[1] / "ontology" / "about-me.example.toml", path)
@@ -35,10 +36,11 @@ def init() -> None:
 @about.command("import")
 def import_cmd() -> None:
     """Check about-me.toml and load it (nothing changes if anything is wrong)."""
-    from shield.ontology.importer import about_path, import_file
+    from shield.ontology import aboutfile
+    from shield.ontology.importer import import_file
     from shield.ontology.live import mark_loaded
 
-    path = about_path()
+    path = aboutfile.current_path()
     data = path.read_bytes() if path.exists() else b""
     result = import_file(path)
     if result.errors:
@@ -56,10 +58,10 @@ def import_cmd() -> None:
 @about.command("status")
 def status() -> None:
     """Is the table up to date with about-me.toml? Any mistake waiting?"""
-    from shield.ontology.importer import about_path
+    from shield.ontology import aboutfile
     from shield.ontology.live import read_state, refresh
 
-    path = about_path()
+    path = aboutfile.current_path()
     if not path.exists():
         click.echo(f"No {path} yet. Start with: shield about init")
         return
@@ -116,11 +118,11 @@ def check(days: int) -> None:
     from datetime import timedelta
 
     from shield.ontology.answers import spoken_time
-    from shield.ontology.importer import about_path, check_file
+    from shield.ontology.importer import check_file
     from shield.ontology.reminders import plan_day
     from shield.tools.personal_data import today_local
 
-    result, warnings, store = check_file(about_path())
+    result, warnings, store = check_file()
     try:
         if result.errors:
             click.echo("Errors (shield about import would refuse the file):")
@@ -440,3 +442,96 @@ def vocab() -> None:
     click.echo("Areas:")
     for k, d in v.areas.items():
         click.echo(f"  {k:<14} {d}")
+
+
+# -- encryption ----------------------------------------------------------------------------
+
+
+@about.command("encrypt")
+def encrypt_cmd() -> None:
+    """Encrypt about-me.toml on this Mac (then edit it with: shield about edit)."""
+    from shield.ontology import aboutfile
+    from shield.security import master_key
+
+    try:
+        done = aboutfile.encrypt_now()
+    except RuntimeError as exc:
+        raise click.ClickException(str(exc))
+    if done.get("already"):
+        click.echo(f"Already encrypted: {aboutfile.enc_path()}")
+        return
+    click.echo(f"Encrypted: {aboutfile.enc_path()} (key: {master_key.location()}, {master_key.fingerprint()}).")
+    click.echo("The plain about-me.toml was overwritten and deleted"
+               + (f"; {done['backups']} backup copies encrypted too" if done["backups"] else "")
+               + ("; the about-me database is now kept in memory only." if done["database"] else "."))
+    click.echo("Edit it with: shield about edit\nSave your recovery code if you haven't: shield keys recovery")
+
+
+@about.command("edit")
+def edit_cmd() -> None:
+    """Edit the encrypted about-me in your editor; it's checked, encrypted again and the copy wiped."""
+    import subprocess
+    import sys
+
+    from shield.ontology import aboutfile
+    from shield.ontology.importer import check_file
+
+    if not aboutfile.encrypted():
+        raise click.ClickException(f"about-me isn't encrypted; edit {aboutfile.plain_path()} directly "
+                                   "(or encrypt it first: shield about encrypt).")
+    original = aboutfile.read()
+    with aboutfile.scratch_dir("edit-") as scratch:
+        copy = Path(scratch) / "about-me.toml"
+        fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(original)
+        try:
+            while True:
+                editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
+                if editor:
+                    subprocess.run([*editor.split(), str(copy)], check=False)
+                elif sys.platform == "darwin":
+                    click.echo("Opening in TextEdit. Save, then close the window (Cmd-W) to finish.")
+                    subprocess.run(["open", "-W", "-n", "-e", str(copy)], check=False)
+                else:
+                    subprocess.run(["nano", str(copy)], check=False)
+                text = copy.read_text(encoding="utf-8")
+                if text == original:
+                    click.echo("No changes.")
+                    return
+                result, _warnings, store = check_file(copy)
+                if store is not None:
+                    scratch_db = store.db_path
+                    store.close()
+                    shutil.rmtree(scratch_db.parent, ignore_errors=True)
+                if not result.errors:
+                    break
+                click.echo("That version has mistakes:")
+                for error in result.errors[:10]:
+                    click.echo(f"  - {error}")
+                if not click.confirm("Edit again?", default=True):
+                    click.echo("Nothing was changed.")
+                    return
+            from shield.ontology import live
+
+            aboutfile.write(text)
+            live.refresh(force=True, notify=False)
+            click.echo(f"Saved and encrypted. Loaded {result.entities} people/places, {result.facts} facts, "
+                       f"{result.responsibilities} responsibilities.")
+        finally:
+            aboutfile.wipe(copy)
+
+
+@about.command("decrypt")
+@click.argument("dest", type=click.Path(path_type=Path))
+def decrypt_cmd(dest: Path) -> None:
+    """Write a plain copy of the encrypted about-me to DEST (careful where you put it)."""
+    from shield.ontology import aboutfile
+
+    if not aboutfile.encrypted():
+        raise click.ClickException("about-me isn't encrypted.")
+    try:
+        aboutfile.decrypt_to(dest)
+    except RuntimeError as exc:
+        raise click.ClickException(str(exc))
+    click.echo(f"Wrote a plain copy to {dest} (mode 600). Delete it when you're done; SHIELD keeps using the encrypted file.")

@@ -13,9 +13,12 @@ It's the first part of the Layer-3 structured database; finance comes later
 
 - **One file on this Mac:** `~/.shield/records/records.db` (folder mode 700,
   file mode 600). It's outside the repository, so it's never committed.
-- **Numbers and notes are encrypted** (AES-256-GCM) before they're written.
-  The key is in your macOS login Keychain as "SHIELD records", not next to
-  the file, so a copy of `records.db` (a backup, a stray sync) can't be read.
+- **Numbers and notes are encrypted** (AES-256-GCM) before they're written,
+  with SHIELD's master key. On a Mac it's in your login Keychain as "SHIELD
+  records" (this Mac only, not iCloud), not next to the file, so a copy of
+  `records.db` can't be read. **Save its recovery code** (`shield keys
+  recovery`) and make backups: see [Keys, recovery and
+  backup](keys-and-backup.md).
 - **Dates, kind and whose are plain**, so reminders and trip checks work
   without unlocking anything. They never leave the Mac either.
 - **Nothing sends a number anywhere.** The API (`/api/records/...`, owner key
@@ -29,7 +32,8 @@ It's the first part of the Layer-3 structured database; finance comes later
   when, never the values): `shield records status`.
 
 Time Machine backs up `records.db` like any file; the numbers in it stay
-encrypted, and the key stays in the Keychain.
+encrypted. `shield backup` makes one encrypted file of all of SHIELD's data
+that restores on any machine with your recovery code.
 
 ## Adding documents
 

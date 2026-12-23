@@ -113,6 +113,11 @@ uv run shield remote install-server && uv run shield remote setup --apply
 
 ## Recent changes
 
+- **Keys, recovery and backup**: one master key (macOS Keychain, or the
+  system keyring) with a recovery code; `shield backup` / `shield restore`
+  make and restore one encrypted file of everything, on macOS, Windows or
+  Linux; `shield about encrypt` keeps about-me encrypted on disk. See
+  [Keys, recovery and backup](docs/personal/keys-and-backup.md).
 - **Records (Layer 3)**: passports, visas, I-94, licenses… in an encrypted
   database on the Mac (`shield records`): renewal reminders 6, 3 and 1 months
   ahead, trip checks, and travel windows for planning. Numbers never leave

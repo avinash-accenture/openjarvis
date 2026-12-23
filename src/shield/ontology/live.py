@@ -108,9 +108,9 @@ def refresh(*, force: bool = False, notify: bool = True) -> str:
     every few seconds). Never raises."""
     global _last_check, _last_stat
     try:
-        from shield.ontology.importer import about_path
+        from shield.ontology import aboutfile
 
-        path = about_path()
+        path = aboutfile.current_path()
         with _LOCK:
             now = time.monotonic()
             if not force and now - _last_check < CHECK_EVERY_SECONDS:
@@ -218,9 +218,18 @@ def note_gap(question: str, who: str, attribute: str) -> None:
         path = gaps_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        line = json.dumps(entry)
+        from shield.ontology import aboutfile
+
+        if aboutfile.encrypted():  # the questions name people: encrypted like about-me
+            import base64
+
+            from shield.security import master_key
+
+            line = "enc:" + base64.b64encode(master_key.seal(line.encode("utf-8"), "gaps")).decode()
         with os.fdopen(fd, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(entry) + "\n")
-    except OSError:
+            fh.write(line + "\n")
+    except Exception:  # noqa: BLE001 - noting a gap must never break an answer
         logger.debug("gap note failed", exc_info=True)
 
 
@@ -237,8 +246,14 @@ def gaps(limit: int = 500) -> List[Dict[str, Any]]:
     grouped: Dict[tuple, Dict[str, Any]] = {}
     for line in lines:
         try:
+            if line.startswith("enc:"):
+                import base64
+
+                from shield.security import master_key
+
+                line = master_key.open_sealed(base64.b64decode(line[4:]), "gaps").decode("utf-8")
             entry = json.loads(line)
-        except ValueError:
+        except Exception:  # noqa: BLE001 - skip a line that can't be read
             continue
         key = (entry.get("who", ""), entry.get("attribute", ""))
         group = grouped.setdefault(key, {"who": key[0], "attribute": key[1], "count": 0, "examples": [], "last": ""})

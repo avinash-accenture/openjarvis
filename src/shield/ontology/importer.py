@@ -311,9 +311,11 @@ def _fact(store: OntologyStore, entity: Entity, attribute: str, value: Any, wher
 
 def import_file(path: Optional[Path] = None, store: Optional[OntologyStore] = None) -> ImportResult:
     """Check *path*, then load it into *store* (the real one by default)."""
-    path = Path(path or about_path())
+    from shield.ontology import aboutfile
+
+    path = Path(path or aboutfile.current_path())
     try:
-        text = path.read_text(encoding="utf-8")
+        text = aboutfile.read(path)
         data = tomllib.loads(text)
     except FileNotFoundError:
         return ImportResult(errors=[f"{path} doesn't exist yet: run shield about init."])
@@ -321,7 +323,7 @@ def import_file(path: Optional[Path] = None, store: Optional[OntologyStore] = No
         return ImportResult(errors=[f"{path.name} isn't valid TOML: {exc}"])
     loc = Locator(text)
 
-    with tempfile.TemporaryDirectory(prefix="shield-about-") as scratch:
+    with aboutfile.scratch_dir("shield-about-") as scratch:
         trial = OntologyStore(Path(scratch) / "check.db")
         checked = ImportResult()
         _load(trial, data, checked)
@@ -406,15 +408,17 @@ def lint(data: Dict[str, Any], store: OntologyStore) -> List[str]:
 def check_file(path: Optional[Path] = None) -> tuple:
     """Load *path* into a scratch store without touching the real one.
     Returns (ImportResult, warnings, store or None); close the store after."""
-    path = Path(path or about_path())
+    from shield.ontology import aboutfile
+
+    path = Path(path or aboutfile.current_path())
     try:
-        text = path.read_text(encoding="utf-8")
+        text = aboutfile.read(path)
         data = tomllib.loads(text)
     except FileNotFoundError:
         return ImportResult(errors=[f"{path} doesn't exist yet: run shield about init."]), [], None
     except tomllib.TOMLDecodeError as exc:
         return ImportResult(errors=[f"{path.name} isn't valid TOML: {exc}"]), [], None
-    scratch = Path(tempfile.mkdtemp(prefix="shield-about-check-"))
+    scratch = Path(tempfile.mkdtemp(prefix="shield-about-check-", dir=aboutfile.private_dir()))
     store = OntologyStore(scratch / "check.db")
     result = ImportResult()
     _load(store, data, result, Locator(text))

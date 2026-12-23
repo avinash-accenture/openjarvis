@@ -193,10 +193,11 @@ def days_match(days: str, day: date) -> bool:
 class OntologyStore:
     def __init__(self, db_path: Optional[Path] = None, vocabulary: Optional[Vocabulary] = None):
         self.db_path = Path(db_path or _config_dir() / "ontology.db")
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        if not self.db_path.exists():
-            os.close(os.open(self.db_path, os.O_WRONLY | os.O_CREAT, 0o600))
-        os.chmod(self.db_path, 0o600)
+        if str(self.db_path) != ":memory:":  # in memory when about-me is encrypted
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+            if not self.db_path.exists():
+                os.close(os.open(self.db_path, os.O_WRONLY | os.O_CREAT, 0o600))
+            os.chmod(self.db_path, 0o600)
         self.vocab = vocabulary or load_vocabulary()
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
@@ -615,7 +616,11 @@ _store_lock = threading.Lock()
 def get_store() -> OntologyStore:
     global _store
     with _store_lock:
-        path = _config_dir() / "ontology.db"
+        from shield.ontology import aboutfile
+
+        # Encrypted about-me: keep its database in memory only (rebuilt from
+        # the encrypted file on start), so the same details aren't on disk.
+        path = Path(":memory:") if aboutfile.encrypted() else _config_dir() / "ontology.db"
         if _store is None or _store.db_path != path:
             _store = OntologyStore(path)
         return _store
