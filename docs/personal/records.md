@@ -37,12 +37,29 @@ encrypted, and the key stays in the Keychain.
 shield records add passport --whose me --country India --issued 2019-04-02 --expires 2029-04-01
 ```
 
-It asks for the number and any notes with hidden typing (so they never land
-in your shell history). For someone else, use their name from about-me:
+It asks whose document it is (a numbered list: you, then the people in
+about-me.toml), then the number and any notes with hidden typing (so they
+never land in your shell history).
+
+```
+Whose is it?
+  1. me
+  2. Jordan Example
+  3. Maya Q Example
+Number or name [1]:
+```
+
+`--whose` skips the question; a name or alias from about-me works
+(`--whose Maya` is stored as "Maya Q Example"):
 
 ```bash
-shield records add passport --whose "Maya Q Example" --expires 2031-01-01
+shield records add passport --whose Maya --expires 2031-01-01
 ```
+
+It asks before adding a second document of the same kind for the same
+person (usually you meant `edit`), and before using a name that isn't in
+about-me. Fix one added under the wrong person with
+`shield records edit 2 whose="Jordan Example"`.
 
 ```bash
 shield records add us_visa --label "H-1B visa stamp" --expires 2027-10-01

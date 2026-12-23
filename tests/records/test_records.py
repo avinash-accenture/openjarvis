@@ -163,13 +163,67 @@ def test_api_never_returns_numbers(store):
     assert client.get("/api/records/trip?start=2027-04-10&end=2027-04-18&to=India").json()["ok"] is not None
 
 
-def test_cli(store):
+ABOUT = """[me]
+name = "Alex Example"
+
+[[person]]
+name = "Jordan Example"
+aliases = ["Jo"]
+relation = "spouse_of me"
+
+[[person]]
+name = "Maya Q Example"
+aliases = ["Maya"]
+relation = "child_of me"
+"""
+
+
+@pytest.fixture
+def about(tmp_path, monkeypatch):
+    from shield.ontology import live
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("SHIELD_HOME", str(home))
+    (home / "about-me.toml").write_text(ABOUT)
+    assert live.refresh(force=True, notify=False) == "loaded"
+
+
+def test_cli(store, about):
     from shield.cli.records_cmd import records
 
     runner = CliRunner()
-    out = runner.invoke(records, ["add", "passport", "--whose", "Alex Example", "--expires", "2027-07-01"], input=f"{NUMBER}\n\n")
-    assert out.exit_code == 0, out.output and NUMBER not in out.output
+    out = runner.invoke(records, ["add", "passport", "--whose", "me", "--expires", "2027-07-01"], input=f"{NUMBER}\n\n")
+    assert out.exit_code == 0, out.output
+    assert NUMBER not in out.output
     assert NUMBER not in runner.invoke(records, ["list"]).output
     assert NUMBER in runner.invoke(records, ["show", "1", "--reveal"]).output
-    assert "Passport (Alex Example)" in runner.invoke(records, ["due", "--months", "12"]).output
+    assert "Passport (me)" in runner.invoke(records, ["due", "--months", "12"]).output
     assert "Records:" in runner.invoke(records, ["status"]).output
+
+
+def test_add_asks_whose_it_is(store, about):
+    from shield.cli.records_cmd import records
+
+    runner = CliRunner()
+    # no --whose: a numbered list from about-me; 2 = the first person after "me"
+    out = runner.invoke(records, ["add", "passport", "--expires", "2030-01-01"], input="2\n\n\n")
+    assert out.exit_code == 0, out.output
+    assert "1. me" in out.output and "2. Jordan Example" in out.output and "3. Maya Q Example" in out.output
+    assert store.documents()[0].whose == "Jordan Example"
+    # an alias is stored as the about-me name; "me" stays "me"
+    runner.invoke(records, ["add", "us_visa", "--whose", "Jo", "--expires", "2028-01-01"], input="\n\n")
+    runner.invoke(records, ["add", "passport", "--expires", "2031-01-01"], input="me\n\n\n")
+    assert sorted((d.kind, d.whose) for d in store.documents()) == [
+        ("passport", "Jordan Example"), ("passport", "me"), ("us_visa", "Jordan Example")]
+    # a second passport for the same person needs a yes
+    out = runner.invoke(records, ["add", "passport", "--whose", "Jordan Example"], input="n\n")
+    assert out.exit_code != 0 and "already has Passport" in out.output and "edit" in out.output
+    assert len(store.documents()) == 3
+    # a name that isn't in about-me needs a yes
+    out = runner.invoke(records, ["add", "passport", "--whose", "Sam Nobody"], input="n\n")
+    assert out.exit_code != 0 and "isn't anyone in about-me" in out.output
+    # edit whose= resolves the same way
+    me_passport = next(d for d in store.documents() if d.whose == "me")
+    assert runner.invoke(records, ["edit", str(me_passport.id), "whose=Maya"]).exit_code == 0
+    assert store.get(me_passport.id).whose == "Maya Q Example"

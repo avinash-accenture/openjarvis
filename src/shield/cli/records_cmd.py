@@ -20,6 +20,54 @@ def _fail(exc: Exception) -> None:
     raise click.ClickException(str(exc))
 
 
+def _people() -> list:
+    """Names from about-me, for "whose is it?" (empty if about-me isn't set up)."""
+    try:
+        from shield.ontology.live import refresh
+        from shield.ontology.store import get_store
+
+        refresh()
+        return [e.name for e in get_store().entities("person") if not e.is_me]
+    except Exception:  # noqa: BLE001 - records work without about-me
+        return []
+
+
+def _resolve(text: str):  # noqa: ANN202
+    """("me" or the about-me name, known?) for what was typed: a name, an alias, "me", "my wife"."""
+    text = (text or "").strip()
+    if text.lower() in ("", "me", "myself", "i", "mine"):
+        return "me", True
+    try:
+        from shield.ontology.live import refresh
+        from shield.ontology.store import get_store
+
+        refresh()
+        entity = get_store().resolve(text)
+    except Exception:  # noqa: BLE001
+        entity = None
+    if entity is None:
+        return text, False
+    return ("me" if entity.is_me else entity.name), True
+
+
+def _whose(given) -> str:  # noqa: ANN001
+    """Ask whose document it is (unless --whose was given), and check the name against about-me."""
+    if given is None:
+        people = _people()
+        choices = ["me", *people]
+        click.echo("Whose is it?")
+        for i, name in enumerate(choices, 1):
+            click.echo(f"  {i}. {name}")
+        if not people:
+            click.echo("  (or type a name; add your family to about-me.toml to pick them here)")
+        answer = click.prompt("Number or name", default="1")
+        given = choices[int(answer) - 1] if answer.isdigit() and 1 <= int(answer) <= len(choices) else answer
+    whose, known = _resolve(given)
+    if not known and not click.confirm(f"{whose!r} isn't anyone in about-me.toml. Use it anyway?", default=False):
+        raise click.ClickException("Nothing added. Use a name (or alias) from about-me.toml, or \"me\".")
+    return whose
+
+
 def _row(d) -> str:  # noqa: ANN001
     extra = " ".join(x for x in (d.country, f"issued {d.issued}" if d.issued else "") if x)
     marks = " ".join(x for x in ("number on file" if d.has_number else "", "notes" if d.has_notes else "") if x)
@@ -33,7 +81,7 @@ def records() -> None:
 
 @records.command("add")
 @click.argument("kind")
-@click.option("--whose", default="me", show_default=True, help="Whose document: me, or a name from about-me.")
+@click.option("--whose", default=None, help="Whose document: me, or a name or alias from about-me (asked if left out).")
 @click.option("--country", default="", help="Issuing country or state, e.g. India, NJ.")
 @click.option("--label", default="", help="Your own name for it, e.g. 'H-1B visa stamp'.")
 @click.option("--issued", default="", help="Issue date, YYYY-MM-DD.")
@@ -46,8 +94,18 @@ def add_cmd(kind, whose, country, label, issued, expires, remind, no_number) -> 
 
     The number is asked for with hidden typing (not as an option, so it
     never lands in your shell history), then encrypted."""
-    from shield.records.store import RecordsError
+    from shield.records.store import RecordsError, kind_of
 
+    try:
+        kind = kind_of(kind)
+    except RecordsError as exc:
+        _fail(exc)
+    whose = _whose(whose)
+    same = [d for d in _store().documents(whose) if d.kind == kind]
+    if same and not click.confirm(f"{whose} already has {same[0].name} #{same[0].id}"
+                                  + (f" (expires {same[0].expires})" if same[0].expires else "")
+                                  + ". Add another one?", default=False):
+        raise click.ClickException(f"Nothing added. To update it: shield records edit {same[0].id} expires=YYYY-MM-DD")
     if not expires:
         expires = click.prompt("Expiry date (YYYY-MM-DD, Enter if none)", default="", show_default=False)
     number = "" if no_number else click.prompt("Document number (hidden, Enter to skip)", default="",
@@ -109,6 +167,8 @@ def edit_cmd(doc_id: int, changes) -> None:  # noqa: ANN001
         key = key.strip()
         if key in ("number", "notes") and not value:
             value = click.prompt(f"New {key} (hidden)", default="", hide_input=True, show_default=False)
+        if key == "whose":
+            value = _whose(value)
         fields[key] = value
     try:
         doc = _store().update(doc_id, **fields)
