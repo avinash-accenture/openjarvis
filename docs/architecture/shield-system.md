@@ -131,7 +131,7 @@ flowchart TB
 | Areas page | One card per life area in the app | `frontend/src/pages/AreasPage.tsx`, `src/shield/server/areas_routes.py` | `frontend` (`npm test`), `tests/ontology/test_areas.py` | code built and tested by avinash |
 | Ollama engine, agent base | Inference runtime and agent classes | `src/shield/engine`, `src/shield/agents` | `tests/engine`, `tests/agents` | framework base |
 | Narrow model calls | Small model prompts for the router's misses | | | planned |
-| Masked cloud exit | One route that masks, calls the cloud model through the gate and unmasks (masking itself is built) | | | planned |
+| Masked cloud exit | One SHIELD route that masks, calls the cloud model through the gate and unmasks. Today `life-ios-core`'s `_llm.call()` does those three steps itself through `/mask` and `/unmask` | | | planned |
 
 ## How a request flows
 

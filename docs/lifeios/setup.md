@@ -168,8 +168,12 @@ curl -s -H "Authorization: Bearer $LIFEIOS_SHIELD_KEY" -H "Content-Type: applica
 - **Placeholders the model invents** (`[person 9]`) are left as they are and
   listed in `unknown`.
 
-`life-ios-core`'s `_llm.call()` should mask before Claude and unmask after;
-until it does, keep `ANTHROPIC_API_KEY` unset.
+`life-ios-core`'s `_llm.call()` does this for every Claude call (since
+2026-12-23): it masks the system prompt and the text on one map, sends only
+the masked text, unmasks the reply and deletes the map. It sends nothing if
+SHIELD is down, `blocked` or `leaks` is set, or `LIFEIOS_SHIELD_KEY` is
+unset. Fill in `~/.life-ios/shield/about-me.toml` before setting
+`ANTHROPIC_API_KEY`: names are only masked if SHIELD knows them.
 
 ## 7. Pick a model (optional, manual)
 
