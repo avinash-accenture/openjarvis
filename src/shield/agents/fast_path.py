@@ -1202,6 +1202,11 @@ def answer(
     if not q or len(q) > 300:
         return None
     lowered = q.lower()
+    from shield.agents.smalltalk import reply as smalltalk
+
+    chat = smalltalk(q)
+    if chat is not None:
+        return FastAnswer(chat, "chat")
     cited = _sources_answer(q)
     if cited is not None:
         return cited

@@ -277,7 +277,10 @@ def classify(
     today = today or now.date()
     lowered = q.lower()
 
+    from shield.agents.smalltalk import reply as smalltalk
+
     steps = (
+        lambda: Route("general.smalltalk") if smalltalk(q) is not None else None,
         lambda: _safe(_about_source, q),
         lambda: _safe(_about_change, q, today),
         lambda: _memory(q),
