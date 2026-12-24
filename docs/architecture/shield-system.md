@@ -36,7 +36,7 @@ flowchart TB
   subgraph Mac["Your Mac · 127.0.0.1 · reached over Tailscale"]
     api["Server + API key<br/>loopback only, Tailscale host check<br/><i>code built and tested by avinash</i>"]:::built
     router["Request router<br/>taxonomy, classify, trace, 200-request test set<br/><i>code built and tested by avinash</i>"]:::built
-    fast["Fast paths (no model)<br/>calendar, mail, lists, notes, maths, weather, about-me, areas<br/><i>code built and tested by avinash</i>"]:::built
+    fast["Fast paths (no model)<br/>calendar, mail, lists, notes, maths, weather, about-me, areas, records<br/><i>code built and tested by avinash</i>"]:::built
     queue["Priority queue + heat governor<br/>your requests first, cool Mac<br/><i>code built and tested by avinash</i>"]:::built
     agent["Sam: tool-using agent<br/><i>code built and tested by avinash</i>"]:::built
     narrow["Narrow model calls from router misses<br/><i>planned</i>"]:::planned
@@ -93,6 +93,7 @@ flowchart TB
   lifeios --> records
   fast --> Data
   fast --> Ontology
+  fast -->|"dates, never numbers"| records
   agent --> Data
   agent --> actions
   links --> mail

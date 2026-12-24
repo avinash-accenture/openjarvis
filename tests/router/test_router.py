@@ -66,6 +66,26 @@ def seeded_about(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def seeded_records(tmp_path, monkeypatch):
+    """Placeholder documents, so every request also shows records doesn't
+    take questions that aren't about documents."""
+    monkeypatch.setenv("SHIELD_RECORDS_DIR", str(tmp_path / "records"))
+    monkeypatch.setenv("SHIELD_KEYFILE", str(tmp_path / "keys" / "master.key"))
+    from shield.records import store as records_store
+    from shield.security import master_key
+
+    master_key._cache.clear()
+    monkeypatch.setattr(records_store, "_store", None)
+    store = records_store.get_records()
+    store.add("passport", whose="me", expires="2027-05-10")
+    store.add("i94", whose="me", expires="2027-03-31")
+    store.add("passport", whose="Maya", expires="2028-08-15")
+    yield store
+    store.close() if hasattr(store, "close") else None
+    master_key._cache.clear()
+
+
+@pytest.fixture(autouse=True)
 def seeded_lists():
     from shield.lists import get_store
 
@@ -103,7 +123,7 @@ def test_classify_changes_nothing(seeded_lists) -> None:
     assert before["seq"] == after["seq"] and before["items"] == after["items"]
 
 
-_SAME_DOMAIN = ["about.fact", "about.person", "about.today", "lists.show", "lists.add", "lists.tick", "lists.clear", "note.create",
+_SAME_DOMAIN = ["records.expiry", "records.due", "records.trip", "records.windows", "records.list", "records.number", "about.fact", "about.person", "about.today", "lists.show", "lists.add", "lists.tick", "lists.clear", "note.create",
                 "note.search", "memory.remember", "memory.recall", "reminder.create",
                 "calendar.create", "math"]
 

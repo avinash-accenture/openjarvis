@@ -15,6 +15,35 @@
   "when does school start for Maya?",
   "is Maya allergic to anything?",
 ]
+"records.expiry" = [
+  "when does my passport expire?",
+  "is Maya's passport still valid",
+  "when is my I-94 valid until",
+  "my daughter's passport expiry",
+]
+"records.due" = [
+  "what documents expire in the next 6 months?",
+  "any of our documents need renewing?",
+  "which papers expire this year?",
+]
+"records.trip" = [
+  "can we travel to Canada in April?",
+  "are our papers OK for summer 2027?",
+  "can Maya travel to India in July",
+  "is my passport good for a trip to Mexico from March 20 to March 28?",
+]
+"records.windows" = [
+  "until when can we travel abroad?",
+  "how long can I travel internationally on my passport",
+]
+"records.list" = [
+  "what documents do I have on file?",
+  "show Maya's documents",
+]
+"records.number" = [
+  "what's my passport number?",
+  "Maya's passport number please",
+]
 "about.area" = [
   "what's going on with school this week?",
   "anything new for activities?",

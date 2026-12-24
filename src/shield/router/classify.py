@@ -223,6 +223,13 @@ def _about_area(q: str, today: date) -> Optional[Route]:
     return Route("about.area", {"area": found[0]}) if found else None
 
 
+def _records(q: str, today: date) -> Optional[Route]:
+    from shield.records.answers import intents, parse
+
+    found = parse(q, today)  # reads only
+    return Route(intents()[found.kind]) if found is not None else None
+
+
 def _about(q: str, today: date) -> Optional[Route]:
     from shield.ontology.answers import answer
 
@@ -275,6 +282,7 @@ def classify(
         lambda: _safe(_about_change, q, today),
         lambda: _memory(q),
         lambda: _notes(q),
+        lambda: _safe(_records, q, today),
         lambda: _safe(_about_area, q, today),
         lambda: _safe(_about, q, today),
         lambda: _reminder(q, now),

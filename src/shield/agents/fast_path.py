@@ -984,6 +984,18 @@ def _about_answer(question: str, today: date) -> Optional[FastAnswer]:
     return FastAnswer(found.text, "about") if found is not None else None
 
 
+def _records_answer(question: str, today: date) -> Optional[FastAnswer]:
+    """Passports, visas, I-94, licenses: expiry dates, what's due, whether a
+    trip works. Names and dates only; never a document number."""
+    try:
+        from shield.records.answers import answer as records
+
+        found = records(question, today)
+    except Exception:  # noqa: BLE001 - records must never break answering
+        return None
+    return FastAnswer(found.text, "records") if found is not None else None
+
+
 def _area_answer(question: str, today: date) -> Optional[FastAnswer]:
     """"What's going on with school this week?": one life area's special
     days, responsibilities, linked events and recent mail."""
@@ -1202,6 +1214,9 @@ def answer(
     noted = _notes_answer(q)
     if noted is not None:
         return noted
+    records = _records_answer(q, today)
+    if records is not None:
+        return records
     area = _area_answer(q, today)
     if area is not None:
         return area

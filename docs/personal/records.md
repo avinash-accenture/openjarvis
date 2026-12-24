@@ -145,6 +145,35 @@ That's the date the Chief of Staff plans against: the earliest of the
 passport minus 6 months, the US visa stamp, I-797, EAD, green card and
 I-94. A spring-break trip abroad after that date means renewing first.
 
+## Ask Sam
+
+Sam answers these from records straight away, on the Mac, without the
+model (by voice or typed, in the app or with `shield ask`):
+
+| Ask | Sam says |
+|---|---|
+| "When does my passport expire?" / "Is Maya's I-94 still valid?" / "When does my wife's visa expire?" | the date and how long is left; "time to start the renewal" within about 6 months (for an I-94 or I-797: talk to your attorney about an extension) |
+| "What documents expire in the next 6 months?" / "Any of our papers need renewing this year?" | everything expired or expiring in that window, earliest first |
+| "Can we travel to Canada in April?" / "Are our papers OK for summer 2027?" / "Can Maya travel to India from March 20 to March 28?" | blockers, things to check and notes per person (6-month passport rule, visas, I-94, Canada visa), and who's fine |
+| "Until when can we travel abroad?" | each person's travel window and the family's together |
+| "What documents do I have on file?" / "Show Maya's documents" | kinds and dates |
+| "What's my passport number?" | never the number: how to see it on the Mac (`shield records show <id> --reveal`) |
+
+- **People:** "my", "I" and "me" are you; "we", "our" and "family" are
+  everyone on file; names, aliases and "my wife" / "my daughter" come from
+  about-me.
+- **When:** a month ("in April", "March 2027"), a season ("this summer",
+  "spring break", "the winter holidays", "Thanksgiving"), a range ("from
+  March 20 to March 28"), or a day (a week is assumed). With no date, Sam
+  gives the travel windows instead. Seasons are approximate until the school
+  calendar is in.
+- **Where:** a country ("to Canada"), "abroad", or a US state or city
+  (checked as a domestic trip: an ID that's valid, plus your I-94). Entry
+  rules for other countries aren't in records; Sam says so.
+- Questions that only mention a document ("remind me to renew my passport",
+  "emails about the visa", "add passport photos to the Costco list") go
+  where they did before.
+
 ## For Life IOS (the Chief of Staff)
 
 The Life IOS copy of SHIELD reads the same database (its `lshield`
@@ -167,9 +196,7 @@ first; numbers aren't in any of these answers.
    holidays from the school calendar, checked against each person's travel
    window automatically ("Spring break Apr 12–19: OK for everyone; summer:
    renew the visa stamp first").
-2. **Sam answers:** "when does my passport expire?", "can we go to Canada at
-   spring break?".
-3. **Finance:** accounts, balances and holdings in the same database
+2. **Finance:** accounts, balances and holdings in the same database
    (amounts plain for planning, account numbers encrypted), then
    recommendations and a house-purchase plan. Same rules: nothing leaves the
    Mac except masked, through `_llm.call()`.
