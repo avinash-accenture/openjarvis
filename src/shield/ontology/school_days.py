@@ -208,3 +208,87 @@ def spoken_day(day: date, today: date) -> str:
     if day == today + timedelta(days=1):
         return "tomorrow"
     return day.strftime("%a %b ") + str(day.day)
+
+
+# -- when does school reopen? ---------------------------------------------------------------
+
+#: Without a named school calendar, an all-day event anywhere counts as a
+#: school closure only if it reads like one ("Winter break", "No school").
+_SCHOOLISH = re.compile(r"\b(?:school|schools|break|recess|no classes|students?|district)\b", re.I)
+_NOT_CLOSURE = re.compile(r"\b(?:party|dinner|lunch|concert|show|game|practice|camp sign-?up|registration)\b", re.I)
+
+
+def _any_calendar_day(store: OntologyStore, who: Entity, day: date, events: List[Any]) -> Optional[DayInfo]:
+    names = [s.name.casefold() for s in store.related(who, "attends")] + [who.name.split()[0].casefold()]
+    for doc in events:
+        meta = getattr(doc, "metadata", None) or {}
+        if not meta.get("all_day"):
+            continue
+        span = _span(meta)
+        if span is None or not span[0] <= day <= span[1]:
+            continue
+        title = str(getattr(doc, "title", "") or "")
+        if not NO_SCHOOL.search(title) or EARLY.search(title) or _NOT_CLOSURE.search(title):
+            continue
+        if _SCHOOLISH.search(title) or any(n and n in title.casefold() for n in names):
+            return DayInfo(day, no_school=True, label=title, source="your calendar")
+    return None
+
+
+def school_weekday(store: OntologyStore, who: Entity, day: date) -> bool:
+    """A usual school day of the week (from school_start days, else Mon-Fri)."""
+    facts = [f for owner in [who, *store.related(who, "attends")] for f in store.facts(owner, "school_start") if f.days and not f.dated]
+    if facts:
+        return any(days_match(f.days, day) for f in facts)
+    return day.weekday() < 5
+
+
+@dataclass
+class Reopening:
+    in_break: bool
+    label: str = ""  # the break's name
+    source: str = ""  # about-me, school calendar, your calendar
+    first_off: Optional[date] = None  # first school day of the break
+    reopens: Optional[date] = None  # first school day after it (None: not within the horizon)
+    next_school_day: Optional[date] = None
+    horizon: Optional[date] = None
+    named_calendar: bool = False
+
+
+def reopening(store: OntologyStore, who: Entity, today: date, horizon_days: int = 120,
+              events: Optional[List[Any]] = None) -> Reopening:
+    """Is *who* on a break now (or next), and the first school day after it.
+
+    Not on a break: the next break within the horizon, if any, and when
+    school reopens after that one. Sources: about-me special days, the named
+    school calendar, else all-day closure-looking events on any calendar."""
+    named = bool(school_calendars(store, who))
+    end = today + timedelta(days=horizon_days)
+    if events is None:
+        events = calendar_events(today - timedelta(days=21), end)
+
+    def info(day: date) -> DayInfo:
+        found = day_info(store, who, day, events)
+        if not found.special and not named:
+            found = _any_calendar_day(store, who, day, events) or found
+        return found
+
+    school_days = [d for d in (today + timedelta(days=i) for i in range(horizon_days + 1)) if school_weekday(store, who, d)]
+    result = Reopening(in_break=False, horizon=end, named_calendar=named)
+    off: Optional[DayInfo] = None
+    for day in school_days:
+        day_is = info(day)
+        if day_is.no_school:
+            if off is None:
+                off = day_is
+                if result.next_school_day is None:
+                    result.in_break = True
+            continue
+        if result.next_school_day is None:
+            result.next_school_day = day
+        if off is not None:
+            result.reopens = day
+            break
+    if off is not None:
+        result.label, result.source, result.first_off = off.label, off.source, off.day
+    return result

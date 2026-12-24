@@ -464,3 +464,56 @@ def test_cadence_spellings_and_due_lists(tmp_path) -> None:
         store.responsibility("x", cadence="quarterly")
     with pytest.raises(OntologyError, match="two dates"):
         store.responsibility("x", cadence="twice_yearly", due="2027-01-01, 2027-05-01, 2027-09-01")
+
+
+# -- when does school reopen? ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("question", [
+    "When does Maya's school reopen after the break?",
+    "When does Maya school reopen after the break?",
+    "when does Maya go back to school?",
+    "when is the first day back for the kid?",
+    "when does school start again?",
+])
+def test_reopen_during_a_break(special, question) -> None:
+    # about-me: winter break Dec 24 - Jan 1; school calendar: no school Jan 4 (Mon).
+    found = answer(question, date(2026, 12, 24), special)
+    assert found is not None, question
+    assert "off for Winter break (from about-me)" in found.text and "reopens Tue Jan 5" in found.text, found.text
+
+
+def test_next_school_day_and_next_break(special) -> None:
+    found = answer("when is Maya's next school day?", date(2026, 12, 21), special)
+    assert found.text.startswith("The next school day for Maya is today (Mon Dec 21)"), found.text
+    assert "next break, Winter break (from about-me), starts Thu Dec 24; school reopens Tue Jan 5" in found.text
+    assert "the bus comes at" in found.text or "school starts at" in found.text
+
+
+def test_break_on_any_calendar_without_a_named_school_calendar(store, monkeypatch) -> None:
+    from shield.ontology import school_days
+
+    events = [
+        _Doc("Winter Break - Schools Closed", "2026-12-23", "2027-01-04", calendar="Family"),
+        _Doc("Holiday party", "2027-01-04", "2027-01-05", calendar="Work"),  # not a closure
+        _Doc("Office holiday", "2027-01-05", "2027-01-06", calendar="Work", all_day=False),
+    ]
+    monkeypatch.setattr(school_days, "_read_calendar", lambda start, end: events)
+    school_days.clear_cache()
+    found = answer("When does Maya's school reopen after the break?", date(2026, 12, 24), store)
+    school_days.clear_cache()
+    assert "off for Winter Break - Schools Closed (from your calendar)" in found.text
+    assert "reopens Mon Jan 4" in found.text and "Tip: name the school's calendar" in found.text
+
+
+def test_reopen_goes_through_the_fast_path(special) -> None:
+    """The areas answer runs first in Sam's fast path; it must not take this."""
+    from unittest import mock
+
+    from shield.agents import fast_path
+    from shield.ontology import store as store_mod
+
+    with mock.patch.object(store_mod, "get_store", return_value=special), \
+         mock.patch("shield.ontology.live.refresh", return_value="unchanged"):
+        found = fast_path.answer("When does Maya's school reopen after the break?", today=date(2026, 12, 24))
+    assert found is not None and "reopens Tue Jan 5" in found.text, found

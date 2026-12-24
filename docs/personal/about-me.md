@@ -318,6 +318,21 @@ your `[[special_day]]` entries win over the calendar. `shield about check`
 shows where each day's label came from: "(school calendar)" or
 "(about-me)". The calendar is read on the Mac; nothing leaves it.
 
+### "When does school reopen?"
+
+Ask Sam "When does Maya's school reopen after the break?", "When does Maya
+go back to school?" or "What's the next school day?". Sam walks forward
+from today over school days (the days in `school_start`, else Monday to
+Friday), skips every day off, and gives the first day back with that day's
+start and bus times. Before a break, it names the next break and when
+school reopens after it.
+
+Days off come from your `[[special_day]]` entries and the school's named
+calendar. If no school calendar is named, Sam also counts an all-day event
+on any calendar that reads like a school closure ("Winter break", "Schools
+closed", "No school", or one with the school's or child's name), and says
+it came "from your calendar". Naming the school's calendar is more exact.
+
 ## Reminders
 
 A responsibility with a time sends a notification to your phone 10 minutes

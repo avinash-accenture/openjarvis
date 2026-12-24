@@ -33,6 +33,13 @@ _YOU_COLLECT = re.compile(r"\b(?:i|we)\s+(?:\w+\s+){0,3}?(?:pick(?:ing)?|collect
 _PICK_UP = re.compile(r"\b(?:pick(?:ing)?\s+(?:\w+\s+){0,3}?up|collect(?:ing)?)\b", re.I)
 _SCHOOL_WHERE = re.compile(r"\b(?:where|which|what)\b.*\bschool\b|\bschool\b.*\b(?:called|name)\b|'s school\b", re.I)
 _SCHOOL_WHEN = re.compile(r"\bschool\b.*\b(?:start|begin|end|finish|out|over|get out)\b|\b(?:start|end)s? school\b", re.I)
+# "When does Maya's school reopen after the break?", "next school day?"
+_REOPEN = re.compile(
+    r"\b(?:re-?opens?|re-?opening|resumes?|back (?:to|in|at) school|go(?:es|ing)? back to school|return(?:s|ing)? to school|"
+    r"school (?:starts? |begins? )?again|next school day|first day back|school back|classes (?:start|resume)|"
+    r"(?:when|what day) (?:is|does) (?:the )?break end|break (?:end|over))\b",
+    re.I,
+)
 _ROLE = re.compile(r"\bwhat does\b.*\bdo\b|\b(?:job|work|works|occupation|profession|role|grade)\b", re.I)
 _BIRTHDAY = re.compile(r"\bbirthday\b|\bborn\b|\bhow old\b", re.I)
 _ALLERGY = re.compile(r"\ballerg", re.I)
@@ -234,6 +241,57 @@ def _school_day_answer(store: OntologyStore, who: Entity, attributes: List[str],
     return AboutAnswer(" ".join(lines), "about.fact")
 
 
+def _reopen_answer(store: OntologyStore, who: Entity, q: str, today: date) -> AboutAnswer:
+    from shield.ontology import school_days as sd
+
+    if not store.related(who, "attends"):
+        pupils = [e for e in store.entities("person") if store.related(e, "attends")]
+        if len(pupils) == 1:
+            who = pupils[0]
+    name = "you" if who.is_me else who.name
+    whose = "Your" if who.is_me else _possessive(who.name)
+    r = sd.reopening(store, who, today)
+
+    def fmt(d: date) -> str:
+        spoken = sd.spoken_day(d, today)
+        if d <= today + timedelta(days=1):
+            return f"{spoken} ({d.strftime('%a %b')} {d.day})"
+        return spoken + ("" if d.year == today.year else f" {d.year}")
+
+    def times(d: date) -> str:
+        bits = []
+        start = sd.time_on(store, who, "school_start", d)
+        if start is not None:
+            bits.append(f"school starts at {spoken_time(start.at_time)}")
+        bus = sd.time_on(store, who, "bus_pickup", d)
+        if bus is not None:
+            bits.append(f"the bus comes at {spoken_time(bus.at_time)}")
+        return (" That day " + " and ".join(bits) + ".") if bits else ""
+
+    source = {"about-me": "from about-me", "school calendar": "from the school calendar",
+              "your calendar": "from your calendar"}.get(r.source, "")
+    hint = (" Tip: name the school's calendar in about-me (calendar = \"...\" on the school) so Sam reads only that one."
+            if r.source == "your calendar" else "")
+    if r.in_break:
+        if r.reopens is None:
+            text = (f"{whose} school is off for {r.label} ({source}), and I can't see it reopening before "
+                    f"{r.horizon.strftime('%B')} {r.horizon.day}. Add the break's end date in about-me if that's wrong.")
+        else:
+            text = f"{whose} school is off for {r.label} ({source}). It reopens {fmt(r.reopens)}.{times(r.reopens)}{hint}"
+        return AboutAnswer(text, "about.fact")
+    if r.next_school_day is None:
+        return AboutAnswer(f"I can't find a school day for {name} in the next few months; check the school days in about-me.", "about.fact")
+    nxt = r.next_school_day
+    text = f"The next school day for {name} is {fmt(nxt)}.{times(nxt)}"
+    if r.first_off is not None:
+        reopen = f"school reopens {fmt(r.reopens)}" if r.reopens else "I can't see when it ends yet"
+        text += f" The next break, {r.label} ({source}), starts {fmt(r.first_off)}; {reopen}."
+    else:
+        text += (f" No break on file before {r.horizon.strftime('%B')} {r.horizon.day} (I check about-me special days"
+                 + (" and the school calendar)." if r.named_calendar else " and closure events like \"Winter break\" on your calendar)."))
+    return AboutAnswer(text, "about.fact")
+
+
 def _gap(question: str, who: Entity, attribute: str, text: str) -> AboutAnswer:
     """An "I don't have that yet" answer, noted for `shield about gaps`."""
     try:
@@ -319,6 +377,9 @@ def answer(question: str, today: date, store: Optional[OntologyStore] = None) ->
         label = {"bus_pickup": f"{whose} morning bus", "bus_dropoff": f"{whose} afternoon bus"}
         found = _school_day_answer(store, who, wanted, today, asked, label, "bus", week)
         return found or _gap(q, who, attribute, f"I don't have a bus time for {name} yet. Add it in about-me.toml.")
+
+    if _REOPEN.search(q):
+        return _reopen_answer(store, who, q, today)
 
     if _SCHOOL_WHEN.search(q) or (asked is not None and re.search(r"\bschool\b", q, re.I) and not _SCHOOL_WHERE.search(q)):
         wanted = ["school_end"] if re.search(r"\b(?:end|finish|out|over)\b", q, re.I) else (
