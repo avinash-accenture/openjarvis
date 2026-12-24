@@ -260,3 +260,61 @@ def restore(src: Path, home: Optional[Path] = None) -> Dict:
                 "moved_aside": moved}
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+
+
+def verify(src: Path) -> Dict:
+    """Open a backup completely without changing anything: decrypt it, check
+    every file against the manifest, open each database, and decrypt the
+    encrypted about-me and a records number with this device's key."""
+    from shield.security import master_key
+
+    data = _decrypt(Path(src))
+    report: Dict = {"files": 0, "databases": 0, "problems": [], "about_me": "not in backup",
+                    "records": "not in backup", "created": "", "key": master_key.fingerprint()}
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        members = _safe_members(tar)
+        manifest = json.loads(tar.extractfile("MANIFEST.json").read())
+        report["created"] = manifest.get("created", "")
+        expected = {f["name"]: f["sha256"] for f in manifest["files"]}
+        seen = set()
+        for m in members:
+            if m.name == "MANIFEST.json":
+                continue
+            blob = tar.extractfile(m).read()
+            seen.add(m.name)
+            report["files"] += 1
+            if hashlib.sha256(blob).hexdigest() != expected.get(m.name):
+                report["problems"].append(f"{m.name}: doesn't match the manifest")
+                continue
+            name = m.name.rsplit("/", 1)[-1]
+            if blob.startswith(b"SQLite format 3\x00"):
+                db = sqlite3.connect(":memory:")
+                try:
+                    db.deserialize(blob)
+                    if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                        report["problems"].append(f"{m.name}: database integrity check failed")
+                    report["databases"] += 1
+                    if name == "records.db":
+                        rows = db.execute("SELECT id, number_enc FROM documents WHERE number_enc != ''").fetchall()
+                        from shield.records import crypto
+
+                        for doc_id, sealed in rows:
+                            crypto.decrypt(Path("."), sealed, f"number:{doc_id}")
+                        total = db.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+                        report["records"] = f"{total} documents, {len(rows)} encrypted numbers open with this key"
+                except Exception as exc:  # noqa: BLE001
+                    report["problems"].append(f"{m.name}: {type(exc).__name__}: {exc or 'cannot be opened with this key'}")
+                finally:
+                    db.close()
+            elif name == "about-me.toml.enc":
+                try:
+                    text = master_key.open_sealed(blob, "about-me.toml").decode("utf-8")
+                    report["about_me"] = f"encrypted, opens with this key ({len(text.splitlines())} lines)"
+                except Exception as exc:  # noqa: BLE001
+                    report["problems"].append(f"{m.name}: {exc}")
+            elif name == "about-me.toml" and m.name.startswith("shield/"):
+                report["about_me"] = "plain (not encrypted)"
+        missing = set(expected) - seen
+        for name in sorted(missing):
+            report["problems"].append(f"{name}: listed in the manifest but missing")
+    return report

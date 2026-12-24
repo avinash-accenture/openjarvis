@@ -40,6 +40,25 @@ def recovery_cmd() -> None:
     click.echo(f"\nFingerprint: {master_key.fingerprint()}. Clear the screen when you're done (Cmd-K in Terminal).")
 
 
+@keys.command("check")
+def check_cmd() -> None:
+    """Check that a recovery code (the one you saved) matches this device's key. Changes nothing."""
+    from shield.security import master_key
+
+    if not master_key.exists():
+        raise click.ClickException("No key on this device to compare with.")
+    code = click.prompt("Recovery code (14 groups of 4)", hide_input=True)
+    try:
+        key = master_key.parse_recovery_code(code)
+    except ValueError as exc:
+        raise click.ClickException(str(exc))
+    if key == master_key.get(create=False):
+        click.echo(f"Matches: this code restores this device's key ({master_key.fingerprint()}).")
+    else:
+        raise click.ClickException(f"Doesn't match. That code is for key {master_key.fingerprint(key)}; "
+                                   f"this device has {master_key.fingerprint()}. Save the right one: shield keys recovery")
+
+
 @keys.command("restore")
 @click.option("--replace", is_flag=True, help="Replace a different key already on this device.")
 def restore_cmd(replace: bool) -> None:
@@ -56,11 +75,17 @@ def restore_cmd(replace: bool) -> None:
 
 @click.command("backup")
 @click.argument("dest", type=click.Path(path_type=Path))
-def backup_cmd(dest: Path) -> None:
+@click.option("--verify", "verify_only", is_flag=True,
+              help="Don't make a backup: open DEST (a .shieldbak file) and check it, changing nothing.")
+def backup_cmd(dest: Path, verify_only: bool) -> None:
     """Write one encrypted backup of everything SHIELD keeps about you to DEST
-    (a folder, e.g. an external drive, or a file name)."""
+    (a folder, e.g. an external drive, or a file name). With --verify, check a
+    backup instead."""
     from shield.security import backup, master_key
 
+    if verify_only:
+        _verify(dest)
+        return
     try:
         done = backup.create(dest)
     except backup.BackupError as exc:
@@ -70,6 +95,29 @@ def backup_cmd(dest: Path) -> None:
         click.echo(f"  left out: {item}")
     click.echo("It opens only with this key; your recovery code restores the key anywhere."
                + ("" if master_key.exists() else ""))
+
+
+def _verify(path: Path) -> None:
+    from shield.security import backup
+
+    if path.is_dir():
+        found = sorted(path.glob("*.shieldbak"))
+        if not found:
+            raise click.ClickException(f"No .shieldbak files in {path}.")
+        path = found[-1]
+    try:
+        report = backup.verify(path)
+    except backup.BackupError as exc:
+        raise click.ClickException(str(exc))
+    click.echo(f"{path.name}: made {report['created']}, key {report['key']}")
+    click.echo(f"  decrypted and checked {report['files']} files ({report['databases']} databases)")
+    click.echo(f"  about-me: {report['about_me']}")
+    click.echo(f"  records:  {report['records']}")
+    if report["problems"]:
+        for problem in report["problems"]:
+            click.echo(f"  PROBLEM: {problem}")
+        raise click.ClickException("This backup has problems; make a new one.")
+    click.echo("  OK: this backup restores with this key. Nothing was changed.")
 
 
 @click.command("restore")

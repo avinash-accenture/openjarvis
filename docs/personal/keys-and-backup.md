@@ -41,6 +41,13 @@ shield keys restore     # on a new or repaired machine: type the code
 It won't replace a different key already on that device unless you add
 `--replace` (anything that key encrypted would stop opening).
 
+To check that the code you saved (in Passwords, or on paper) is the right
+one, without changing anything:
+
+```bash
+shield keys check       # type the code; says "Matches" or "Doesn't match"
+```
+
 ## Backup
 
 ```bash
@@ -61,6 +68,23 @@ itself are left out.
   else. Because it's encrypted, a copy in iCloud Drive or another cloud
   folder is only scrambled data to that company; whether you do that is
   your choice, it's never automatic.
+
+### Test a backup
+
+```bash
+shield backup --verify ~/SHIELD-backups     # the newest .shieldbak there
+shield backup --verify /Volumes/MyDrive/SHIELD/shield-backup-20270110-090000.shieldbak
+```
+
+It decrypts the whole backup in memory with this device's key, checks every
+file against the backup's list of files, runs SQLite's integrity check on
+each database, and opens the encrypted about-me and records numbers. It
+writes nothing. "OK: this backup restores with this key" means a restore
+would work.
+
+To test the whole path to a new machine, `keys check` plus `backup
+--verify` is enough: the code gives the same key, and that key opens the
+backup.
 
 Time Machine still matters: it backs up the Keychain along with the files,
 so restoring a whole Mac from it needs no recovery code.

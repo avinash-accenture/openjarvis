@@ -144,3 +144,23 @@ def test_cli(home, tmp_path):
     assert master_key.recovery_code() not in runner.invoke(keys, ["recovery"], input="n\n").output
     out = runner.invoke(backup_cmd, [str(tmp_path / "drive")])
     assert out.exit_code == 0 and "Backup:" in out.output
+
+
+def test_verify_and_key_check(home, tmp_path):
+    from shield.cli.keys_cmd import backup_cmd, keys
+    from shield.ontology import aboutfile
+
+    _fill(home).close()
+    aboutfile.encrypt_now()
+    path = backup.create(tmp_path / "drive")["path"]
+    report = backup.verify(path)
+    assert report["problems"] == [] and report["databases"] >= 2
+    assert report["about_me"].startswith("encrypted, opens") and "1 encrypted numbers" in report["records"]
+    before = sorted(p.name for p in home.iterdir())
+    runner = CliRunner()
+    out = runner.invoke(backup_cmd, ["--verify", str(tmp_path / "drive")])
+    assert out.exit_code == 0 and "OK: this backup restores" in out.output, out.output
+    assert sorted(p.name for p in home.iterdir()) == before  # nothing changed
+    assert "Matches" in runner.invoke(keys, ["check"], input=master_key.recovery_code() + "\n").output
+    wrong = runner.invoke(keys, ["check"], input=master_key.recovery_code(os.urandom(32)) + "\n")
+    assert wrong.exit_code != 0 and "Doesn't match" in wrong.output
