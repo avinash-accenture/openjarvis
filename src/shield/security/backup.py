@@ -120,7 +120,7 @@ def create(dest: Path) -> Dict:
         raise BackupError("There's no master key on this device yet, so nothing is encrypted with it.")
     home = _home()
     dest = Path(dest).expanduser()
-    if dest.is_dir() or str(dest).endswith(os.sep):
+    if dest.is_dir() or str(dest).endswith(os.sep) or (not dest.exists() and dest.suffix != ".shieldbak"):
         dest.mkdir(parents=True, exist_ok=True)
         dest = dest / f"shield-backup-{time.strftime('%Y%m%d-%H%M%S')}.shieldbak"
     if home in dest.resolve().parents:
@@ -290,7 +290,12 @@ def verify(src: Path) -> Dict:
             if blob.startswith(b"SQLite format 3\x00"):
                 db = sqlite3.connect(":memory:")
                 try:
-                    db.deserialize(blob)
+                    # A WAL-mode database (header bytes 18-19 = 2) can't be opened
+                    # in memory; check a copy marked as a normal (rollback) one.
+                    image = bytearray(blob)
+                    if image[18:20] == b"\x02\x02":
+                        image[18:20] = b"\x01\x01"
+                    db.deserialize(bytes(image))
                     if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                         report["problems"].append(f"{m.name}: database integrity check failed")
                     report["databases"] += 1

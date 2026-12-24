@@ -64,6 +64,7 @@ def _fill(home):
     (home / "config.toml").write_text("[server]\nport = 8000\n")
     (home / "about-me.toml").write_text('[me]\nname = "Alex Example"\n')
     db = sqlite3.connect(home / "lists.db")
+    db.execute("PRAGMA journal_mode=WAL")  # like SHIELD's own databases
     db.execute("CREATE TABLE items (name TEXT)")
     db.execute("INSERT INTO items VALUES ('milk')")
     db.commit()  # left open, like a running server
@@ -153,6 +154,7 @@ def test_verify_and_key_check(home, tmp_path):
     _fill(home).close()
     aboutfile.encrypt_now()
     path = backup.create(tmp_path / "drive")["path"]
+    assert path.parent == tmp_path / "drive" and path.suffix == ".shieldbak"  # a new folder, not a file
     report = backup.verify(path)
     assert report["problems"] == [] and report["databases"] >= 2
     assert report["about_me"].startswith("encrypted, opens") and "1 encrypted numbers" in report["records"]
