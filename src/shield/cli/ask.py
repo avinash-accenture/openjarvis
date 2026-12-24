@@ -700,6 +700,23 @@ def _print_profile(
     console.print(table)
 
 
+def _quick_answer(question: str):  # noqa: ANN202
+    """Sam's fast path for *question*, or None (then the model answers)."""
+    try:
+        from shield.agents import fast_path
+        from shield.agents.personal import PersonalAssistantAgent
+
+        probe = PersonalAssistantAgent.__new__(PersonalAssistantAgent)  # noqa: E501 - no engine needed
+        probe._timezone = ""
+        if not probe._fast_path_enabled():
+            return None
+        now = probe._now()
+        return fast_path.answer(question, today=now.date(), summarize=None, now=now)
+    except Exception:  # noqa: BLE001 - fall back to the model
+        logger.debug("fast path failed", exc_info=True)
+        return None
+
+
 @click.command()
 @click.argument("query", nargs=-1, required=True)
 @click.option("-m", "--model", "model_name", default=None, help="Model to use.")
@@ -884,6 +901,20 @@ def ask(
                 "mode; the image is ignored with --agent set. Re-run with "
                 '`--agent ""` to use vision.'
             )
+
+    # The same instant answers Sam gives in the app (records, about-me,
+    # lists, calendar, mail...): no model round trip when one applies.
+    # `--agent ""` (direct to the model), --research and images skip it.
+    fast_ok = not agent_explicitly_set or agent_name == "personal"
+    if not image_b64 and not research_mode and fast_ok:
+        quick = _quick_answer(query_text)
+        if quick is not None:
+            if output_json:
+                payload = {"content": quick.text, "fast_path": quick.intent}
+                click.echo(json_mod.dumps(payload, indent=2))
+            else:
+                click.echo(quick.text)
+            return
 
     # Track whether the user explicitly set --max-tokens
     user_set_max_tokens = max_tokens is not None

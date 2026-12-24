@@ -75,7 +75,7 @@ def _patch_ask(monkeypatch, tmp_path, *, engine_result=None, no_engine=False):
 class TestAskCommand:
     def test_basic_response(self, monkeypatch, tmp_path: Path) -> None:
         _patch_ask(monkeypatch, tmp_path)
-        result = CliRunner().invoke(cli, ["ask", "What is 2+2?"])
+        result = CliRunner().invoke(cli, ["ask", "Explain photosynthesis briefly"])
         assert result.exit_code == 0
         assert "The answer is 4" in result.output
 
