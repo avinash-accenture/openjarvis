@@ -52,6 +52,22 @@ def get(rule_id: str) -> Rule:
     return load()[rule_id]
 
 
+def matching(question: str) -> List[Rule]:
+    """Rules the question is about: it names every topic in one of the rule's
+    ``match`` groups (e.g. H-4 + employment authorization)."""
+    from shield.chief import vocab
+
+    asked = {t.name.casefold() for t in vocab.topics(question)}
+    return [r for r in load().values()
+            if any(group and all(str(t).casefold() in asked for t in group) for group in r.params.get("match", []))]
+
+
+def describe(rule: Rule) -> str:
+    """The rule in plain words, with its citation and how far to trust it."""
+    cites = ", ".join(sorted({sources()[c["source"]]["title"].split(":")[0] for c in rule.citations if c["source"] in sources()}))
+    return (f"{rule.title} ({cites}): " + "; ".join(rule.conditions) + f". {rule.advice} {status_line(rule.id)}")
+
+
 def normalise(text: str) -> str:
     """For comparing wording: one case, straight quotes and dashes, single spaces."""
     text = unicodedata.normalize("NFKC", text or "")

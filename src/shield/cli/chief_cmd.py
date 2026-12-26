@@ -82,7 +82,9 @@ def _local_engine():  # noqa: ANN202
     try:
         from shield.core.config import load_config
         from shield.engine import get_engine
+        from shield.intelligence.model_catalog import register_builtin_models
 
+        register_builtin_models()
         config = load_config()
         model = config.intelligence.default_model or ""
         found = get_engine(config, config.intelligence.preferred_engine or None, model=model or None)

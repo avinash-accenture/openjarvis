@@ -717,6 +717,28 @@ def _quick_answer(question: str):  # noqa: ANN202
         return None
 
 
+def _chief_answer(question: str, model_name: str | None):  # noqa: ANN202
+    """Immigration and travel questions: the Chief of Staff (official sources,
+    looked up with nothing personal sent), as Sam does in the app."""
+    try:
+        import os
+
+        from shield.chief import vocab
+
+        if os.environ.get("SHIELD_CHIEF", "1") == "0":
+            return None
+        if not vocab.is_immigration(question):
+            return None
+        from shield.chief.agent import ChiefOfStaff
+        from shield.cli.chief_cmd import _local_engine
+
+        engine, model = _local_engine()
+        return ChiefOfStaff(engine, model_name or model).answer(question)
+    except Exception:  # noqa: BLE001 - fall back to the model
+        logger.debug("Chief of Staff failed", exc_info=True)
+        return None
+
+
 @click.command()
 @click.argument("query", nargs=-1, required=True)
 @click.option("-m", "--model", "model_name", default=None, help="Model to use.")
@@ -914,6 +936,14 @@ def ask(
                 click.echo(json_mod.dumps(payload, indent=2))
             else:
                 click.echo(quick.text)
+            return
+        chief = _chief_answer(query_text, model_name)
+        if chief is not None:
+            if output_json:
+                click.echo(json_mod.dumps({"content": chief.text, "chief": True,
+                                           "looked_up": chief.looked_up}, indent=2))
+            else:
+                click.echo(chief.text)
             return
 
     # Track whether the user explicitly set --max-tokens

@@ -1,0 +1,30 @@
+id = "us.h4_ead"
+title = "H-4 spouse work permit (EAD, category (c)(26))"
+short = "an H-4 spouse of an H-1B worker can get an EAD only in two cases"
+jurisdiction = "US"
+# A question is about this rule when it names all the topics in one group.
+match = [["H-4", "employment authorization"], ["h-4 ead"]]
+conditions = [
+  "H-4 status alone doesn't allow work",
+  "the H-1B spouse is the beneficiary of an approved I-140 (Immigrant Petition for Alien Worker), or has H-1B time extended beyond six years under AC21 sections 106(a) and (b)",
+  "the H-1B spouse is currently in H-1B status and the H-4 spouse is currently in H-4 status",
+  "apply on Form I-765 (category (c)(26)) with proof of the marriage and of the approved I-140 or the AC21 extension",
+]
+advice = "The EAD lasts only as long as the H-4 status it rests on. Confirm details and timing with your attorney."
+
+[[citations]]
+source = "ecfr-8-274a.12"
+# Copied from 8 CFR 274a.12(c)(26) (eCFR, up to date as of 2026-12-22).
+anchors = [
+  "An H-4 nonimmigrant spouse of an H-1B nonimmigrant described as eligible for employment authorization in 8 CFR 214.2(h)(9)(iv)",
+]
+
+[[citations]]
+source = "ecfr-8-214.2"
+# Copied from 8 CFR 214.2(h)(9)(iv) (eCFR, up to date as of 2026-12-22).
+anchors = [
+  "H-4 nonimmigrant status does not confer eligibility for employment authorization incident to status",
+  "may be eligible for employment authorization only if the H-1B nonimmigrant is the beneficiary of an approved Immigrant Petition for Alien Worker",
+  "period of stay in H-1B status is authorized in the United States under sections 106(a) and (b) of the American Competitiveness in the Twenty-first Century Act of 2000",
+  "the H-1B beneficiary is currently in H-1B status, and the H-4 nonimmigrant spouse is currently in H-4 status",
+]

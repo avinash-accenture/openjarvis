@@ -25,6 +25,8 @@ flowchart LR
 
 *code built and tested by avinash*
 
+0. **Checked rules** come first, word for word, when the question is about
+   one (see the list below); the model is told never to contradict them.
 1. **Your records** answer exactly when they can (travel windows, trip
    checks with automatic visa revalidation).
 2. **Memory** is searched three ways and the rankings are fused:
@@ -84,6 +86,19 @@ Example (placeholders): both US visa stamps expired, I-94s valid to Sep 30,
 > revalidation lets you come back on it. … Checked against the official text
 > (U.S. Department of State (eCFR)) on 2026-12-26.
 
+## Checked rules
+
+| Rule | Regulation | Asked as |
+|---|---|---|
+| Automatic visa revalidation | 22 CFR 41.112(d) | "does revalidation apply…", visa stamp + Canada/Mexico |
+| H-4 spouse EAD, category (c)(26) | 8 CFR 274a.12(c)(26), 214.2(h)(9)(iv) | H-4 + EAD / work permit |
+| Visiting Canada: visitor visa or eTA | IRCC entry requirements | Canada + visitor visa / eTA |
+
+H-4 EAD: H-4 status alone doesn't allow work. The H-4 spouse of an H-1B
+worker may get an EAD only if the H-1B spouse has an approved I-140, or H-1B
+time extended under AC21 sections 106(a) and (b); both must currently be in
+H-1B and H-4 status; apply on Form I-765 under (c)(26).
+
 ## Automatic visa revalidation (22 CFR 41.112(d))
 
 An expired US visa stamp is treated as valid for coming back after a trip of
@@ -118,6 +133,7 @@ booking.
 | Source | What for |
 |---|---|
 | eCFR, 22 CFR 41.112 | Automatic visa revalidation (the regulation itself) |
+| eCFR, 8 CFR 274a.12 and 214.2 | H-4 EAD (long sections are learned around the cited wording) |
 | IRCC entry requirements (canada.ca) | Visitor visa or eTA for Canada |
 | USCIS news (RSS) | News |
 | Federal Register (DHS, USCIS, CBP, State) | Rules and notices |

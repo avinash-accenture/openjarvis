@@ -15,6 +15,24 @@ title_number = 22
 section = "41.112"
 
 [[source]]
+id = "ecfr-8-274a.12"
+title = "8 CFR 274a.12: Classes of aliens authorized to accept employment (H-4 spouses in (c)(26))"
+publisher = "U.S. Department of Homeland Security (eCFR)"
+kind = "ecfr"
+url = "https://www.ecfr.gov/current/title-8/chapter-I/subchapter-B/part-274a/subpart-B/section-274a.12"
+title_number = 8
+section = "274a.12"
+
+[[source]]
+id = "ecfr-8-214.2"
+title = "8 CFR 214.2: Special requirements for admission, extension, and maintenance of status (H-4 in (h)(9)(iv))"
+publisher = "U.S. Department of Homeland Security (eCFR)"
+kind = "ecfr"
+url = "https://www.ecfr.gov/current/title-8/chapter-I/subchapter-B/part-214/subpart-A/section-214.2"
+title_number = 8
+section = "214.2"
+
+[[source]]
 id = "ircc-entry-requirements"
 title = "Entry requirements by country or territory"
 publisher = "Immigration, Refugees and Citizenship Canada"

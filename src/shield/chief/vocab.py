@@ -36,7 +36,7 @@ CONCEPTS = [
     "dropbox", "premium processing", "change of status", "extension of stay", "maintenance of status", "grace period",
     "cap-exempt", "h-1b cap", "h-1b registration", "h-1b lottery", "travel ban", "presidential proclamation",
     "advance parole", "reentry permit", "re-entry permit", "adjustment of status", "priority date", "visa bulletin",
-    "green card", "permanent resident", "employment authorization", "work permit", "automatic extension", "biometrics",
+    "green card", "permanent resident", "employment authorization", "work permit", "ead", "work authorization", "automatic extension", "biometrics",
     "request for evidence", "consular processing", "port of entry", "visitor visa", "electronic travel authorization",
     "eta", "esta", "visa waiver program", "visa bond", "visa integrity fee", "public charge", "layoff", "portability",
     "ac21", "labor certification", "perm", "prevailing wage", "specialty occupation", "dependent spouse", "h-4 ead",
@@ -69,6 +69,7 @@ def _concept(word: str) -> str:
     w = word.casefold()
     return {"re-entry permit": "reentry permit", "work permit": "employment authorization", "visa stamping": "visa stamp",
             "eta": "electronic travel authorization", "period of admission": "admission period",
+            "ead": "employment authorization", "work authorization": "employment authorization",
             "visa revalidation": "automatic visa revalidation", "revalidation": "automatic visa revalidation", "fee": "fees", "filing fee": "fees", "fee rule": "fees"}.get(w, w)
 
 

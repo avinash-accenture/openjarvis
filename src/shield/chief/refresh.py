@@ -167,7 +167,12 @@ class Report:
 def refresh(kb: Optional[KB] = None, get: Optional[Fetcher] = None, on_file: Optional[List[Tuple[str, str]]] = None,
             learn: bool = True, max_articles: int = 10) -> Report:
     kb = kb or get_kb()
-    get = get or fetch
+    raw_get = get or fetch
+
+    def get(url: str) -> Tuple[int, bytes]:  # every request is logged: shield chief outbound
+        kb.log_outbound("daily refresh", url)
+        return raw_get(url)
+
     report = Report()
     articles: List[Dict[str, Any]] = []
     terms = _terms(on_file if on_file is not None else _on_file())
@@ -221,10 +226,40 @@ def refresh(kb: Optional[KB] = None, get: Optional[Fetcher] = None, on_file: Opt
         report.rules[rule.id] = result
     if learn:
         try:
-            report.learned = learn_into_memory(kb, get, articles, max_articles)
+            report.learned = learn_into_memory(kb, raw_get, articles, max_articles)
         except Exception:  # noqa: BLE001 - the rules and news above still count
             logger.exception("Learning into the Chief of Staff's memory failed")
     return report
+
+
+def excerpt(source_id: str, text: str, window: int = 2500) -> str:
+    """A long regulation (8 CFR 214.2 is ~700,000 characters) learned as the
+    parts around the wording the rules cite; short pages whole."""
+    from shield.chief.memory import MAX_TEXT
+
+    if len(text) <= MAX_TEXT:
+        return text
+    text = re.sub(r"\s+", " ", text)
+    low = text.casefold()  # same length as text for the official pages' characters
+    spans = []
+    for rule in rules_mod.load().values():
+        for c in rule.citations:
+            if c["source"] != source_id:
+                continue
+            for anchor in c.get("anchors", []):
+                i = low.find(rules_mod.normalise(anchor))
+                if i >= 0:
+                    spans.append((max(0, i - window), min(len(text), i + len(anchor) + window)))
+    if not spans:
+        return text[:MAX_TEXT]
+    spans.sort()
+    merged = [list(spans[0])]
+    for a, b in spans[1:]:
+        if a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return " … ".join(text[a:b] for a, b in merged)[:MAX_TEXT]
 
 
 def learn_into_memory(kb: KB, get: Fetcher, articles: List[Dict[str, Any]], max_articles: int = 10) -> int:
@@ -238,7 +273,7 @@ def learn_into_memory(kb: KB, get: Fetcher, articles: List[Dict[str, Any]], max_
     for sid, source in rules_mod.sources().items():
         row = kb.latest(sid)
         if row is not None and source["kind"] in ("ecfr", "page"):
-            learned += mem.learn(source["url"], row["text"], source=sid, publisher=source["publisher"], title=source["title"])
+            learned += mem.learn(source["url"], excerpt(sid, row["text"]), source=sid, publisher=source["publisher"], title=source["title"])
     taken = 0
     if not mem.stats()["pages"] or len(mem.pages(60)) < 20:
         max_articles = max(max_articles, 40)  # first runs: learn a backlog

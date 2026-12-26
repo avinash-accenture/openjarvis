@@ -2,6 +2,7 @@ id = "canada.visitor"
 title = "Visiting Canada: visitor visa or eTA"
 short = "a visitor visa (or an eTA, depending on your citizenship) to enter Canada"
 jurisdiction = "Canada"
+match = [["Canada", "visitor visa"], ["Canada", "electronic travel authorization"]]
 conditions = [
   "a visitor visa valid on the day you enter, unless your citizenship lets you use an eTA instead",
   "a valid passport",

@@ -5,6 +5,7 @@ jurisdiction = "US"
 # What the code checks, from the regulation below.
 max_days = 30
 places = ["canada", "mexico"]          # "contiguous territory"
+match = [["automatic visa revalidation"], ["visa stamp", "Canada"], ["visa stamp", "Mexico"]]
 islands_for = ["F", "J"]               # adjacent islands (not Cuba): students and exchange visitors only
 conditions = [
   "the trip is 30 days or less, only in Canada or Mexico",

@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import struct
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -175,7 +176,8 @@ def test_answer_without_a_model_quotes_sources(home):
     from shield.chief.agent import ChiefOfStaff
 
     found = ChiefOfStaff(None, "", fetcher=Web()).answer("Does automatic visa revalidation cover H-1B workers?")
-    assert found.text.startswith("What the official sources say:") and "[1]" in found.text and not found.used_model
+    assert found.text.startswith("Checked rule: Automatic visa revalidation (22 CFR 41.112)")
+    assert "\n\nWhat the official sources say:" in found.text and "[1]" in found.text and not found.used_model
 
 
 def test_offline_and_nothing_known(home):
@@ -215,3 +217,30 @@ def test_refresh_learns_rule_sources_and_skips_court_stories(home):
     assert "https://www.uscis.gov/x" not in urls and "https://www.uscis.gov/y" not in urls
     hit = get_memory().search("automatic visa revalidation 30 days contiguous territory")[0]
     assert "not exceeding 30 days" in hit.text
+
+
+H4 = (Path(__file__).parent / "fixtures" / "ecfr_8_h4_ead.txt").read_text()
+
+
+def test_h4_ead_rule_is_verified_and_leads_the_answer(home):
+    from shield.chief import rules
+    from shield.chief.agent import ChiefOfStaff
+
+    rule = rules.get("us.h4_ead")
+    assert rules.check(rule, {"ecfr-8-274a.12": H4, "ecfr-8-214.2": H4})["status"] == "verified"
+    assert [r.id for r in rules.matching("can an H-4 spouse get an EAD?")] == ["us.h4_ead"]
+    assert rules.matching("what is the H-1B fee?") == []
+    model = Model("Yes, with an approved I-140 [1].")
+    found = ChiefOfStaff(model, "local", online=False).answer("can an H-4 spouse get an EAD?")
+    assert found.text.startswith("Checked rule: H-4 spouse work permit (EAD, category (c)(26))")
+    assert "approved I-140" in found.text and "never contradict" in model.prompts[0]
+
+
+def test_long_regulations_are_learned_around_the_cited_wording():
+    from shield.chief.memory import MAX_TEXT
+    from shield.chief.refresh import excerpt
+
+    page = "Filler text about other things. " * 30000 + H4 + " More filler. " * 30000
+    part = excerpt("ecfr-8-214.2", page)
+    assert len(page) > MAX_TEXT >= len(part)
+    assert "H-4 nonimmigrant status does not confer eligibility for employment authorization" in part
