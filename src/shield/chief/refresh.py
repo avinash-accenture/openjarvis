@@ -110,7 +110,8 @@ def _on_file() -> List[Tuple[str, str]]:
 
 #: Court and enforcement stories ("charged", "sentenced") aren't news about your rules.
 _ENFORCEMENT = re.compile(r"\b(?:charged|indicted|indictment|sentenced|pleads?|pleaded|guilty|convicted|arrested|"
-                          r"defendants?|smuggl\w*|fraud\w*|conspiracy|removal court|deport\w*|alien \w+ (?:sentenced|charged))\b", re.I)
+                          r"defendants?|smuggl\w*|fraud\w*|conspiracy|removal court|deport\w*|criminals?|denaturali[sz]\w*|strip citizenship|"
+                          r"operations?|raids?|alien \w+ (?:sentenced|charged))\b", re.I)
 
 
 def matches(text: str, terms: Set[str]) -> List[str]:
@@ -143,12 +144,13 @@ def _rss_items(body: bytes) -> List[Dict[str, str]]:
 def _federal_register(source: Dict[str, Any], get: Fetcher) -> List[Dict[str, str]]:
     params = [("order", "newest"), ("per_page", "40")]
     params += [("conditions[agencies][]", a) for a in source.get("agencies", [])]
-    params += [("fields[]", f) for f in ("title", "publication_date", "html_url", "document_number", "type", "abstract")]
+    params += [("fields[]", f) for f in ("title", "publication_date", "html_url", "document_number", "type", "abstract", "raw_text_url")]
     status, body = get(source["url"] + "?" + urllib.parse.urlencode(params))
     if status != 200:
         raise RuntimeError(f"Federal Register: HTTP {status}")
     return [{"title": d.get("title", ""), "url": d.get("html_url", ""), "published": d.get("publication_date", ""),
-             "summary": (d.get("abstract") or "")[:600], "kind": d.get("type", ""), "uid": d.get("document_number", "")}
+             "summary": (d.get("abstract") or "")[:600], "kind": d.get("type", ""), "uid": d.get("document_number", ""),
+             "text_url": d.get("raw_text_url") or ""}
             for d in json.loads(body).get("results", [])]
 
 
@@ -159,12 +161,15 @@ class Report:
     changed: List[str] = field(default_factory=list)  # pages whose text changed since last time
     rules: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     news_new: List[Dict[str, Any]] = field(default_factory=list)
+    learned: int = 0  # passages added to the Chief of Staff's memory
 
 
-def refresh(kb: Optional[KB] = None, get: Optional[Fetcher] = None, on_file: Optional[List[Tuple[str, str]]] = None) -> Report:
+def refresh(kb: Optional[KB] = None, get: Optional[Fetcher] = None, on_file: Optional[List[Tuple[str, str]]] = None,
+            learn: bool = True, max_articles: int = 10) -> Report:
     kb = kb or get_kb()
     get = get or fetch
     report = Report()
+    articles: List[Dict[str, Any]] = []
     terms = _terms(on_file if on_file is not None else _on_file())
     for sid, source in rules_mod.sources().items():
         try:
@@ -183,15 +188,19 @@ def refresh(kb: Optional[KB] = None, get: Optional[Fetcher] = None, on_file: Opt
                 text = "\n".join(i["title"] for i in items)
                 for i in items:
                     hit = matches(f"{i['title']} {i['summary']}", terms)
-                    if kb.add_news(f"{sid}:{i['url']}", sid, i["title"], i["url"], i["published"], hit) and hit:
-                        report.news_new.append(dict(i, source=sid, matched=hit))
+                    if kb.add_news(f"{sid}:{i['url']}", sid, i["title"], i["url"], i["published"], hit):
+                        articles.append(dict(i, source=sid, publisher=source["publisher"]))
+                        if hit:
+                            report.news_new.append(dict(i, source=sid, matched=hit))
             elif source["kind"] == "federal_register":
                 items = _federal_register(source, get)
                 text = "\n".join(i["title"] for i in items)
                 for i in items:
                     hit = matches(f"{i['title']} {i['summary']}", terms)
-                    if kb.add_news(f"{sid}:{i['uid'] or i['url']}", sid, i["title"], i["url"], i["published"], hit) and hit:
-                        report.news_new.append(dict(i, source=sid, matched=hit))
+                    if kb.add_news(f"{sid}:{i['uid'] or i['url']}", sid, i["title"], i["url"], i["published"], hit):
+                        articles.append(dict(i, source=sid, publisher="Federal Register"))
+                        if hit:
+                            report.news_new.append(dict(i, source=sid, matched=hit))
             else:
                 continue
         except Exception as exc:  # noqa: BLE001 - one source down doesn't stop the rest
@@ -210,7 +219,56 @@ def refresh(kb: Optional[KB] = None, get: Optional[Fetcher] = None, on_file: Opt
         shas = {c["source"]: (r["sha256"] if (r := kb.latest(c["source"])) is not None else "") for c in rule.citations}
         kb.save_check(rule.id, result["status"], result["missing"], shas)
         report.rules[rule.id] = result
+    if learn:
+        try:
+            report.learned = learn_into_memory(kb, get, articles, max_articles)
+        except Exception:  # noqa: BLE001 - the rules and news above still count
+            logger.exception("Learning into the Chief of Staff's memory failed")
     return report
+
+
+def learn_into_memory(kb: KB, get: Fetcher, articles: List[Dict[str, Any]], max_articles: int = 10) -> int:
+    """Keep the memory current: the rule sources (from the snapshots just
+    read) and new immigration articles (official pages only)."""
+    from shield.chief import search, vocab
+    from shield.chief.memory import get_memory
+
+    mem = get_memory()
+    learned = 0
+    for sid, source in rules_mod.sources().items():
+        row = kb.latest(sid)
+        if row is not None and source["kind"] in ("ecfr", "page"):
+            learned += mem.learn(source["url"], row["text"], source=sid, publisher=source["publisher"], title=source["title"])
+    taken = 0
+    if not mem.stats()["pages"] or len(mem.pages(60)) < 20:
+        max_articles = max(max_articles, 40)  # first runs: learn a backlog
+    mine = {(n["source"], n["url"]) for n in kb.news(limit=500, matched_only=True)}
+    articles = sorted(articles, key=lambda a: (a["source"], a.get("url")) not in mine)  # yours first, then feed order (newest)
+    for item in articles:
+        if taken >= max_articles:
+            break
+        about = f"{item['title']} {item.get('summary', '')}"
+        if _ENFORCEMENT.search(about) or not vocab.is_immigration(about) or not item.get("url") or mem.has(item["url"]):
+            continue
+        taken += 1
+        try:
+            if item["source"] == "federal-register":
+                text = ""
+                if item.get("text_url") and search.allowed(item["text_url"]):
+                    try:
+                        text = html_text(search._get(get, item["text_url"], "official page").decode("utf-8", "replace"))
+                    except Exception:  # noqa: BLE001
+                        text = ""
+                text = text if len(text) > 500 else f"{item['title']}. {item.get('summary', '')}"
+                learned += mem.learn(item["url"], text, source=item["source"], publisher="Federal Register",
+                                     title=item["title"], published=item.get("published", ""))
+            elif search.allowed(item["url"]):
+                learned += search.learn_page(item["url"], mem, get, source=item["source"], publisher=item.get("publisher", ""),
+                                             title=item["title"], published=item.get("published", ""))
+        except Exception:  # noqa: BLE001 - one page down doesn't stop the rest
+            logger.debug("couldn't learn %s", item.get("url"), exc_info=True)
+    mem.embed_missing(200)
+    return learned
 
 
 def notify_news(kb: Optional[KB] = None) -> int:

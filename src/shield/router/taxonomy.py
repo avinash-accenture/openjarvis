@@ -43,6 +43,7 @@ _ALL: Tuple[Intent, ...] = (
     Intent("about.source", "about", 0, "Where the last about-me answer came from: lines and who wrote them"),
     Intent("about.change", "about", 0, "Add to or undo in about-me.toml: a special day or a fact (you approve it)", approval=True),
     Intent("chief.news", "chief", 0, "Official immigration and travel news that matches your documents"),
+    Intent("chief.ask", "chief", 2, "Immigration and travel questions: official sources, looked up with nothing personal sent"),
     Intent("records.expiry", "records", 0, "When a document expires: passport, visa, I-94, license (never its number)"),
     Intent("records.due", "records", 0, "Documents expiring in the next months"),
     Intent("records.trip", "records", 0, "Whether documents on file allow a trip (6-month passport rule, visas, I-94)"),

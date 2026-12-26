@@ -223,6 +223,12 @@ def _about_area(q: str, today: date) -> Optional[Route]:
     return Route("about.area", {"area": found[0]}) if found else None
 
 
+def _immigration(q: str) -> bool:
+    from shield.chief.vocab import is_immigration
+
+    return is_immigration(q)
+
+
 def _news_ask(q: str) -> bool:
     from shield.chief.answers import _ELSEWHERE, NEWS_ASK
 
@@ -298,6 +304,7 @@ def classify(
         lambda: _reminder(q, now),
         lambda: (lambda k: Route(k) if k else None)(_safe(_list_kind, q)),
         lambda: _event(q, now),
+        lambda: Route("chief.ask", {}, "immigration or travel rules") if _safe(_immigration, q) else None,
     )
     for step in steps:
         route = step()

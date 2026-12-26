@@ -9,6 +9,8 @@ claiming to send or change anything.
 
 from __future__ import annotations
 
+import logging
+import os
 import re
 import time
 from datetime import datetime, timedelta
@@ -19,6 +21,8 @@ from shield.agents._stubs import AgentContext, AgentResult
 from shield.agents.orchestrator import OrchestratorAgent
 from shield.core.registry import AgentRegistry
 from shield.core.types import Message, Role, ToolResult
+
+logger = logging.getLogger(__name__)
 
 _MAIL_TOOLS = frozenset(
     {"search_email", "read_latest_email", "get_email", "get_email_thread"}
@@ -421,6 +425,9 @@ class PersonalAssistantAgent(OrchestratorAgent):
                     turns=0,
                     metadata={"fast_path": quick.intent, "sources": quick.sources},
                 )
+        chief = self._chief_of_staff(input)
+        if chief is not None:
+            return chief
         quick = self._quick_model_for(input)
         main_model = self._model
         if quick:
@@ -434,6 +441,38 @@ class PersonalAssistantAgent(OrchestratorAgent):
         if (result.metadata or {}).get("max_turns_exceeded"):
             result = self._answer_from_results(input, result)
         return _flag_unprepared_action(input, result)
+
+    def _chief_of_staff(self, question: str) -> Optional[AgentResult]:
+        """Immigration and travel questions: answered by the Chief of Staff
+        from official sources (looked up with nothing personal sent)."""
+        try:
+            from shield.chief import vocab
+
+            if os.environ.get("SHIELD_CHIEF", "1") == "0":
+                return None
+            if not vocab.is_immigration(question):
+                return None
+            from shield.chief.agent import ChiefOfStaff
+
+            self._emit_turn_start(question)
+            chief = ChiefOfStaff(self._engine, self._model, today=self._now().date())
+            found = chief.answer(question)
+            self._emit_turn_end(turns=1 if found.used_model else 0)
+        except Exception:  # noqa: BLE001 - fall back to the assistant
+            logger.exception("Chief of Staff failed")
+            return None
+        return AgentResult(
+            content=found.text,
+            tool_results=[
+                ToolResult(tool_name="chief_of_staff", content=found.text, success=True)
+            ],
+            turns=1 if found.used_model else 0,
+            metadata={
+                "chief": True,
+                "sources": found.sources,
+                "looked_up": found.looked_up,
+            },
+        )
 
     def _quick_model_for(self, question: str) -> str:
         """The configured quick model, if this question needs no personal

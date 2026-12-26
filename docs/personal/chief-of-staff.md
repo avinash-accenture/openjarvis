@@ -2,9 +2,70 @@
 
 *code built and tested by avinash*
 
-SHIELD's Chief of Staff keeps Sam's travel and immigration answers tied to
-**official text**, and tells you when official news may affect the documents
-in [Records](records.md).
+SHIELD's Chief of Staff is an agent that answers your immigration and travel
+questions from **official text**, keeps itself up to date, and tells you when
+official news may affect the documents in [Records](records.md). Ask Sam any
+immigration question ("can an H-4 spouse get an EAD?") or use
+`shield chief ask`.
+
+## How it answers
+
+```mermaid
+flowchart LR
+  q["Your question"] --> rec["Records (exact dates,<br/>trip checks)"]
+  q --> mem["Memory: keywords + meaning (vectors) + topic graph"]
+  mem -->|"not covered"| guard["Privacy guard<br/>query built from topics only,<br/>masking check, logged"]
+  guard --> gate["Network gate<br/>official hosts only"]
+  gate --> web["USCIS · Federal Register · eCFR"]
+  web -->|"pages learned"| mem
+  rec --> llm["Local model (Ollama)<br/>names masked, cites [1] [2]"]
+  mem --> llm
+  llm --> a["Answer + sources"]
+```
+
+*code built and tested by avinash*
+
+1. **Your records** answer exactly when they can (travel windows, trip
+   checks with automatic visa revalidation).
+2. **Memory** is searched three ways and the rankings are fused:
+   keywords (SQLite FTS5), meaning (vectors from the local
+   `nomic-embed-text` model), and the **topic graph** (passages about the
+   question's forms, visa classes, agencies, countries, regulations and
+   concepts, and the topics most often mentioned with them).
+3. If memory doesn't cover the question, it **looks it up** on official
+   sites and learns the pages it finds.
+4. The **local model** writes a short answer from the numbered passages,
+   citing them, with your documents shown to it only as kinds and dates
+   ("You: US visa stamp (H-1B) expired …", "Family member 1: …"); names are
+   masked and numbers are never included. Without a model, the passages are
+   quoted.
+
+## Privacy: what leaves the Mac
+
+By architecture, not by intention:
+
+- **Built, never copied.** A search query is made only from vocabulary
+  topics found in your question ("H-1B automatic visa revalidation
+  Canada"). Your words, names, dates and numbers can't be in it, because
+  nothing else is put in.
+- **Checked.** The query then goes through SHIELD's masking check
+  (about-me names and aliases, record numbers, emails, phones, card
+  numbers). If anything personal is found, it isn't sent.
+- **USCIS pages are matched on the Mac.** The public USCIS site map is
+  downloaded weekly and matched to your question here; only the chosen
+  page addresses are requested.
+- **Official hosts only**, through the network gate (destination
+  "official sources"), and **every query and page address is logged**:
+  `shield chief outbound` shows exactly what was sent.
+- The memory holds public text only. Turn lookups off with
+  `SHIELD_CHIEF_ONLINE=0` (memory only), or the agent with `SHIELD_CHIEF=0`.
+
+## Keeping itself up to date
+
+Every day (from SHIELD's background loop) it re-reads the official sources,
+re-checks each rule word for word, collects USCIS and Federal Register news,
+and **learns the new immigration articles** into memory (court and
+enforcement stories skipped; the ones matching your documents first).
 
 ## What it answers
 
@@ -69,6 +130,10 @@ file (H-1B, I-94, EAD…). Court and enforcement stories are skipped.
 ## Commands
 
 ```bash
+uv run shield chief ask "can an H-4 spouse get an EAD?"   # ask (add --offline or --no-model)
+uv run shield chief memory    # pages, passages, topics and links learned (--pages to list)
+uv run shield chief outbound  # exactly what was sent out
+uv run shield chief learn https://www.uscis.gov/...   # add an official page
 uv run shield chief refresh   # read the sources now, check rules, collect news
 uv run shield chief rules     # each rule, its sources, and its status
 uv run shield chief sources   # when each source was last read
@@ -79,5 +144,13 @@ The daily refresh runs from SHIELD's background loop when records exist,
 and sends one lock-screen-safe notification when new matching news arrives.
 Turn it off with `SHIELD_CHIEF_REFRESH=0`.
 
-Data: `~/.shield/chief/chief.db` (folder 700, file 600): page snapshots,
-rule checks, news.
+For search by meaning, install the embedding model once (about 270 MB):
+`ollama pull nomic-embed-text`. Without it, keywords and the graph still work.
+
+Data: `~/.shield/chief/chief.db` (page snapshots, rule checks, news, the
+outbound log) and `~/.shield/chief/memory.db` (passages, vectors, the topic
+graph); folder 700, files 600.
+
+**Limits.** Answers are only as good as the official pages it has learned and
+the small local model; they always cite sources and say "not legal advice".
+Forums and blogs aren't used.

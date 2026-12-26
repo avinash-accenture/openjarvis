@@ -228,6 +228,12 @@ def _destination(q: str) -> str:
     return ""
 
 
+_RULE_ASK = re.compile(r"\b(?:apply|applies|allowed|eligible|eligibility|required|requirements?|rules?|law|policy|"
+                       r"fees?|cost|costs|process|processing|revalidation|grace period|lottery|cap|explain|difference|"
+                       r"can (?:an?|the)\b|holders?|spouses? get)\b", re.I)
+_RULE_ASK_WEAK = re.compile(r"\b(?:need|needs|how (?:do|does|much))\b", re.I)
+
+
 def parse(question: str, today: date, store: Optional[RecordsStore] = None) -> Optional[Ask]:
     """What *question* asks of records, or None if it isn't about them. Reads only."""
     q = " ".join((question or "").lower().replace("’", "'").split())
@@ -247,6 +253,8 @@ def parse(question: str, today: date, store: Optional[RecordsStore] = None) -> O
     destination = _destination(q) if trip else ""
     if not kinds and not generic and not (trip and (destination or re.search(r"\babroad|overseas|international", q))):
         return None
+    if _RULE_ASK.search(q) or (_RULE_ASK_WEAK.search(q) and not any(r.search(q) for r in (_WINDOW, _DUE, _EXPIRY, _TRIP_ASK))):
+        return None  # a question about the rules, not your dates: the Chief of Staff answers it
     if kinds and _NUMBER.search(q) and not re.search(r"\bnumber of\b|\bhow many\b", q):
         return Ask("number", kinds)
     whose = _people(q, store)

@@ -32,6 +32,13 @@
   "any updates on my visa?",
   "what's new from USCIS",
 ]
+"chief.ask" = [
+  "does automatic visa revalidation apply to H-1B holders?",
+  "what is the new H-1B fee?",
+  "can an H-4 spouse get an EAD?",
+  "how long is the grace period after an H-1B layoff?",
+  "do I need a new DS-160 for visa stamping?",
+]
 "records.expiry" = [
   "when does my passport expire?",
   "is Maya's passport still valid",

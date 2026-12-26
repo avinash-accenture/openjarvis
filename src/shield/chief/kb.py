@@ -28,6 +28,10 @@ CREATE INDEX IF NOT EXISTS checks_rule ON checks(rule, id);
 CREATE TABLE IF NOT EXISTS news (
   uid TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, url TEXT, published TEXT,
   first_seen TEXT NOT NULL, matched TEXT, notified INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS sitemap (url TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS outbound (
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, destination TEXT NOT NULL, sent TEXT NOT NULL);
 """
 KEEP_SNAPSHOTS = 5
 
@@ -107,6 +111,35 @@ class KB:
     def mark_notified(self, uids: List[str]) -> None:
         with self._lock, self._conn:
             self._conn.executemany("UPDATE news SET notified = 1 WHERE uid = ?", [(u,) for u in uids])
+
+
+    # -- settings and the USCIS site map -------------------------------------------------
+
+    def meta(self, key: str) -> str:
+        row = self._conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else ""
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value))
+
+    def set_sitemap(self, urls: List[str]) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM sitemap")
+            self._conn.executemany("INSERT OR IGNORE INTO sitemap (url) VALUES (?)", [(u,) for u in urls])
+
+    def sitemap(self) -> List[str]:
+        return [r["url"] for r in self._conn.execute("SELECT url FROM sitemap")]
+
+    # -- what left the Mac ---------------------------------------------------------------
+
+    def log_outbound(self, destination: str, sent: str) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("INSERT INTO outbound (at, destination, sent) VALUES (?,?,?)", (now(), destination, sent[:500]))
+            self._conn.execute("DELETE FROM outbound WHERE id NOT IN (SELECT id FROM outbound ORDER BY id DESC LIMIT 2000)")
+
+    def outbound(self, limit: int = 30) -> List[Dict[str, Any]]:
+        return [dict(r) for r in self._conn.execute("SELECT at, destination, sent FROM outbound ORDER BY id DESC LIMIT ?", (limit,))]
 
 
 _kb: Optional[KB] = None
