@@ -27,6 +27,11 @@
   "good night",
   "wow",
 ]
+"chief.news" = [
+  "any immigration news?",
+  "any updates on my visa?",
+  "what's new from USCIS",
+]
 "records.expiry" = [
   "when does my passport expire?",
   "is Maya's passport still valid",

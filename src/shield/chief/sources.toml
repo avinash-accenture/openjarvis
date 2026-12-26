@@ -1,0 +1,38 @@
+# Official sources the Chief of Staff reads. Public pages only: nothing
+# about you is sent to fetch them. Rules (rules/*.toml) cite these by id.
+#
+# kind: ecfr (a section of the Code of Federal Regulations, through the
+# eCFR API), page (an HTML page), rss (a news feed), federal_register (the
+# Federal Register search API: new rules and notices).
+
+[[source]]
+id = "ecfr-22-41.112"
+title = "22 CFR 41.112: Validity of visa (automatic revalidation in paragraph (d))"
+publisher = "U.S. Department of State (eCFR)"
+kind = "ecfr"
+url = "https://www.ecfr.gov/current/title-22/chapter-I/subchapter-E/part-41/subpart-K/section-41.112"
+title_number = 22
+section = "41.112"
+
+[[source]]
+id = "ircc-entry-requirements"
+title = "Entry requirements by country or territory"
+publisher = "Immigration, Refugees and Citizenship Canada"
+kind = "page"
+url = "https://www.canada.ca/en/immigration-refugees-citizenship/services/visit-canada/entry-requirements-country.html"
+
+[[source]]
+id = "uscis-news"
+title = "USCIS news (all news RSS)"
+publisher = "U.S. Citizenship and Immigration Services"
+kind = "rss"
+url = "https://www.uscis.gov/news/rss-feed/59144"
+
+[[source]]
+id = "federal-register"
+title = "Federal Register: rules and notices from DHS, USCIS, CBP and State"
+publisher = "Office of the Federal Register"
+kind = "federal_register"
+url = "https://www.federalregister.gov/api/v1/documents.json"
+agencies = ["homeland-security-department", "u-s-citizenship-and-immigration-services",
+            "u-s-customs-and-border-protection", "state-department"]

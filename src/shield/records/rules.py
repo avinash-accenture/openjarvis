@@ -117,6 +117,18 @@ def trip_check(store: RecordsStore, start: date, end: date, destination: str = "
             for kind in _REENTRY:
                 exp = expiry(kind)
                 if exp is not None and exp < end:
+                    if kind == "us_visa":
+                        from shield.chief.travel import avr, explain, place_of
+
+                        result = avr(docs, start, end, dest)
+                        if result.applies:
+                            issues.append(Issue(person, "note", f"{KINDS[kind]} {_when(exp, today)}, but "
+                                                + explain(result, short=True), docs[kind].id))
+                            continue
+                        if place_of(dest):
+                            issues.append(Issue(person, "warning", f"{KINDS[kind]} {_when(exp, today)}, before you're back. "
+                                                + explain(result)[0].upper() + explain(result)[1:], docs[kind].id))
+                            continue
                     level = "blocker" if kind == "green_card" else "warning"
                     issues.append(Issue(person, level, f"{KINDS[kind]} {_when(exp, today)}, before you're back. "
                                         "Coming back into the US usually needs it valid; check with your attorney.",
@@ -167,8 +179,19 @@ def travel_windows(store: RecordsStore, today: date) -> Dict[str, dict]:
             continue
         until, by = min(limits)
         out[person] = {"international_until": until.isoformat(), "limited_by": by, "ok_now": until > today}
+        # Canada (and Mexico): an expired US visa stamp doesn't stop a trip of
+        # 30 days or less when the I-94 is on file (automatic visa revalidation).
+        near = [(d, b) for d, b in limits if not (b == KINDS["us_visa"] and "i94" in docs and docs["i94"].expires_on())]
+        avr = len(near) < len(limits)
+        if near:
+            m_until, m_by = min(near)
+            out[person].update({"mexico_until": m_until.isoformat(), "mexico_limited_by": m_by})
         if "canada_visa" in docs and docs["canada_visa"].expires_on():
-            out[person]["canada_until"] = min(until, docs["canada_visa"].expires_on()).isoformat()
+            near.append((docs["canada_visa"].expires_on(), KINDS["canada_visa"]))
+        if near:
+            c_until, c_by = min(near)
+            out[person].update({"canada_until": c_until.isoformat(), "canada_limited_by": c_by, "canada_avr": avr,
+                                "canada_visa_on_file": "canada_visa" in docs})
     return out
 
 

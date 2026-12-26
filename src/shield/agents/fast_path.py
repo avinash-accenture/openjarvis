@@ -1219,6 +1219,14 @@ def answer(
     noted = _notes_answer(q)
     if noted is not None:
         return noted
+    try:
+        from shield.chief.answers import answer as official_news
+
+        news = official_news(q)
+    except Exception:  # noqa: BLE001 - never break answering
+        news = None
+    if news is not None:
+        return FastAnswer(news, "chief")
     records = _records_answer(q, today)
     if records is not None:
         return records

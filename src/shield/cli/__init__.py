@@ -254,6 +254,9 @@ if not _DATA_BOUNDARY_BOOTSTRAP:
     from shield.cli.records_cmd import records
 
     cli.add_command(records, "records")
+    from shield.cli.chief_cmd import chief
+
+    cli.add_command(chief, "chief")
     from shield.cli.keys_cmd import backup_cmd, keys, restore_cmd_top
 
     cli.add_command(keys, "keys")

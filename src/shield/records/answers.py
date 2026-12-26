@@ -251,7 +251,7 @@ def parse(question: str, today: date, store: Optional[RecordsStore] = None) -> O
         return Ask("number", kinds)
     whose = _people(q, store)
     if _WINDOW.search(q):
-        return Ask("windows", kinds, whose)
+        return Ask("windows", kinds, whose, destination=_destination(q) if trip else "")
     span = _when(q, today) if (trip or _TRIP_ASK.search(q)) else None
     if (trip and (_TRIP_ASK.search(q) or kinds or generic)) or ((kinds or generic) and _TRIP_ASK.search(q) and span and not _DUE.search(q)):
         domestic_id = kinds and set(kinds) <= {"drivers_license", "state_id"}
@@ -387,9 +387,61 @@ def _list(ask: Ask, store: RecordsStore, today: date) -> str:
     return "\n".join(lines)
 
 
-def _windows(ask: Ask, store: RecordsStore, today: date) -> str:
+def _near_windows(ask: Ask, store: RecordsStore, today: date, place: str) -> str:
+    """Canada or Mexico: an expired US visa stamp doesn't stop a trip of 30
+    days or less (automatic visa revalidation), so the window is longer."""
+    from shield.chief import rules as chief_rules
+    from shield.chief.travel import PLACES
     from shield.records.rules import travel_windows
 
+    name = PLACES[place]
+    windows = travel_windows(store, today)
+    lines, ends, uses_avr = [], [], False
+    for person in _scope(store, ask.whose):
+        w = windows.get(person)
+        who, whose = _who(person, capital=True), _who(person, True, True)
+        until_s = (w or {}).get(f"{place}_until")
+        if not w or not until_s:
+            lines.append(f"{who}: can't tell ({(w or {}).get('limited_by', 'nothing on file')}).")
+            continue
+        until, by = date.fromisoformat(until_s), w[f"{place}_limited_by"]
+        ends.append(until)
+        if until <= today:
+            if by.startswith("passport"):
+                lines.append(f"{whose} passport has under 6 months left (since {_fmt(until)}): renew it before visiting {name}.")
+            else:
+                lines.append(f"{whose} {by} ended {_fmt(until)}: {who.lower() if person != 'me' else 'you'} can't visit {name} until that's sorted.")
+            continue
+        line = f"{who} can visit {name} (trips of 30 days or less) until about {_fmt(until)}, limited by the {by}."
+        if by == "US visa stamp":
+            line += (" If " + ("your" if person == "me" else "their") + " I-94 is valid, automatic visa revalidation may allow "
+                     "coming back on an expired stamp: add the I-94 (shield records add i94) to check.")
+        if w.get("canada_avr") and w["international_until"] and w["international_until"] < until_s and w["limited_by"] == "US visa stamp":
+            uses_avr = True
+            line += (f" {whose} US visa stamp " + ("has expired" if date.fromisoformat(w["international_until"]) <= today
+                                                    else f"expires {_fmt(date.fromisoformat(w['international_until']))}")
+                     + ", but automatic visa revalidation lets " + ("you" if person == "me" else "them") + " come back on it.")
+        if place == "canada" and not w.get("canada_visa_on_file"):
+            line += " No Canada visitor visa on file: check whether " + ("you need" if person == "me" else "they need") + " one (it depends on citizenship)."
+        lines.append(line)
+    if not ask.whose and len(ends) > 1:
+        lines.append(f"Together: until about {_fmt(min(ends))}." if min(ends) > today else "Together: not until the issue above is sorted.")
+    if uses_avr:
+        rule = chief_rules.get("us.avr")
+        lines.append("Automatic visa revalidation (22 CFR 41.112(d)) needs: " + "; ".join(rule.conditions) + ". "
+                     + rule.advice + " " + chief_rules.status_line("us.avr"))
+    if place == "canada":
+        lines.append("Entering Canada: " + chief_rules.get("canada.visitor").advice + " " + chief_rules.status_line("canada.visitor"))
+    return "\n".join(lines)
+
+
+def _windows(ask: Ask, store: RecordsStore, today: date) -> str:
+    from shield.chief.travel import place_of
+    from shield.records.rules import travel_windows
+
+    place = place_of(ask.destination)
+    if place:
+        return _near_windows(ask, store, today, place)
     windows = travel_windows(store, today)
     lines = []
     for person in _scope(store, ask.whose):
@@ -419,6 +471,9 @@ def _windows(ask: Ask, store: RecordsStore, today: date) -> str:
             first = min(dates)
             lines.append(f"Together: until about {_fmt(first)}." if first > today else
                          "Together: not until the renewal above is done.")
+    if any(w.get("canada_avr") and w.get("limited_by") == "US visa stamp" for p, w in windows.items() if p in _scope(store, ask.whose)):
+        lines.append("Canada or Mexico, 30 days or less, may still work on an expired visa stamp (automatic visa "
+                     "revalidation): ask \"when can we travel to Canada?\"")
     lines.append("Based on passports (6 months' validity) and visa, I-797, EAD, green card and I-94 dates on file.")
     return "\n".join(lines)
 
@@ -432,9 +487,19 @@ def _trip(ask: Ask, store: RecordsStore, today: date) -> str:
     people = _scope(store, ask.whose)
     dest = ask.destination
     where = "an international trip" if dest == "abroad" else "a trip within the US" if dest == "us" else f"a trip to {dest.title()}"
-    issues = trip_check(store, ask.start, ask.end, "" if dest == "us" else dest, people, today)
-    head = f"For {where}, {ask.span}" if " to " in ask.span or "assumed" in ask.span else \
+    from shield.chief.travel import place_of
+
+    approx = " to " not in ask.span and "assumed" not in ask.span  # a month or a season
+    end, shortened = ask.end, False
+    if approx and place_of(dest) and (ask.end - ask.start).days > 30:
+        # "Canada over spring break": check a trip of up to 30 days in that
+        # window (automatic visa revalidation covers 30 days or less).
+        end, shortened = ask.start + timedelta(days=30), True
+    issues = trip_check(store, ask.start, end, "" if dest == "us" else dest, people, today)
+    head = f"For {where}, {ask.span}" if not approx else \
         f"For {where}, {ask.span} ({_fmt(ask.start)} to {_fmt(ask.end)})"
+    if shortened:
+        head += f", checked as a trip of up to 30 days ({_fmt(ask.start)} to {_fmt(end)})"
     if not issues:
         names = ", ".join(_who(p) for p in people)
         return f"{head}: the documents on file look fine for {names}."
@@ -449,7 +514,16 @@ def _trip(ask: Ask, store: RecordsStore, today: date) -> str:
     clear = [p for p in people if not any(i.whose == p and i.level != "note" for i in issues)]
     if clear and len(clear) < len(people):
         lines.append("Fine for " + ", ".join(_who(p) for p in clear) + ".")
-    if dest not in ("abroad", "us"):
+    if any("automatic visa revalidation lets" in i.text for i in issues):
+        from shield.chief import rules as chief_rules
+
+        rule = chief_rules.get("us.avr")
+        lines.append("Automatic visa revalidation (22 CFR 41.112(d)) needs: " + "; ".join(rule.conditions) + ". " + rule.advice)
+    if place_of(dest) == "canada":
+        from shield.chief import rules as chief_rules
+
+        lines.append("Entering Canada: " + chief_rules.get("canada.visitor").advice + " " + chief_rules.status_line("canada.visitor"))
+    elif dest not in ("abroad", "us"):
         lines.append(f"Entry rules for {dest.title()} (visas, eTA) aren't in records; check before booking.")
     return "\n".join(lines)
 

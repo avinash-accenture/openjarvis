@@ -1,0 +1,15 @@
+id = "canada.visitor"
+title = "Visiting Canada: visitor visa or eTA"
+short = "a visitor visa (or an eTA, depending on your citizenship) to enter Canada"
+jurisdiction = "Canada"
+conditions = [
+  "a visitor visa valid on the day you enter, unless your citizenship lets you use an eTA instead",
+  "a valid passport",
+]
+advice = "Which one you need depends on your citizenship: check IRCC's entry-requirements page."
+
+[[citations]]
+source = "ircc-entry-requirements"
+# A weak check: these confirm the page still describes both documents. The
+# rule is curated; read the page for your citizenship.
+anchors = ["visitor visa", "electronic travel authorization"]

@@ -1,0 +1,32 @@
+id = "us.avr"
+title = "Automatic visa revalidation"
+short = "re-entering the US on an expired visa stamp after a short trip to Canada or Mexico"
+jurisdiction = "US"
+# What the code checks, from the regulation below.
+max_days = 30
+places = ["canada", "mexico"]          # "contiguous territory"
+islands_for = ["F", "J"]               # adjacent islands (not Cuba): students and exchange visitors only
+conditions = [
+  "the trip is 30 days or less, only in Canada or Mexico",
+  "your I-94 is unexpired, and you come back within the stay it authorizes",
+  "you have kept, and will resume, your status",
+  "your passport is valid",
+  "you don't apply for a new US visa while you're away",
+  "you're not a national of a country on the State Department's list of state sponsors of terrorism",
+]
+advice = "Carry your I-94 printout, I-797 if your status changed, and the expired visa. Confirm with your attorney before booking."
+
+[[citations]]
+source = "ecfr-22-41.112"
+# Exact wording that must still be on the page for the rule to count as
+# verified. Copied from 22 CFR 41.112(d) (eCFR, up to date as of 2026-12-22).
+anchors = [
+  "The validity of an expired nonimmigrant visa issued under INA 101(a)(15) may be considered to be automatically extended to the date of application for readmission",
+  "after an absence not exceeding 30 days solely in contiguous territory",
+  "endorsed by DHS to show an unexpired period of initial admission or extension of stay",
+  "Has maintained and intends to resume nonimmigrant status",
+  "Is applying for readmission within the authorized period of initial admission or extension of stay",
+  "Is in possession of a valid passport",
+  "Has not applied for a new visa while abroad",
+  "shall not apply to the nationals of countries identified as supporting terrorism",
+]

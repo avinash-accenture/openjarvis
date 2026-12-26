@@ -65,6 +65,7 @@ flowchart TB
     lifeios["Life IOS local tier<br/>/api/lifeios/infer, protected window<br/><i>code built and tested by avinash</i>"]:::built
     masking["Reversible PII masking<br/>/api/lifeios/mask, unmask; token map stays on the Mac<br/><i>code built and tested by avinash</i>"]:::built
     records["Records database (Layer 3)<br/>documents, encrypted numbers, renewals, trip checks<br/><i>code built and tested by avinash</i>"]:::built
+    chief["Chief of Staff knowledge<br/>official sources, rules checked word for word, news<br/><i>code built and tested by avinash</i>"]:::built
     keys["Master key, recovery code, encrypted backup<br/>about-me encrypted at rest<br/><i>code built and tested by avinash</i>"]:::built
     gate["Network gate<br/>one exit, allowlist, log<br/><i>code built and tested by avinash</i>"]:::built
     cloudmask["Masked cloud exit<br/>one route: mask → cloud → unmask<br/><i>planned</i>"]:::planned
@@ -72,6 +73,7 @@ flowchart TB
 
   subgraph Out["Leaves the Mac (only through the gate)"]
     weather["Open-Meteo<br/>town name only"]
+    official["Official sources (read only)<br/>eCFR, USCIS, Federal Register, IRCC; nothing about you sent"]
     push["Web Push, encrypted<br/>lock screen follows labels<br/><i>code built and tested by avinash</i>"]:::built
   end
 
@@ -104,6 +106,9 @@ flowchart TB
   labels --> push
   actions --> push
   gate --> weather
+  gate --> official
+  chief --> gate
+  records -->|"trip dates"| chief
   gate --> push
   gate -.-> cloudmask
 ```
@@ -136,6 +141,7 @@ flowchart TB
 | Life IOS local tier | `POST /api/lifeios/infer`, protected window | `src/shield/lifeios` | `tests/lifeios` | code built and tested by avinash |
 | Master key and backup | One key for everything encrypted at rest (macOS Keychain / system keyring / file), recovery code, `shield backup`/`restore` (encrypted, cross-platform), `shield about encrypt`/`edit` (about-me and its database off disk) | `src/shield/security/master_key.py`, `src/shield/security/backup.py`, `src/shield/ontology/aboutfile.py`, `src/shield/cli/keys_cmd.py` | `tests/security/test_master_key_backup.py`, `tests/ontology/test_about_encrypted.py` | code built and tested by avinash |
 | Records database (Layer 3) | Passports, visas, I-94, licenses: numbers and notes AES-GCM encrypted (key in the macOS Keychain); renewal reminders; trip checks; travel windows; read-only API without numbers | `src/shield/records/`, `src/shield/cli/records_cmd.py`, `src/shield/server/records_routes.py` | `tests/records` | code built and tested by avinash |
+| Chief of Staff knowledge | Rules written from official pages (automatic visa revalidation, Canada entry), each re-checked daily against the exact wording on the page; official news (USCIS, Federal Register) filtered by the documents on file; used by trip checks and Sam | `src/shield/chief/`, `src/shield/cli/chief_cmd.py` | `tests/chief` | code built and tested by avinash |
 | Reversible PII masking | Names, labelled values and fixed patterns (emails, phones, cards, SSNs, IBANs, accounts) to placeholders; token map on the Mac; names back in the reply | `src/shield/lifeios/masking.py` | `tests/lifeios/test_masking.py` | code built and tested by avinash |
 | Areas page | One card per life area in the app | `frontend/src/pages/AreasPage.tsx`, `src/shield/server/areas_routes.py` | `frontend` (`npm test`), `tests/ontology/test_areas.py` | code built and tested by avinash |
 | Ollama engine, agent base | Inference runtime and agent classes | `src/shield/engine`, `src/shield/agents` | `tests/engine`, `tests/agents` | framework base |

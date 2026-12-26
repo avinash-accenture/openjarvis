@@ -261,6 +261,12 @@ class ReminderService:
                 except Exception:  # noqa: BLE001
                     logger.exception("Records renewal check failed")
                 try:
+                    from shield.chief.refresh import daily
+
+                    daily()  # official sources: re-check rules, collect news (own thread)
+                except Exception:  # noqa: BLE001
+                    logger.exception("Official sources refresh failed")
+                try:
                     from shield.ontology.changes import tidy
 
                     done = tidy()

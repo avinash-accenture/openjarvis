@@ -131,7 +131,9 @@ def test_travel_windows(store):
     store.add("canada_visa", whose="Alex Example", expires="2027-08-01")
     store.add("drivers_license", whose="Jordan Example", expires="2030-01-01")
     w = rules.travel_windows(store, date(2027, 1, 10))
-    assert w["Alex Example"] == {"international_until": "2027-10-01", "limited_by": "US visa stamp", "ok_now": True, "canada_until": "2027-08-01"}
+    assert w["Alex Example"] == {"international_until": "2027-10-01", "limited_by": "US visa stamp", "ok_now": True,
+                                 "canada_until": "2027-08-01", "canada_limited_by": "Canada visitor visa", "canada_avr": False,
+                                 "canada_visa_on_file": True, "mexico_until": "2027-10-01", "mexico_limited_by": "US visa stamp"}
     assert w["Jordan Example"]["limited_by"] == "no passport on file"
 
 

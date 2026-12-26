@@ -122,6 +122,12 @@ uv run shield remote install-server && uv run shield remote setup --apply
   database on the Mac (`shield records`): renewal reminders 6, 3 and 1 months
   ahead, trip checks, and travel windows for planning. Numbers never leave
   the Mac. See [Records](docs/personal/records.md).
+- **Chief of Staff (official sources)**: rules written from official pages
+  (e.g. automatic visa revalidation for short Canada and Mexico trips), each
+  re-checked every day against the page's exact wording, plus official news
+  (USCIS, Federal Register) that matches your documents (`shield chief`).
+  Only public pages are read; nothing about you is sent. See
+  [Chief of Staff](docs/personal/chief-of-staff.md).
 - **Areas page**: one card per life area in the app (school, activities,
   family…): special days, what you're handling, linked events and recent
   mail, for the next 7, 14 or 30 days.

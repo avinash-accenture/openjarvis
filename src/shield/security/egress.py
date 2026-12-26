@@ -61,6 +61,18 @@ DESTINATIONS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
         "Forecasts: only a town name or its coordinates are sent",
         ("geocoding-api.open-meteo.com", "api.open-meteo.com"),
     ),
+    "official sources": (
+        "Public US and Canadian government pages and news feeds, to check travel "
+        "rules: nothing about you is sent",
+        (
+            "www.ecfr.gov",
+            "www.uscis.gov",
+            "www.federalregister.gov",
+            "www.canada.ca",
+            "www.cbp.gov",
+            "travel.state.gov",
+        ),
+    ),
     "notifications": (
         "iPhone and browser notifications, encrypted end to end",
         (
