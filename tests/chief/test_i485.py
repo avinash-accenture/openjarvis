@@ -122,3 +122,34 @@ def test_sam_answers_filing_questions(home):
     assert "Form I-693" in docs.text and "Mark items: shield chief i485 ready" in docs.text
     assert fast_path.answer("can I change jobs on H-1B before the new petition is approved?", today=date(2026, 12, 26)) is None or \
         fast_path.answer("can I change jobs on H-1B before the new petition is approved?", today=date(2026, 12, 26)).intent != "chief"
+
+
+def test_us_citizen_child_is_not_an_applicant_or_a_visa_traveller(home):
+    """A US-born child (US passport, OCI card with no expiry) never files an
+    I-485 and needs no US visa, I-94 or Canada visa."""
+    from shield.chief import i485
+    from shield.records import answers
+    from shield.records.rules import is_us_citizen, travel_windows, trip_check
+    from shield.records.store import get_records
+
+    store = get_records()
+    store.add("i140", whose="me", category="EB-2", priority_date="2014-06-01", country="India")
+    store.add("passport", whose="me", country="India", expires="2031-03-01")
+    store.add("passport", whose="Jordan Example", country="India", expires="2030-03-01")
+    store.add("passport", whose="Maya", country="USA", expires="2029-05-01")
+    store.add("oci", whose="Maya", country="India")
+    assert is_us_citizen(store.documents("Maya")) and not is_us_citizen(store.documents("me"))
+    assert i485.people() == ["me", "Jordan Example"]
+    assert "Not filing (US citizen): Maya." in "\n".join(i485.checklist_lines(date(2026, 12, 26)))
+    store.set_checklist("Jordan Example", i485.APPLICANT, "not needed")
+    assert i485.people() == ["me"]
+
+    issues = trip_check(store, date(2027, 7, 1), date(2027, 7, 10), "canada", today=date(2026, 12, 26))
+    assert not [i for i in issues if i.whose == "Maya"]
+    assert [i for i in issues if i.whose == "me" and "Canada visitor visa" in i.text]
+    w = travel_windows(store, date(2026, 12, 26))["Maya"]
+    assert w["us_citizen"] and w["limited_by"].startswith("passport")
+    canada = answers.answer("until when can we travel to Canada?", today=date(2026, 12, 26))
+    assert "US citizen: no Canada visa or eTA, just the passport." in canada.text
+    india = answers.answer("can we go to India from 2027-07-01 to 2027-07-20?", today=date(2026, 12, 26))
+    assert "OCI card on file for Maya" in india.text

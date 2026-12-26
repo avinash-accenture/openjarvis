@@ -83,6 +83,20 @@ def _latest(docs: List[Document]) -> Dict[str, Document]:
     return out
 
 
+_US = {"us", "usa", "u.s.", "u.s.a.", "united states", "united states of america", "america", "american"}
+
+
+def is_us_citizen(docs) -> bool:  # noqa: ANN001 - documents of one person (list or {kind: doc})
+    """A US passport on file means a US citizen: no US visa, I-94, green card
+    or I-485 for them, and no Canada visitor visa or eTA."""
+    items = docs.values() if isinstance(docs, dict) else docs
+    return any(d.kind == "passport" and (d.country or "").strip().casefold() in _US for d in items)
+
+
+def us_citizens(store: RecordsStore) -> set:
+    return {w for w in {d.whose for d in store.documents()} if is_us_citizen(store.documents(w))}
+
+
 def trip_check(store: RecordsStore, start: date, end: date, destination: str = "",
                whose: Optional[List[str]] = None, today: Optional[date] = None) -> List[Issue]:
     """Problems with a trip from *start* to *end*, per traveller."""
@@ -114,7 +128,8 @@ def trip_check(store: RecordsStore, start: date, end: date, destination: str = "
             elif exp < months_after(end, 6):
                 issues.append(Issue(person, "warning", f"Passport {_when(exp, today)}: under 6 months left after the trip. "
                                     "Many countries and airlines want 6 months.", passport.id))
-            for kind in _REENTRY:
+            citizen = is_us_citizen(docs)
+            for kind in () if citizen else _REENTRY:
                 exp = expiry(kind)
                 if exp is not None and exp < end:
                     if kind == "us_visa":
@@ -133,7 +148,7 @@ def trip_check(store: RecordsStore, start: date, end: date, destination: str = "
                     issues.append(Issue(person, level, f"{KINDS[kind]} {_when(exp, today)}, before you're back. "
                                         "Coming back into the US usually needs it valid; check with your attorney.",
                                         docs[kind].id))
-            if "canada" in dest:
+            if "canada" in dest and not citizen:
                 exp = expiry("canada_visa")
                 if "canada_visa" not in docs:
                     issues.append(Issue(person, "note", "No Canada visitor visa on file: check whether you need one or an eTA."))
@@ -148,7 +163,7 @@ def trip_check(store: RecordsStore, start: date, end: date, destination: str = "
             elif not valid:
                 issues.append(Issue(person, "warning", "Every ID on file expires before the trip ends."))
         exp = expiry("i94")
-        if exp is not None and exp < end:
+        if exp is not None and exp < end and not is_us_citizen(docs):
             issues.append(Issue(person, "warning", f"I-94 (authorized stay) {_when(exp, today)}, before the trip ends. "
                                 "Check your status dates with your attorney.", docs["i94"].id))
         exp = expiry("drivers_license")
@@ -165,6 +180,9 @@ def travel_windows(store: RecordsStore, today: date) -> Dict[str, dict]:
     out: Dict[str, dict] = {}
     for person in sorted({d.whose for d in store.documents()}):
         docs = _latest(store.documents(person))
+        citizen = is_us_citizen(docs)
+        if citizen:  # only the US passport limits a US citizen (OCI and other cards don't expire it)
+            docs = {k: v for k, v in docs.items() if k == "passport"}
         limits = []
         if "passport" in docs and docs["passport"].expires_on():
             limits.append((months_before(docs["passport"].expires_on(), 6), "passport (6 months' validity)"))
@@ -175,10 +193,12 @@ def travel_windows(store: RecordsStore, today: date) -> Dict[str, dict]:
             out[person] = {"international_until": None, "limited_by": "no passport on file", "ok_now": False}
             continue
         if not limits:
-            out[person] = {"international_until": None, "limited_by": "no expiry dates on file", "ok_now": True}
+            out[person] = {"international_until": None, "limited_by": "no expiry dates on file", "ok_now": True,
+                           **({"us_citizen": True} if citizen else {})}
             continue
         until, by = min(limits)
-        out[person] = {"international_until": until.isoformat(), "limited_by": by, "ok_now": until > today}
+        out[person] = {"international_until": until.isoformat(), "limited_by": by, "ok_now": until > today,
+                       **({"us_citizen": True} if citizen else {})}
         # Canada (and Mexico): an expired US visa stamp doesn't stop a trip of
         # 30 days or less when the I-94 is on file (automatic visa revalidation).
         near = [(d, b) for d, b in limits if not (b == KINDS["us_visa"] and "i94" in docs and docs["i94"].expires_on())]

@@ -13,4 +13,5 @@ advice = "Which one you need depends on your citizenship: check IRCC's entry-req
 source = "ircc-entry-requirements"
 # A weak check: these confirm the page still describes both documents. The
 # rule is curated; read the page for your citizenship.
-anchors = ["visitor visa", "electronic travel authorization"]
+anchors = [
+  "American citizens It’s recommended that you always travel with a valid passport","visitor visa", "electronic travel authorization"]

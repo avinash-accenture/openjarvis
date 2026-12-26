@@ -181,6 +181,12 @@ shield chief i485 ready birth_certificate --whose "Jordan Example"
 shield chief i485 skip prior_marriage --whose "Jordan Example"
 ```
 
+**US citizens** (anyone whose passport on file is a US passport,
+`--country USA`) never appear here: they don't file an I-485. Trip checks
+skip US visas, I-94s and Canada visas for them too (a US citizen visits
+Canada on the passport), and an OCI card counts as their visa for India.
+To leave anyone else out: `shield chief i485 not-filing --whose NAME`.
+
 The checklist wording is checked against uscis.gov like any rule. The I-693
 medical must be filed with the I-485, so it is the item to start first.
 

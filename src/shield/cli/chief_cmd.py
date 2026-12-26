@@ -181,14 +181,14 @@ def _mark(item: str, whose: str, status: str) -> None:
     from shield.chief import i485
     from shield.records.store import RecordsError, get_records
 
-    known = {i.id for i in i485.items()}
+    known = {i.id for i in i485.items()} | {i485.APPLICANT}
     if item not in known:
         raise click.ClickException(f"Unknown item {item!r}. Items: {', '.join(sorted(known))}")
     if whose != "me":  # never prompts: the name must be someone in about-me or records
         from shield.cli.records_cmd import _resolve
 
         resolved, known = _resolve(whose)
-        family = i485.people()
+        family = sorted({d.whose for d in get_records().documents()})
         match = next((p for p in family if p.casefold() == resolved.casefold()), None)
         if match is None and not known:
             raise click.ClickException(f"{whose!r} isn't in about-me or records. People: {', '.join(family)}")
@@ -197,7 +197,28 @@ def _mark(item: str, whose: str, status: str) -> None:
         get_records().set_checklist(whose, item, status)
     except RecordsError as exc:
         raise click.ClickException(str(exc)) from exc
-    click.echo(f"{item} for {whose}: {status}.")
+    if item == i485.APPLICANT:
+        click.echo(f"{whose}: " + ("left out of the I-485 checklist." if status == "not needed" else "back on the I-485 checklist."))
+    else:
+        click.echo(f"{item} for {whose}: {status}.")
+
+
+@i485_cmd.command("not-filing")
+@click.option("--whose", required=True, help="A name or alias from about-me.")
+def i485_not_filing(whose: str) -> None:
+    """Leave someone out of the I-485 checklist (US citizens are left out already)."""
+    from shield.chief.i485 import APPLICANT
+
+    _mark(APPLICANT, whose, "not needed")
+
+
+@i485_cmd.command("filing")
+@click.option("--whose", required=True, help="A name or alias from about-me.")
+def i485_filing(whose: str) -> None:
+    """Put someone back on the I-485 checklist."""
+    from shield.chief.i485 import APPLICANT
+
+    _mark(APPLICANT, whose, "todo")
 
 
 @i485_cmd.command("ready")

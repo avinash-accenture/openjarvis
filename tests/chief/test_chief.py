@@ -14,7 +14,7 @@ from shield.chief import rules as chief_rules
 from shield.chief.refresh import refresh
 
 REG = (Path(__file__).parent / "fixtures" / "ecfr_22_41_112_d.txt").read_text()
-CANADA = "<html><body><h1>Entry requirements</h1><p>You may need a visitor visa or an electronic travel authorization (eTA).</p></body></html>"
+CANADA = "<html><body><h1>Entry requirements</h1><p>You may need a visitor visa or an electronic travel authorization (eTA).</p><h3>American citizens</h3><p>It’s recommended that you always travel with a valid passport as it’s the only reliable and universally accepted travel and ID document.</p></body></html>"
 RSS = """<?xml version="1.0"?><rss><channel><title>All News</title>
 <item><title>DHS Ends Automatic Extension of Employment Authorization</title><link>https://www.uscis.gov/a</link><pubDate>Wed, 29 Oct 25 09:08:42 -0400</pubDate><description>EAD news</description></item>
 <item><title>Man Sentenced in H-1B Fraud Conspiracy</title><link>https://www.uscis.gov/b</link><pubDate>Thu, 23 Apr 26 11:58:16 -0400</pubDate><description></description></item>

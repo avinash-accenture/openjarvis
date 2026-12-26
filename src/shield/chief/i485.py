@@ -111,14 +111,23 @@ def when_lines(today: date, store: Any = None, kb: Any = None) -> List[str]:
     return lines
 
 
+APPLICANT = "_applicant"  # checklist entry: "not needed" leaves a person out of the I-485
+
+
 def people(store: Any = None) -> List[str]:
-    """Who would file: the I-140's beneficiary first, then the rest of the family in records."""
+    """Who would file: the I-140's beneficiary first, then family in records.
+    US citizens (a US passport on file) never file an I-485, and anyone
+    marked with `shield chief i485 not-filing` is left out."""
     store = store or _store()
     if store is None:
         return ["me"]
+    from shield.records.rules import us_citizens
+
     found = petitions(store)
     principal = found[0].whose if found else "me"
-    others = sorted({d.whose for d in store.documents()} - {principal})
+    marked = store.checklist()
+    skip = us_citizens(store) | {w for (w, item), s in marked.items() if item == APPLICANT and s == "not needed"}
+    others = sorted({d.whose for d in store.documents()} - {principal} - skip)
     return [principal, *others]
 
 
@@ -161,7 +170,15 @@ def checklist_lines(today: date, store: Any = None) -> List[str]:
             lines.append(f"  {mark} {r['id']}: {r['text']}{opt}{extra}")
             if r["status"] == "todo" and r["prepare"]:
                 lines.append(f"        prepare: {r['prepare']}")
-    lines.append("Mark items: shield chief i485 ready <item> [--whose NAME] (or todo / skip).")
+    store = _store()
+    if store is not None:
+        from shield.records.rules import us_citizens
+
+        citizens = sorted(us_citizens(store))
+        if citizens:
+            lines.append("Not filing (US citizen" + ("s" if len(citizens) > 1 else "") + "): " + ", ".join(_who(c) for c in citizens) + ".")
+    lines.append("Mark items: shield chief i485 ready <item> [--whose NAME] (or todo / skip). "
+                 "Leave someone out: shield chief i485 not-filing --whose NAME.")
     lines.append(f"From the USCIS checklist (informational; the form instructions are the full requirement). {chief_rules.status_line('us.i485_checklist')}")
     return lines
 

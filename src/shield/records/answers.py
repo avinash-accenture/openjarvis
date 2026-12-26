@@ -429,7 +429,9 @@ def _near_windows(ask: Ask, store: RecordsStore, today: date, place: str) -> str
             line += (f" {whose} US visa stamp " + ("has expired" if date.fromisoformat(w["international_until"]) <= today
                                                     else f"expires {_fmt(date.fromisoformat(w['international_until']))}")
                      + ", but automatic visa revalidation lets " + ("you" if person == "me" else "them") + " come back on it.")
-        if place == "canada" and not w.get("canada_visa_on_file"):
+        if place == "canada" and w.get("us_citizen"):
+            line += " US citizen: no Canada visa or eTA, just the passport."
+        elif place == "canada" and not w.get("canada_visa_on_file"):
             line += " No Canada visitor visa on file: check whether " + ("you need" if person == "me" else "they need") + " one (it depends on citizenship)."
         lines.append(line)
     if not ask.whose and len(ends) > 1:
@@ -486,6 +488,17 @@ def _windows(ask: Ask, store: RecordsStore, today: date) -> str:
     return "\n".join(lines)
 
 
+def _oci_note(dest: str, people: List[str], store: RecordsStore) -> str:
+    """India: an OCI card is a lifelong visa for its holder."""
+    if "india" not in (dest or ""):
+        return ""
+    oci = [p for p in people if any(d.kind == "oci" for d in store.documents(p))]
+    if not oci:
+        return ""
+    return ("OCI card on file for " + ", ".join(_who(p) for p in oci) + ": it works as a lifelong visa for India; "
+            "carry it with the passport.")
+
+
 def _trip(ask: Ask, store: RecordsStore, today: date) -> str:
     from shield.records.rules import trip_check
 
@@ -510,7 +523,8 @@ def _trip(ask: Ask, store: RecordsStore, today: date) -> str:
         head += f", checked as a trip of up to 30 days ({_fmt(ask.start)} to {_fmt(end)})"
     if not issues:
         names = ", ".join(_who(p) for p in people)
-        return f"{head}: the documents on file look fine for {names}."
+        oci = _oci_note(dest, people, store)
+        return f"{head}: the documents on file look fine for {names}." + (f"\n{oci}" if oci else "")
     lines = [f"{head}:"]
     order = {"blocker": "Blocker", "warning": "Check", "note": "Note"}
     grouped: Dict[tuple, List[str]] = {}
@@ -531,6 +545,8 @@ def _trip(ask: Ask, store: RecordsStore, today: date) -> str:
         from shield.chief import rules as chief_rules
 
         lines.append("Entering Canada: " + chief_rules.get("canada.visitor").advice + " " + chief_rules.status_line("canada.visitor"))
+    elif _oci_note(dest, people, store):
+        lines.append(_oci_note(dest, people, store))
     elif dest not in ("abroad", "us"):
         lines.append(f"Entry rules for {dest.title()} (visas, eTA) aren't in records; check before booking.")
     return "\n".join(lines)
