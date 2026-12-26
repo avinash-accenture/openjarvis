@@ -69,7 +69,8 @@ def _whose(given) -> str:  # noqa: ANN001
 
 
 def _row(d) -> str:  # noqa: ANN001
-    extra = " ".join(x for x in (d.country, f"issued {d.issued}" if d.issued else "") if x)
+    extra = " ".join(x for x in (d.category, f"priority date {d.priority_date}" if d.priority_date else "", d.country,
+                                 f"issued {d.issued}" if d.issued else "") if x)
     marks = " ".join(x for x in ("number on file" if d.has_number else "", "notes" if d.has_notes else "") if x)
     return f"  #{d.id:<3} {d.name:<34} {d.whose:<14} {('expires ' + d.expires) if d.expires else 'no expiry':<19} {extra}  {marks}".rstrip()
 
@@ -88,9 +89,14 @@ def records() -> None:
 @click.option("--expires", default="", help="Expiry date, YYYY-MM-DD.")
 @click.option("--remind", default="6,3,1", show_default=True, help="Months before expiry to remind you.")
 @click.option("--no-number", is_flag=True, help="Don't ask for the document number.")
-def add_cmd(kind, whose, country, label, issued, expires, remind, no_number) -> None:  # noqa: ANN001
+@click.option("--priority-date", default="", help="I-140: the priority date, YYYY-MM-DD (on the I-797 approval notice).")
+@click.option("--category", default="", help="I-140: EB-1, EB-2 or EB-3.")
+def add_cmd(kind, whose, country, label, issued, expires, remind, no_number, priority_date, category) -> None:  # noqa: ANN001
     """Add a document. KIND: passport, us_visa, i94, i797, ead, green_card, canada_visa,
-    eta, drivers_license, state_id, global_entry, oci, other.
+    eta, drivers_license, state_id, global_entry, oci, i140, i485, other.
+
+    I-140: --priority-date, --category (EB-2...), --country = country of
+    chargeability (usually your country of birth), --issued = approval date.
 
     The number is asked for with hidden typing (not as an option, so it
     never lands in your shell history), then encrypted."""
@@ -106,14 +112,19 @@ def add_cmd(kind, whose, country, label, issued, expires, remind, no_number) -> 
                                   + (f" (expires {same[0].expires})" if same[0].expires else "")
                                   + ". Add another one?", default=False):
         raise click.ClickException(f"Nothing added. To update it: shield records edit {same[0].id} expires=YYYY-MM-DD")
-    if not expires:
+    if kind == "i140":
+        priority_date = priority_date or click.prompt("Priority date (YYYY-MM-DD)", default="", show_default=False)
+        category = category or click.prompt("Category (EB-1, EB-2 or EB-3)", default="", show_default=False)
+        country = country or click.prompt("Country of chargeability (usually country of birth)", default="", show_default=False)
+    if not expires and kind not in ("i140", "i485"):
         expires = click.prompt("Expiry date (YYYY-MM-DD, Enter if none)", default="", show_default=False)
-    number = "" if no_number else click.prompt("Document number (hidden, Enter to skip)", default="",
+    number = "" if no_number else click.prompt("Receipt number (hidden, Enter to skip)" if kind in ("i140", "i485")
+                                               else "Document number (hidden, Enter to skip)", default="",
                                                hide_input=True, show_default=False)
     notes = click.prompt("Notes (hidden, encrypted; Enter to skip)", default="", hide_input=True, show_default=False)
     try:
         doc = _store().add(kind, whose=whose, country=country, label=label, issued=issued, expires=expires,
-                           number=number, notes=notes, remind=remind)
+                           number=number, notes=notes, remind=remind, priority_date=priority_date, category=category)
     except RecordsError as exc:
         _fail(exc)
     click.echo(f"Added #{doc.id}: {doc.name} for {doc.whose}" + (f", expires {doc.expires}" if doc.expires else "") +

@@ -223,6 +223,14 @@ def _about_area(q: str, today: date) -> Optional[Route]:
     return Route("about.area", {"area": found[0]}) if found else None
 
 
+def _i485_ask(q: str, today: date) -> bool:
+    from shield.chief import i485
+
+    t = (q or "").strip()
+    return bool(t) and len(t) <= 250 and not i485._ELSEWHERE.search(t) and bool(i485._TOPIC.search(t)) and bool(
+        i485._DOCS.search(t) or i485._WHEN.search(t))
+
+
 def _immigration(q: str) -> bool:
     from shield.chief.vocab import is_immigration
 
@@ -297,6 +305,7 @@ def classify(
         lambda: _safe(_about_change, q, today),
         lambda: _memory(q),
         lambda: _notes(q),
+        lambda: Route("chief.i485") if _safe(_i485_ask, q, today) else None,
         lambda: Route("chief.news") if _safe(_news_ask, q) else None,
         lambda: _safe(_records, q, today),
         lambda: _safe(_about_area, q, today),

@@ -33,6 +33,47 @@ title_number = 8
 section = "214.2"
 
 [[source]]
+id = "ecfr-8-214.1"
+title = "8 CFR 214.1: Requirements for admission, extension, and maintenance of status (grace period in (l)(2))"
+publisher = "U.S. Department of Homeland Security (eCFR)"
+kind = "ecfr"
+url = "https://www.ecfr.gov/current/title-8/chapter-I/subchapter-B/part-214/subpart-A/section-214.1"
+title_number = 8
+section = "214.1"
+
+[[source]]
+id = "ecfr-8-245.1"
+title = "8 CFR 245.1: Eligibility for adjustment of status (visa availability in (g))"
+publisher = "U.S. Department of Homeland Security (eCFR)"
+kind = "ecfr"
+url = "https://www.ecfr.gov/current/title-8/chapter-I/subchapter-B/part-245/section-245.1"
+title_number = 8
+section = "245.1"
+
+[[source]]
+id = "ecfr-8-245.25"
+title = "8 CFR 245.25: Approved employment-based petitions; job portability under INA 204(j)"
+publisher = "U.S. Department of Homeland Security (eCFR)"
+kind = "ecfr"
+url = "https://www.ecfr.gov/current/title-8/chapter-I/subchapter-B/part-245/section-245.25"
+title_number = 8
+section = "245.25"
+
+[[source]]
+id = "uscis-i485-checklist"
+title = "Checklist of Required Initial Evidence for Form I-485"
+publisher = "USCIS"
+kind = "page"
+url = "https://www.uscis.gov/forms/filing-guidance/checklist-of-required-initial-evidence-for-form-i-485-for-informational-purposes-only"
+
+[[source]]
+id = "uscis-filing-charts"
+title = "Adjustment of Status Filing Charts from the Visa Bulletin"
+publisher = "USCIS"
+kind = "filing_charts"
+url = "https://www.uscis.gov/green-card/green-card-processes-and-procedures/visa-availability-priority-dates/adjustment-of-status-filing-charts-from-the-visa-bulletin"
+
+[[source]]
 id = "ircc-entry-requirements"
 title = "Entry requirements by country or territory"
 publisher = "Immigration, Refugees and Citizenship Canada"

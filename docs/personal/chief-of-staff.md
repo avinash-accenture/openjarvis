@@ -77,6 +77,8 @@ enforcement stories skipped; the ones matching your documents first).
 | "Can we go to Mexico over spring break?" | Trip check, as a trip of up to 30 days in that window |
 | "Until when can we travel abroad?" | Records; points to Canada/Mexico if revalidation may help |
 | "Any immigration news?" | Official updates collected on this Mac that match your documents |
+| "Is my priority date current?" / "When can I file my I-485?" | Your I-140 in records + the chart USCIS designates this month and next |
+| "What documents do I need for the I-485?" | The USCIS checklist for you and each family member, ticked from records |
 
 Example (placeholders): both US visa stamps expired, I-94s valid to Sep 30,
 2027, Canada visitor visas valid:
@@ -93,6 +95,11 @@ Example (placeholders): both US visa stamps expired, I-94s valid to Sep 30,
 | Automatic visa revalidation | 22 CFR 41.112(d) | "does revalidation apply…", visa stamp + Canada/Mexico |
 | H-4 spouse EAD, category (c)(26) | 8 CFR 274a.12(c)(26), 214.2(h)(9)(iv) | H-4 + EAD / work permit |
 | Visiting Canada: visitor visa or eTA | IRCC entry requirements | Canada + visitor visa / eTA |
+| H-1B grace period (up to 60 days) | 8 CFR 214.1(l)(2) | grace period, laid off / lost my job |
+| H-1B portability (changing employers) | 8 CFR 214.2(h)(2)(i)(H) | H-1B + change jobs / transfer / portability |
+| Green card job portability (AC21, Supplement J) | 8 CFR 245.25 | I-485 + change jobs / portability, Supplement J |
+| When you can file the I-485 | 8 CFR 245.1(g), USCIS filing charts page | priority date, Visa Bulletin, dates for filing |
+| I-485 initial evidence | USCIS I-485 checklist page | used by `shield chief i485` |
 
 H-4 EAD: H-4 status alone doesn't allow work. The H-4 spouse of an H-1B
 worker may get an EAD only if the H-1B spouse has an approved I-140, or H-1B
@@ -135,6 +142,9 @@ booking.
 | eCFR, 22 CFR 41.112 | Automatic visa revalidation (the regulation itself) |
 | eCFR, 8 CFR 274a.12 and 214.2 | H-4 EAD (long sections are learned around the cited wording) |
 | IRCC entry requirements (canada.ca) | Visitor visa or eTA for Canada |
+| eCFR, 8 CFR 214.1, 245.1, 245.25 | Grace period, visa availability, green card job portability |
+| USCIS I-485 checklist | The document list for `shield chief i485` |
+| USCIS "Adjustment of Status Filing Charts" and its monthly chart pages | Which chart applies, and the employment-based cutoffs |
 | USCIS news (RSS) | News |
 | Federal Register (DHS, USCIS, CBP, State) | Rules and notices |
 
@@ -142,6 +152,37 @@ They are read through the network gate as the destination **official
 sources**; only public pages are fetched, with no cookies and nothing about
 you. Which news matches is decided on the Mac, from the kinds of documents on
 file (H-1B, I-94, EAD…). Court and enforcement stories are skipped.
+
+## Green card filing (I-485)
+
+Your I-140 lives in records like any other document, with two extra
+fields: the **priority date** and the **category** (EB-1/2/3). The country
+of chargeability (usually your country of birth) goes in `--country`; the
+receipt number is asked for hidden and encrypted.
+
+```
+shield records add i140 --whose me --category EB-2 --priority-date 2014-06-01 --country India --issued 2016-02-01
+```
+
+Every daily refresh reads USCIS's filing charts page: for this month and
+next, which chart employment-based applicants must use (Dates for Filing or
+Final Action Dates), then USCIS's copy of that chart. Your priority date must
+be **earlier** than the cutoff for your category and country ("C" means
+current). The first time it is, one notification says a filing window may be
+open, without any detail on the lock screen.
+
+`shield chief i485` shows both: where your date stands, and the USCIS
+initial-evidence checklist for you and each family member in records. Items
+are ticked from records (passport, I-94, I-140) or by you:
+
+```
+shield chief i485 ready medical
+shield chief i485 ready birth_certificate --whose "Jordan Example"
+shield chief i485 skip prior_marriage --whose "Jordan Example"
+```
+
+The checklist wording is checked against uscis.gov like any rule. The I-693
+medical must be filed with the I-485, so it is the item to start first.
 
 ## Commands
 
@@ -154,6 +195,7 @@ uv run shield chief refresh   # read the sources now, check rules, collect news
 uv run shield chief rules     # each rule, its sources, and its status
 uv run shield chief sources   # when each source was last read
 uv run shield chief news      # updates matching your documents (--all for everything)
+uv run shield chief i485      # green card filing: priority date vs the chart, and the document checklist
 ```
 
 The daily refresh runs from SHIELD's background loop when records exist,

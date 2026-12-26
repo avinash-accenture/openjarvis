@@ -1,0 +1,29 @@
+id = "us.i485_when"
+title = "When you can file the I-485 (visa availability)"
+short = "file when your priority date is earlier than the cutoff in the chart USCIS designates that month"
+jurisdiction = "US"
+match = [["priority date"], ["I-485", "visa bulletin"], ["adjustment of status", "visa bulletin"], ["dates for filing"], ["final action date"]]
+conditions = [
+  "an immigrant visa must be immediately available when you file",
+  "it's available if your priority date is earlier than the date for your category and country in the Visa Bulletin, or the category is 'C' (current)",
+  "each month USCIS says which chart to use: Dates for Filing or Final Action Dates",
+  "your priority date and category are on your I-140 approval notice (I-797)",
+  "your country of chargeability is usually your country of birth",
+]
+advice = "Prepare documents (especially the medical exam) ahead, so you can file in the first days of the month your date opens."
+
+[[citations]]
+source = "ecfr-8-245.1"
+# Copied from 8 CFR 245.1(g) (eCFR, up to date as of 2026-12-22).
+anchors = [
+  "unless an immigrant visa is immediately available to him or her at the time the application is filed",
+  "the current Department of State Bureau of Consular Affairs Visa Bulletin will be consulted",
+  "if the applicant has a priority date on the waiting list which is earlier than the date shown in the Bulletin (or the Bulletin shows that numbers for visa applicants in his or her category are current)",
+]
+
+[[citations]]
+source = "uscis-filing-charts"
+anchors = [
+  "you must use the Final Action Dates chart to determine when you may file your adjustment of status application",
+  "if a particular immigrant visa category is “current” on the Final Action Dates chart or the cutoff date on the Final Action Dates chart is later than the date on the Dates for Filing chart",
+]

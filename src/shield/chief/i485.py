@@ -1,0 +1,213 @@
+# ruff: noqa: E501
+"""Getting ready for the I-485 (employment-based green card application).
+
+- **When**: your I-140's priority date, category and country of
+  chargeability (from records) against the Visa Bulletin chart USCIS
+  designates this month and next (``bulletin.py``).
+- **What**: the USCIS initial-evidence checklist (``rules/us_i485_checklist.toml``,
+  checked word for word against uscis.gov), for you and each family member,
+  marked ready from records (passport, I-94, I-140...) or by you
+  (``shield chief i485 ready medical``).
+- **Alert**: one notification the first time your date is current in a
+  designated chart.
+
+Everything personal stays in records on the Mac; only public pages are read.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Dict, List, Optional
+
+from shield.chief import bulletin as bulletin_mod
+from shield.chief import rules as chief_rules
+
+logger = logging.getLogger(__name__)
+
+_WHEN = re.compile(r"\b(?:when can (?:i|we) file|file (?:my |our |the )?(?:i-?485|green card|adjustment)|priority date|visa bulletin|"
+                   r"dates? for filing|final action|(?:is|are) (?:my|our) (?:date|pd)|pd current)\b", re.I)
+_DOCS = re.compile(r"\b(?:documents?|checklist|paperwork|evidence|prepare|get ready|ready to file|what do (?:i|we) need)\b", re.I)
+_TOPIC = re.compile(r"\b(?:i-?485|green card|adjustment of status|aos|priority date|visa bulletin)\b", re.I)
+_ELSEWHERE = re.compile(r"\b(?:e-?mails?|inbox|calendar|remind(?:er)?|note|shopping|grocery)\b", re.I)
+
+
+@dataclass
+class Item:
+    id: str
+    text: str
+    prepare: str
+    for_: str  # principal | family | everyone
+    optional: bool
+    records: List[str]
+    records_of: str
+
+
+def items() -> List[Item]:
+    rule = chief_rules.get("us.i485_checklist")
+    return [Item(i["id"], i["text"], i.get("prepare", ""), i.get("for", "everyone"), bool(i.get("optional", False)),
+                 list(i.get("records", [])), i.get("records_of", "")) for i in rule.params.get("items", [])]
+
+
+def _store():
+    from shield.records import store as records_store
+
+    return records_store.get_records() if records_store.exists() else None
+
+
+def petitions(store: Any = None) -> List[Any]:
+    """I-140s on file with a priority date (yours first)."""
+    store = store or _store()
+    if store is None:
+        return []
+    docs = [d for d in store.documents() if d.kind == "i140"]
+    return sorted(docs, key=lambda d: (d.whose != "me", d.id))
+
+
+def _who(whose: str) -> str:
+    return "You" if whose == "me" else whose
+
+
+def when_lines(today: date, store: Any = None, kb: Any = None) -> List[str]:
+    """Where the priority date stands in this month's and next month's designated chart."""
+    store = store or _store()
+    found = petitions(store)
+    if not found:
+        return ["No I-140 in records yet. Add it with its priority date:",
+                "  shield records add i140 --whose me --category EB-2 --priority-date YYYY-MM-DD --country <country of birth>"]
+    if kb is None:
+        from shield.chief.kb import exists, get_kb
+
+        kb = get_kb() if exists() else None
+    data = bulletin_mod.load(kb) if kb is not None else {}
+    lines = []
+    for doc in found:
+        if not doc.priority_date or not doc.category:
+            lines.append(f"{_who(doc.whose)}: the I-140 (#{doc.id}) needs its priority date and category: "
+                         f"shield records edit {doc.id} priority_date=YYYY-MM-DD category=EB-2")
+            continue
+        where = doc.country or "all countries"
+        head = f"{_who(doc.whose)}: {doc.category}, priority date {doc.priority_date}, chargeability {where}."
+        if not data.get("months"):
+            lines.append(head + " The Visa Bulletin hasn't been read on this Mac yet: run shield chief refresh.")
+            continue
+        lines.append(head)
+        for s in bulletin_mod.standing(data, doc.category, doc.country, doc.priority_date):
+            if s.cutoff == "C":
+                verdict = "CURRENT: you can file"
+            elif s.cutoff == "U":
+                verdict = "unavailable this month"
+            elif s.current is True:
+                verdict = f"CURRENT: cutoff {s.cutoff} is after your date, so you can file"
+            elif s.current is False:
+                verdict = f"not yet: cutoff {s.cutoff} (your date must be earlier)"
+            else:
+                verdict = "couldn't read the cutoff: check the chart"
+            lines.append(f"  {s.month}, {s.chart} chart (designated by USCIS): {verdict}.")
+        lines.append(f"  Checked {data.get('checked_at', '')}. Chart: {bulletin_mod.CHARTS_PAGE}")
+    lines.append(chief_rules.status_line("us.i485_when"))
+    return lines
+
+
+def people(store: Any = None) -> List[str]:
+    """Who would file: the I-140's beneficiary first, then the rest of the family in records."""
+    store = store or _store()
+    if store is None:
+        return ["me"]
+    found = petitions(store)
+    principal = found[0].whose if found else "me"
+    others = sorted({d.whose for d in store.documents()} - {principal})
+    return [principal, *others]
+
+
+def checklist(today: date, store: Any = None) -> List[Dict[str, Any]]:
+    """[{whose, role, id, text, prepare, status, why}] for each person who would file."""
+    store = store or _store()
+    marked = store.checklist() if store is not None else {}
+    who = people(store)
+    principal = who[0]
+    docs = store.documents() if store is not None else []
+    out = []
+    for person in who:
+        role = "principal" if person == principal else "family"
+        for item in items():
+            if item.for_ not in ("everyone", role):
+                continue
+            status, why = marked.get((person, item.id), ""), ""
+            if not status and item.records:
+                owner = principal if item.records_of == "principal" else person
+                on_file = [d for d in docs if d.whose == owner and d.kind in item.records
+                           and (d.expires_on() is None or d.expires_on() > today)]
+                if on_file:
+                    status, why = "on file", f"{on_file[0].name} #{on_file[0].id} in records"
+            out.append({"whose": person, "role": role, "id": item.id, "text": item.text, "prepare": item.prepare,
+                        "optional": item.optional, "status": status or "todo", "why": why})
+    return out
+
+
+def checklist_lines(today: date, store: Any = None) -> List[str]:
+    rows = checklist(today, store)
+    lines = []
+    for person in dict.fromkeys(r["whose"] for r in rows):
+        mine = [r for r in rows if r["whose"] == person]
+        done = sum(1 for r in mine if r["status"] in ("ready", "on file", "not needed"))
+        lines.append(f"{_who(person)} ({'principal applicant' if mine[0]['role'] == 'principal' else 'family member'}): {done} of {len(mine)} ready")
+        for r in mine:
+            mark = {"ready": "[x]", "on file": "[x]", "not needed": "[-]"}.get(r["status"], "[ ]")
+            extra = f" ({r['why']})" if r["why"] else ""
+            opt = " (if applicable)" if r["optional"] and "if applicable" not in r["text"] else ""
+            lines.append(f"  {mark} {r['id']}: {r['text']}{opt}{extra}")
+            if r["status"] == "todo" and r["prepare"]:
+                lines.append(f"        prepare: {r['prepare']}")
+    lines.append("Mark items: shield chief i485 ready <item> [--whose NAME] (or todo / skip).")
+    lines.append(f"From the USCIS checklist (informational; the form instructions are the full requirement). {chief_rules.status_line('us.i485_checklist')}")
+    return lines
+
+
+def answer(question: str, today: date) -> Optional[str]:
+    """Sam: "when can I file my I-485?", "is my priority date current?",
+    "what documents do I need for the I-485?" (no model; from records and USCIS)."""
+    q = (question or "").strip()
+    if not q or len(q) > 250 or _ELSEWHERE.search(q) or not _TOPIC.search(q):
+        return None
+    wants_docs, wants_when = bool(_DOCS.search(q)), bool(_WHEN.search(q))
+    if not wants_docs and not wants_when:
+        return None
+    parts = []
+    if wants_when or not wants_docs:
+        parts += when_lines(today)
+    if wants_docs:
+        if parts:
+            parts.append("")
+        parts += checklist_lines(today)
+    parts.append("Not legal advice: confirm with your immigration attorney.")
+    return "\n".join(parts)
+
+
+def notify_if_current(today: date, kb: Any = None) -> int:
+    """One lock-screen-safe notification the first time a designated chart opens for your date."""
+    from shield.chief.kb import get_kb
+
+    kb = kb or get_kb()
+    data = bulletin_mod.load(kb)
+    sent = 0
+    for doc in petitions():
+        if not (doc.priority_date and doc.category and data.get("months")):
+            continue
+        for s in bulletin_mod.standing(data, doc.category, doc.country, doc.priority_date):
+            key = f"i485_alert:{doc.id}:{s.month}"
+            if s.current and not kb.meta(key):
+                try:
+                    from shield.push import devices
+                    from shield.push.notify import send_all
+
+                    if devices.devices():
+                        send_all({"title": "Green card filing", "body": f"A filing window may be open in the {s.month} chart. "
+                                  "Details: shield chief i485", "url": "/", "tag": f"i485-{s.month}"}, topic="reminders", urgency="high")
+                except Exception:  # noqa: BLE001
+                    logger.debug("i485 push failed", exc_info=True)
+                kb.set_meta(key, today.isoformat())
+                sent += 1
+    return sent

@@ -59,7 +59,8 @@ def matching(question: str) -> List[Rule]:
 
     asked = {t.name.casefold() for t in vocab.topics(question)}
     return [r for r in load().values()
-            if any(group and all(str(t).casefold() in asked for t in group) for group in r.params.get("match", []))]
+            if any(group and all(str(t).casefold() in asked for t in group) for group in r.params.get("match", []))
+            and not any(str(t).casefold() in asked for t in r.params.get("exclude", []))]
 
 
 def describe(rule: Rule) -> str:

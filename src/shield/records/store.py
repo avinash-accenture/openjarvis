@@ -37,6 +37,8 @@ KINDS: Dict[str, str] = {
     "state_id": "State ID",
     "global_entry": "Global Entry / trusted traveler",
     "oci": "OCI card",
+    "i140": "I-140 immigrant petition",
+    "i485": "I-485 green card application",
     "other": "Other document",
 }
 _ALIASES = {"visa": "us_visa", "us visa": "us_visa", "i-94": "i94", "i 94": "i94", "i-797": "i797",
@@ -73,6 +75,8 @@ class Document:
     has_number: bool
     has_notes: bool
     updated: str
+    priority_date: str = ""  # I-140: the priority date
+    category: str = ""  # I-140: EB-1, EB-2 or EB-3
 
     @property
     def name(self) -> str:
@@ -110,6 +114,19 @@ def _date(value: str, what: str) -> str:
         raise RecordsError(f"{what} must be a date like 2028-03-31, not {value!r}.") from None
 
 
+def _category(value: str) -> str:
+    """EB-1, EB-2 or EB-3 ("eb2", "EB 2", "2nd" all work)."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    import re
+
+    m = re.fullmatch(r"(?i)(?:eb[\s-]?)?([1-5])(?:st|nd|rd|th)?", value)
+    if not m:
+        raise RecordsError(f"category must be EB-1, EB-2, EB-3, EB-4 or EB-5, not {value!r}.")
+    return f"EB-{m.group(1)}"
+
+
 def _remind(value: str) -> str:
     value = (value or DEFAULT_REMIND).replace(" ", "")
     try:
@@ -140,6 +157,9 @@ class RecordsStore:
                     remind TEXT NOT NULL DEFAULT '6,3,1',
                     number_enc TEXT NOT NULL DEFAULT '', notes_enc TEXT NOT NULL DEFAULT '',
                     created TEXT NOT NULL, updated TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS checklist (
+                    whose TEXT NOT NULL, item TEXT NOT NULL, status TEXT NOT NULL, updated TEXT NOT NULL,
+                    PRIMARY KEY (whose, item));
                 CREATE TABLE IF NOT EXISTS changes (
                     id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL,
                     document_id INTEGER, what TEXT NOT NULL);
@@ -147,6 +167,10 @@ class RecordsStore:
                     document_id INTEGER NOT NULL, expires TEXT NOT NULL, months INTEGER NOT NULL,
                     at TEXT NOT NULL, PRIMARY KEY (document_id, expires, months));
             """)
+            have = {r["name"] for r in self._conn.execute("PRAGMA table_info(documents)")}
+            for column in ("priority_date", "category"):  # added for I-140s; older databases get them here
+                if column not in have:
+                    self._conn.execute(f"ALTER TABLE documents ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
 
     # -- writes ---------------------------------------------------------------------------
 
@@ -155,16 +179,18 @@ class RecordsStore:
                            (datetime.now().isoformat(timespec="seconds"), action, doc_id, what))
 
     def add(self, kind: str, *, whose: str = "me", country: str = "", label: str = "", issued: str = "",
-            expires: str = "", number: str = "", notes: str = "", remind: str = "") -> Document:
+            expires: str = "", number: str = "", notes: str = "", remind: str = "", priority_date: str = "",
+            category: str = "") -> Document:
         kind = kind_of(kind)
         whose = (whose or "me").strip()
         issued, expires, remind = _date(issued, "issued"), _date(expires, "expires"), _remind(remind)
+        priority_date, category = _date(priority_date, "priority date"), _category(category)
         now = datetime.now().isoformat(timespec="seconds")
         with self._lock, self._conn:
             cur = self._conn.execute(
-                "INSERT INTO documents (kind, whose, country, label, issued, expires, remind, created, updated) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (kind, whose, country.strip(), label.strip(), issued, expires, remind, now, now))
+                "INSERT INTO documents (kind, whose, country, label, issued, expires, remind, priority_date, category, created, updated) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (kind, whose, country.strip(), label.strip(), issued, expires, remind, priority_date, category, now, now))
             doc_id = int(cur.lastrowid)
             self._conn.execute("UPDATE documents SET number_enc = ?, notes_enc = ? WHERE id = ?",
                                (crypto.encrypt(self.dir, number.strip(), f"number:{doc_id}"),
@@ -172,7 +198,7 @@ class RecordsStore:
             self._log("add", doc_id, f"{KINDS[kind]} for {whose}")
         return self.get(doc_id)
 
-    _FIELDS = ("kind", "whose", "country", "label", "issued", "expires", "remind", "number", "notes")
+    _FIELDS = ("kind", "whose", "country", "label", "issued", "expires", "remind", "number", "notes", "priority_date", "category")
 
     def update(self, doc_id: int, **changes: str) -> Document:
         current = self.get(doc_id)
@@ -183,8 +209,10 @@ class RecordsStore:
         for field, value in changes.items():
             if field == "kind":
                 value = kind_of(value)
-            elif field in ("issued", "expires"):
-                value = _date(value, field)
+            elif field in ("issued", "expires", "priority_date"):
+                value = _date(value, field.replace("_", " "))
+            elif field == "category":
+                value = _category(value)
             elif field == "remind":
                 value = _remind(value)
             elif field in ("number", "notes"):
@@ -218,7 +246,7 @@ class RecordsStore:
     def _doc(row: sqlite3.Row) -> Document:
         return Document(row["id"], row["kind"], row["whose"], row["country"], row["label"], row["issued"],
                         row["expires"], row["remind"], bool(row["number_enc"]), bool(row["notes_enc"]),
-                        row["updated"])
+                        row["updated"], row["priority_date"], row["category"])
 
     def get(self, doc_id: int) -> Document:
         row = self._conn.execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
@@ -250,6 +278,20 @@ class RecordsStore:
             except Exception:  # noqa: BLE001 - a bad row must not stop masking the rest
                 continue
         return [n for n in out if len(n) >= 4]
+
+    # -- the I-485 checklist (what's ready, per person) -------------------------------------
+
+    def checklist(self, whose: str = "") -> Dict[tuple, str]:
+        rows = self._conn.execute("SELECT whose, item, status FROM checklist").fetchall()
+        return {(r["whose"], r["item"]): r["status"] for r in rows if not whose or r["whose"].casefold() == whose.casefold()}
+
+    def set_checklist(self, whose: str, item: str, status: str) -> None:
+        if status not in ("ready", "todo", "not needed"):
+            raise RecordsError("status is ready, todo or not needed.")
+        with self._lock, self._conn:
+            self._conn.execute("INSERT OR REPLACE INTO checklist (whose, item, status, updated) VALUES (?, ?, ?, ?)",
+                               (whose, item, status, datetime.now().isoformat(timespec="seconds")))
+            self._log("checklist", None, f"{item} for {whose}: {status}")
 
     def changes(self, limit: int = 50) -> List[sqlite3.Row]:
         return self._conn.execute("SELECT * FROM changes ORDER BY id DESC LIMIT ?", (limit,)).fetchall()

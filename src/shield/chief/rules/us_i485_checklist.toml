@@ -1,0 +1,126 @@
+id = "us.i485_checklist"
+title = "I-485 initial evidence (employment-based)"
+short = "what to file with an employment-based I-485, from the USCIS checklist"
+jurisdiction = "US"
+match = []  # answered by the I-485 tracker (shield chief i485), not as a rule summary
+conditions = [
+  "the items below, for the principal applicant and for each family member filing with them",
+]
+advice = "USCIS's checklist is informational: the form instructions (uscis.gov/i-485) are the full requirement."
+
+# Each item: who it's for (principal, family, everyone), what to prepare
+# ahead, and the records kinds that show it's on hand.
+[[items]]
+id = "photos"
+for = "everyone"
+text = "Two passport-style photographs"
+prepare = "Take them within the 30 days before filing."
+
+[[items]]
+id = "photo_id"
+for = "everyone"
+text = "A copy of a government-issued identity document with photograph"
+prepare = "Passport bio page; renew it first if it expires within a year."
+records = ["passport"]
+
+[[items]]
+id = "birth_certificate"
+for = "everyone"
+text = "A copy of your birth certificate"
+prepare = "Order a long-form copy now; if unavailable, get proof of non-availability and two birth affidavits. Foreign-language documents need a certified English translation."
+
+[[items]]
+id = "admission"
+for = "everyone"
+text = "Inspection and admission, or inspection and parole documentation"
+prepare = "Latest I-94 printout, plus passport pages with the visa and entry stamps."
+records = ["i94"]
+
+[[items]]
+id = "immigrant_category"
+for = "principal"
+text = "Documentation of immigrant category, such as a copy of the approval or receipt notice (Form I-797, Notice of Action), for the immigrant petition"
+prepare = "I-140 approval notice (I-797)."
+records = ["i140"]
+
+[[items]]
+id = "status_history"
+for = "everyone"
+text = "Evidence you continuously maintained a lawful status since arriving in the United States"
+prepare = "Every I-797 and I-94 since your first entry, recent pay stubs and W-2s; note any gaps for your attorney."
+records = ["i797"]
+
+[[items]]
+id = "supplement_j"
+for = "principal"
+text = "Confirmation of job offer or request for portability (Form I-485 Supplement J)"
+prepare = "Ask your employer early: they sign it. A recent employment verification letter helps too."
+
+[[items]]
+id = "medical"
+for = "everyone"
+text = "Form I-693, Report of Immigration Medical Examination and Vaccination Record"
+prepare = "Must be filed with the I-485. Book a USCIS civil surgeon and gather vaccination records now."
+
+[[items]]
+id = "police_records"
+for = "everyone"
+text = "Certified police and court records of all criminal charges, arrests, or convictions regardless of final disposition (if applicable)"
+prepare = "Only if any apply."
+optional = true
+
+[[items]]
+id = "j1"
+for = "everyone"
+text = "Documentation of past or present J-1 and J-2 nonimmigrant status (if applicable)"
+prepare = "Only if you were ever on J-1/J-2: proof of the 2-year home residence rule being met or waived."
+optional = true
+
+[[items]]
+id = "marriage_certificate"
+for = "family"
+text = "A copy of your marriage certificate to the principal applicant or proof of relationship as a child to the principal applicant"
+prepare = "Spouse: marriage certificate (with certified translation if needed). Children: birth certificates naming the parent."
+
+[[items]]
+id = "prior_marriage"
+for = "family"
+text = "Evidence you terminated your previous marriage (if applicable)"
+prepare = "Only if either spouse was married before: divorce decree or death certificate."
+optional = true
+
+[[items]]
+id = "principal_category"
+for = "family"
+text = "Documentation of the principal applicant’s immigrant category"
+prepare = "A copy of the principal's I-140 approval notice."
+records_of = "principal"
+records = ["i140"]
+
+[[items]]
+id = "translations"
+for = "everyone"
+text = "A full English translation, with the translator's certification, of any foreign-language document"
+prepare = "For every foreign-language document."
+optional = true
+
+[[citations]]
+source = "uscis-i485-checklist"
+# Each item's wording, as on the USCIS checklist page (reviewed 07/08/2025).
+anchors = [
+  "Two passport-style photographs",
+  "A copy of a government-issued identity document with photograph",
+  "A copy of your birth certificate",
+  "Inspection and admission, or inspection and parole documentation",
+  "Documentation of immigrant category, such as a copy of the approval or receipt notice (Form I-797, Notice of Action), for the immigrant petition",
+  "Evidence you continuously maintained a lawful status since arriving in the United States",
+  "Confirmation of job offer or request for portability (on Form I-485 Supplement J",
+  "Form I-693, Report of Immigration Medical Examination and Vaccination Record",
+  "If you are required to submit a Form I-693 or a partial Form I-693, you must submit it with your Form I-485",
+  "Certified police and court records of all criminal charges, arrests, or convictions regardless of final disposition (if applicable)",
+  "Documentation of past or present J-1 and J-2 nonimmigrant status (if applicable)",
+  "A copy of your marriage certificate to the principal applicant or proof of relationship as a child to the principal applicant",
+  "Evidence you terminated your previous marriage (if applicable)",
+  "Documentation of the principal applicant’s immigrant category",
+  "you must include a full English translation along with a certification from the translator",
+]

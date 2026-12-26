@@ -1,0 +1,24 @@
+id = "us.i485_portability"
+title = "Green card job portability (AC21, INA 204(j), Supplement J)"
+short = "changing jobs while your I-485 is pending, without a new I-140"
+jurisdiction = "US"
+match = [["I-485", "portability"], ["supplement j"], ["I-485", "h-1b transfer"], ["ac21", "portability"]]
+conditions = [
+  "your I-485 has been pending 180 days or more",
+  "the I-140 is approved (or was approvable and is approved later) and its approval hasn't been revoked",
+  "the new job (new employer, same employer, or self-employment) is in the same or a similar occupational classification",
+  "you tell USCIS on Form I-485 Supplement J, with supporting evidence, if USCIS asks or you choose to",
+  "you and the employer intend for you to work in that job once you're a permanent resident",
+]
+advice = "Before 180 days, a job change usually needs a new PERM and I-140. Have your attorney compare the job duties before you move."
+
+[[citations]]
+source = "ecfr-8-245.25"
+# Copied from 8 CFR 245.25(a) and (b) (eCFR, up to date as of 2026-12-22).
+anchors = [
+  "on Form I-485 Supplement J, with any supporting material and credible documentary evidence",
+  "in the same or a similar occupational classification as the employment offered under the qualifying petition",
+  "The alien's application to adjust status based on a qualifying petition has been pending for 180 days or more",
+  "The approval of the qualifying petition has not been revoked",
+  "means an occupation that shares essential qualities or has a marked resemblance or likeness with the occupation",
+]

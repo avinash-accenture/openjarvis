@@ -1,0 +1,24 @@
+id = "us.h1b_grace"
+title = "Grace period after an H-1B job ends"
+short = "up to 60 days in status after H-1B employment ends"
+jurisdiction = "US"
+match = [["grace period"], ["layoff"]]
+conditions = [
+  "up to 60 consecutive days, or until the end of the authorized stay (I-94), whichever is shorter",
+  "once during each authorized validity period",
+  "no work during the grace period unless another rule authorizes it",
+  "dependents (H-4) are covered too",
+  "DHS may shorten or eliminate it at its discretion",
+  "in that time: a new employer files an H-1B petition (portability), or file a change or extension of status, or leave the US",
+]
+advice = "Count from the last day of employment and keep proof of it. Talk to your attorney as soon as you know the end date."
+
+[[citations]]
+source = "ecfr-8-214.1"
+# Copied from 8 CFR 214.1(l)(2) (eCFR, up to date as of 2026-12-22).
+anchors = [
+  "shall not be considered to have failed to maintain nonimmigrant status solely on the basis of a cessation of the employment on which the alien's classification was based",
+  "for up to 60 consecutive days or until the end of the authorized validity period, whichever is shorter, once during each authorized validity period",
+  "DHS may eliminate or shorten this 60-day period as a matter of discretion",
+  "the alien may not work during such a period",
+]

@@ -41,6 +41,9 @@ CONCEPTS = [
     "eta", "esta", "visa waiver program", "visa bond", "visa integrity fee", "public charge", "layoff", "portability",
     "ac21", "labor certification", "perm", "prevailing wage", "specialty occupation", "dependent spouse", "h-4 ead",
     "opt", "stem opt", "cpt", "sevis", "naturalization", "citizenship", "asylum", "parole", "tps",
+    "laid off", "lose my job", "lost my job", "h-1b transfer", "change employers", "change jobs", "switch jobs",
+    "new employer", "supplement j", "job portability", "dates for filing", "final action date", "final action dates",
+    "documents", "checklist", "medical exam", "civil surgeon", "birth certificate", "marriage certificate",
     "admission period", "period of admission", "authorized stay", "overstay", "unlawful presence", "passport validity",
     "six-month rule", "contiguous territory", "adjacent islands", "third-country national", "visa appointment",
     "nonimmigrant visa", "immigrant visa", "dual intent", "filing fee", "fee rule", "fees", "fee", "processing times",
@@ -55,7 +58,8 @@ COUNTRIES = [
 _WORDS = re.compile(r"\b(" + "|".join(sorted((re.escape(w) for w in CONCEPTS + COUNTRIES + list(AGENCIES)), key=len, reverse=True)) + r")\b", re.I)
 _SIGNAL = re.compile(r"\b(?:visas?|immigration|immigrant|nonimmigrant|uscis|green card|i-?94|i-?797|h-?1b|h-?4|ead|"
                      r"work permit|status|petition|consulate|embassy|port of entry|border|stamp(?:ing)?|re-?entry|"
-                     r"citizenship|naturali[sz]ation|eta|esta|revalidation|asylum|parole)\b", re.I)
+                     r"citizenship|naturali[sz]ation|eta|esta|revalidation|asylum|parole|priority date|i-?485|i-?140|"
+                     r"visa bulletin|grace period|laid off|layoff|adjustment of status)\b", re.I)
 _COUNTRY_NAME = {"uk": "United Kingdom", "uae": "United Arab Emirates", "korea": "South Korea"}
 
 
@@ -69,7 +73,11 @@ def _concept(word: str) -> str:
     w = word.casefold()
     return {"re-entry permit": "reentry permit", "work permit": "employment authorization", "visa stamping": "visa stamp",
             "eta": "electronic travel authorization", "period of admission": "admission period",
-            "ead": "employment authorization", "work authorization": "employment authorization",
+            "ead": "employment authorization",
+            "laid off": "layoff", "lose my job": "layoff", "lost my job": "layoff",
+            "change employers": "h-1b transfer", "change jobs": "h-1b transfer", "switch jobs": "h-1b transfer",
+            "new employer": "h-1b transfer", "job portability": "portability", "final action dates": "final action date",
+            "checklist": "documents", "civil surgeon": "medical exam", "work authorization": "employment authorization",
             "visa revalidation": "automatic visa revalidation", "revalidation": "automatic visa revalidation", "fee": "fees", "filing fee": "fees", "fee rule": "fees"}.get(w, w)
 
 

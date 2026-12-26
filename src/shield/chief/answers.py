@@ -8,7 +8,7 @@ import re
 from typing import Optional
 
 _TOPIC = r"(?:immigration|visas?|uscis|h-?1b|h-?4|ead|work permit|green cards?|i-?94|travel rules?|official|federal register|cbp|dhs)"
-_NEWS = r"(?:news|updates?|changes?|announcements?|anything new|what's new|whats new)"
+_NEWS = r"(?:news|updates?|changes|changed|announcements?|anything new|what's new|whats new)"
 NEWS_ASK = re.compile(rf"\b{_NEWS}\b.*\b{_TOPIC}\b|\b{_TOPIC}\b.*\b{_NEWS}\b", re.I)
 _ELSEWHERE = re.compile(r"\b(?:e-?mails?|inbox|messages?|calendar|remind|note)\b", re.I)
 

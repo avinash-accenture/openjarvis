@@ -1,0 +1,25 @@
+id = "us.h1b_portability"
+title = "H-1B portability (changing employers)"
+short = "starting work for a new H-1B employer once its petition is filed"
+jurisdiction = "US"
+match = [["h-1b transfer"], ["H-1B", "portability"]]
+exclude = ["I-485", "supplement j", "green card", "adjustment of status"]  # that's green card job portability
+conditions = [
+  "you were lawfully admitted in, or given, H-1B status",
+  "the new employer files a nonfrivolous H-1B petition for you before your authorized stay (I-94) ends",
+  "you haven't worked without authorization since your last admission",
+  "you can start on the filing date or the requested start date, whichever is later",
+  "this permission ends when USCIS decides that petition",
+]
+advice = "Don't start until the petition is filed (keep the receipt). If it's denied, you must stop working. Confirm timing with your attorney."
+
+[[citations]]
+source = "ecfr-8-214.2"
+# Copied from 8 CFR 214.2(h)(2)(i)(H) (eCFR, up to date as of 2026-12-22).
+anchors = [
+  "An eligible H-1B nonimmigrant is authorized to start concurrent or new employment under section 214(n) of the Act upon the filing",
+  "of a nonfrivolous H-1B petition on behalf of such alien, or as of the requested start date, whichever is later",
+  "before the H-1B nonimmigrant's period of stay authorized by the Secretary of Homeland Security expires",
+  "Who has not been employed without authorization in the United States from the time of last admission through the filing of the petition for new employment",
+  "automatically ceases upon the adjudication of the H-1B petition",
+]

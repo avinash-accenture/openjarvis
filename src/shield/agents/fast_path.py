@@ -1220,6 +1220,14 @@ def answer(
     if noted is not None:
         return noted
     try:
+        from shield.chief.i485 import answer as green_card
+
+        filing = green_card(q, today)
+    except Exception:  # noqa: BLE001 - never break answering
+        filing = None
+    if filing is not None:
+        return FastAnswer(filing, "chief")
+    try:
         from shield.chief.answers import answer as official_news
 
         news = official_news(q)

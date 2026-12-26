@@ -180,6 +180,13 @@ def refresh(kb: Optional[KB] = None, get: Optional[Fetcher] = None, on_file: Opt
         try:
             if source["kind"] == "ecfr":
                 text = _ecfr_text(source, get)
+            elif source["kind"] == "filing_charts":
+                from shield.chief import bulletin
+
+                data = bulletin.read(get)
+                text = data.pop("page_text", "")
+                if data.get("months"):
+                    bulletin.save(kb, data)
             elif source["kind"] == "page":
                 status, body = get(source["url"])
                 if status != 200 or not body:
@@ -344,6 +351,11 @@ def daily() -> None:
         try:
             refresh()
             notify_news()
+            from datetime import date
+
+            from shield.chief.i485 import notify_if_current
+
+            notify_if_current(date.today())
         except Exception:  # noqa: BLE001
             logger.exception("Official sources refresh failed")
 

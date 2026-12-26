@@ -158,3 +158,67 @@ def learn_cmd(url: str) -> None:
         raise click.ClickException("Only official pages (https) on: " + ", ".join(search.HOSTS))
     n = search.learn_page(url, get_memory(), fetch, source="added by you")
     click.echo(f"Learned {n} passages." if n else "Already up to date.")
+
+
+@chief.group("i485", invoke_without_command=True)
+@click.pass_context
+def i485_cmd(ctx: click.Context) -> None:
+    """Green card filing: is your priority date current, and what to prepare."""
+    if ctx.invoked_subcommand is not None:
+        return
+    from datetime import date
+
+    from shield.chief import i485
+
+    today = date.today()
+    click.echo("\n".join(i485.when_lines(today)))
+    click.echo("")
+    click.echo("\n".join(i485.checklist_lines(today)))
+    click.echo("Not legal advice: confirm with your immigration attorney.")
+
+
+def _mark(item: str, whose: str, status: str) -> None:
+    from shield.chief import i485
+    from shield.records.store import RecordsError, get_records
+
+    known = {i.id for i in i485.items()}
+    if item not in known:
+        raise click.ClickException(f"Unknown item {item!r}. Items: {', '.join(sorted(known))}")
+    if whose != "me":  # never prompts: the name must be someone in about-me or records
+        from shield.cli.records_cmd import _resolve
+
+        resolved, known = _resolve(whose)
+        family = i485.people()
+        match = next((p for p in family if p.casefold() == resolved.casefold()), None)
+        if match is None and not known:
+            raise click.ClickException(f"{whose!r} isn't in about-me or records. People: {', '.join(family)}")
+        whose = match or resolved
+    try:
+        get_records().set_checklist(whose, item, status)
+    except RecordsError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"{item} for {whose}: {status}.")
+
+
+@i485_cmd.command("ready")
+@click.argument("item")
+@click.option("--whose", default="me", show_default=True, help="Whose: me, or a name or alias from about-me.")
+def i485_ready(item: str, whose: str) -> None:
+    """Mark a checklist item ready (e.g. medical, birth_certificate)."""
+    _mark(item, whose, "ready")
+
+
+@i485_cmd.command("todo")
+@click.argument("item")
+@click.option("--whose", default="me", show_default=True)
+def i485_todo(item: str, whose: str) -> None:
+    """Mark a checklist item as still to do."""
+    _mark(item, whose, "todo")
+
+
+@i485_cmd.command("skip")
+@click.argument("item")
+@click.option("--whose", default="me", show_default=True)
+def i485_skip(item: str, whose: str) -> None:
+    """Mark a checklist item as not needed for this person."""
+    _mark(item, whose, "not needed")

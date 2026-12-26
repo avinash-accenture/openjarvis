@@ -32,7 +32,16 @@
   "any updates on my visa?",
   "what's new from USCIS",
 ]
+"chief.i485" = [
+  "when can I file my I-485?",
+  "is my priority date current?",
+  "what documents do I need for the I-485?",
+  "what's in the visa bulletin for me this month",
+]
 "chief.ask" = [
+  "can I change jobs on H-1B before the new petition is approved?",
+  "how long is the H-1B grace period if I get laid off?",
+  "can I switch jobs after my I-485 has been pending 6 months?",
   "does automatic visa revalidation apply to H-1B holders?",
   "what is the new H-1B fee?",
   "can an H-4 spouse get an EAD?",
