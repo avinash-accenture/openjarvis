@@ -1,0 +1,140 @@
+# ruff: noqa: E501
+"""The temporal graph: dated facts with validity windows, invalidation
+instead of deletion, episodes; the Visa Bulletin history built on it, its
+alerts and answers. Trimmed official USCIS pages; placeholders; no network."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from shield.chief import bulletin, facts, vocab
+
+FX = Path(__file__).parent / "fixtures"
+CHARTS = (FX / "uscis_filing_charts.html").read_text()
+JANUARY = (FX / "uscis_chart_january_2027.html").read_text()
+JULY = (FX / "uscis_chart_july_2026.html").read_text()
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("SHIELD_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("SHIELD_CHIEF_DIR", str(tmp_path / "chief"))
+    monkeypatch.setenv("SHIELD_RECORDS_DIR", str(tmp_path / "records"))
+    monkeypatch.setenv("SHIELD_KEYFILE", str(tmp_path / "keys" / "master.key"))
+    monkeypatch.setenv("SHIELD_CHIEF_EMBED", "0")
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "about-me.toml").write_text('[me]\nname = "Alex Example"\n')
+    from shield.chief import kb, memory
+    from shield.records import store as records_store
+    from shield.security import master_key
+
+    master_key._cache.clear()
+    monkeypatch.setattr(kb, "_kb", None)
+    monkeypatch.setattr(memory, "_memory", None)
+    monkeypatch.setattr(records_store, "_store", None)
+    yield tmp_path
+    master_key._cache.clear()
+
+
+def test_facts_keep_history_instead_of_overwriting(home):
+    from shield.chief.memory import get_memory
+
+    layer = facts.of(get_memory())
+    ep = layer.episode("test", "https://www.uscis.gov/x", "v1")
+    topic = vocab.Topic("concept", "visa bulletin")
+    assert layer.assert_fact("EB-2 India", "filing cutoff", "2015-01-15", valid_from="2027-01-01", valid_to="2027-01-31", episode=ep, topic=topic)[1] == "new"
+    assert layer.assert_fact("EB-2 India", "filing cutoff", "2015-01-15", valid_from="2027-01-01", valid_to="2027-01-31", episode=ep, topic=topic)[1] == "same"
+    ep2 = layer.episode("test", "https://www.uscis.gov/x", "v2 (corrected)")
+    assert layer.assert_fact("EB-2 India", "filing cutoff", "2015-03-01", valid_from="2027-01-01", valid_to="2027-01-31", episode=ep2, topic=topic)[1] == "changed"
+    every = layer.history("EB-2 India", "filing cutoff", include_invalid=True)
+    assert [f.object for f in every] == ["2015-01-15", "2015-03-01"] and not every[0].current and every[1].current
+    assert layer.at("EB-2 India", "filing cutoff", "2027-01-15").object == "2015-03-01"
+    assert layer.at("EB-2 India", "filing cutoff", "2027-02-15") is None
+    old, new = layer.changes()[0]
+    assert (old.object, new.object) == ("2015-01-15", "2015-03-01")
+    assert [f.subject for f in layer.about([topic], "2027-01-20")] == ["EB-2 India"]
+    assert layer.stats() == {"facts": 1, "superseded": 1, "episodes": 2}
+
+
+def test_reads_month_chart_and_history_links():
+    jan, jul = bulletin.chart_page(JANUARY), bulletin.chart_page(JULY)
+    assert (jan["month"], jan["chart"]) == ("January 2027", "Dates for Filing")
+    assert (jul["month"], jul["chart"]) == ("July 2026", "Final Action Dates")
+    assert jul["employment"]["2nd"]["INDIA"] == "U" and jan["employment"]["2nd"]["INDIA"] == "2015-01-15"
+    links = bulletin.history_links(CHARTS)
+    assert links[0]["month"] == "January 2026" and all(u["url"].startswith("https://www.uscis.gov/green-card/") for u in links)
+    assert bulletin.category_of("Other Workers") == "EB-3 Other Workers" and bulletin.category_of("2nd") == "EB-2"
+    assert bulletin.subject("EB-2", "India") == "EB-2 India" and bulletin.subject("EB-3", "Canada") == "EB-3 all other countries"
+
+
+def test_bulletin_history_timeline_alerts_and_answers(home, monkeypatch):
+    from shield.chief import i485
+    from shield.chief.kb import get_kb
+    from shield.chief.memory import get_memory
+    from shield.records.store import get_records
+
+    get_records().add("i140", whose="me", category="EB-2", priority_date="2016-03-01", country="India")
+    pages = {bulletin.CHARTS_PAGE: CHARTS}
+    for m in bulletin.designations(CHARTS):
+        pages[m["url"]] = JANUARY if m["month"] == "January 2027" else JANUARY.replace("January 2027", m["month"])
+    for h in bulletin.history_links(CHARTS):
+        pages[h["url"]] = JULY.replace("July 2026", h["month"])
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        return (200, pages[url].encode()) if url in pages else (404, b"")
+
+    pushes = []
+    monkeypatch.setattr("shield.push.devices.devices", lambda: [1])
+    monkeypatch.setattr("shield.push.notify.send_all", lambda payload, **kw: pushes.append(payload))
+    from shield.chief.refresh import check_bulletin
+
+    kb, mem = get_kb(), get_memory()
+    _, changes = check_bulletin(kb, get)
+    assert len(asked) == 1 + 2 + 8 and all(u.startswith("https://www.uscis.gov/") for u in asked)
+    assert any(c["subject"] == "EB-2 India" and c["month"] == "January 2027" for c in changes)
+    steps = bulletin.timeline(mem, "EB-2 India", 12)
+    assert [s.month for s in steps][-3:] == ["August 2026", "December 2026", "January 2027"]  # fixture history: Jan-Aug 2026
+    switch = next(s for s in steps if s.month == "December 2026")
+    assert switch.chart == "Dates for Filing" and switch.moved == "USCIS switched to the Dates for Filing chart"
+    assert pushes == []  # the first run reads history silently
+
+    # A later run: USCIS posts February 2027 with EB-2 India moved forward.
+    feb = JANUARY.replace("January 2027", "February 2027").replace("15JAN15", "01JUN15")
+    pages[bulletin.CHARTS_PAGE] = CHARTS.replace("December 2026", "February 2027")
+    for m in bulletin.designations(pages[bulletin.CHARTS_PAGE]):
+        if m["month"] == "February 2027":
+            pages[m["url"]] = feb
+    asked.clear()
+    _, changes = check_bulletin(kb, get)
+    assert not [u for u in asked if "-120" in u]  # months already known aren't read again
+    assert [p["body"] for p in pushes] == ["February 2027: your category's cutoff moved forward 4.5 months. Details: shield chief i485"]
+    assert "EB-2" not in pushes[0]["body"] and "India" not in pushes[0]["body"]  # nothing specific on the lock screen
+    check_bulletin(kb, get)
+    assert len(pushes) == 1  # once per month
+
+    text = "\n".join(i485.timeline_lines("how has my priority date moved?"))
+    assert "February 2027" in text and "moved forward 4.5 months" in text and "Your priority date is" in text
+    assert "EB-3 Philippines" in "\n".join(i485.timeline_lines("what was the cutoff for EB-3 Philippines last month?"))
+    from shield.agents import fast_path
+    from shield.router import classify
+
+    assert classify("how has EB-2 India moved over the last year?").intent == "chief.i485"
+    assert "filing cutoff by month" in fast_path.answer("how has EB-2 India moved over the last year?", today=date(2027, 1, 20)).text
+
+
+def test_rule_state_is_a_dated_fact(home):
+    from shield.chief import rules
+    from shield.chief.memory import get_memory
+    from shield.chief.refresh import _rule_fact
+
+    rule = rules.get("us.h1b_grace")
+    _rule_fact(rule, "verified")
+    _rule_fact(rule, "verified")
+    _rule_fact(rule, "changed")
+    every = facts.of(get_memory()).history(rule.title, "official text", include_invalid=True)
+    assert [f.object for f in every] == ["matches the checked rule", "changed: re-check needed"] and not every[0].current

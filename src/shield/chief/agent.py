@@ -106,6 +106,26 @@ def _rules_for(question: str) -> List[str]:
     return [chief_rules.describe(rule) for rule in chief_rules.matching(question)]
 
 
+def _dated_facts(question: str, mem: Memory, today: date) -> List[str]:
+    """Facts from the temporal graph that hang off the question's topics, in force today.
+    Visa Bulletin cutoffs only for a category the question names (EB-2...)."""
+    from shield.chief import facts as facts_mod
+    from shield.chief import vocab
+
+    try:
+        found = facts_mod.of(mem).about(vocab.topics(question), today.isoformat(), limit=40)
+    except Exception:  # noqa: BLE001
+        return []
+    cat = re.search(r"\beb-?\s?([1-5])\b", question, re.I)
+    out = []
+    for f in found:
+        if f.predicate == "filing cutoff" and not (cat and f.subject.startswith(f"EB-{cat.group(1)} ")):
+            continue
+        window = f" (for {f.valid_from[:7]})" if f.valid_from else ""
+        out.append(f"{f.subject}: {f.predicate} = {f.object}{window}")
+    return out[:10]
+
+
 def _source_list(hits: List[Hit]) -> List[Dict[str, str]]:
     return [{"n": str(i), "title": h.title or h.url, "publisher": h.publisher, "published": (h.published or "")[:10], "url": h.url}
             for i, h in enumerate(hits, 1)]
@@ -141,6 +161,7 @@ class ChiefOfStaff:
         mem = self.memory or get_memory()
         exact = _records_answer(question, self.today)
         checked = _rules_for(question)
+        dated = _dated_facts(question, mem, self.today)
         lead = "\n".join(f"Checked rule: {c}" for c in checked)
         hits = mem.search(question)
         looked_up = ""
@@ -157,7 +178,7 @@ class ChiefOfStaff:
         if exact and not hits and not checked:
             return Answer(exact, [], looked_up, False, True)
         if self.engine is not None and self.model and (hits or exact or checked):
-            text = self._write(question, hits, exact, checked)
+            text = self._write(question, hits, exact, checked, dated)
             if text:
                 body = text.strip()
                 if exact and exact.split("\n")[0] not in body:
@@ -169,7 +190,7 @@ class ChiefOfStaff:
         text = self._quote(question, hits, exact, looked_up)
         return Answer((lead + "\n\n" + text) if lead else text, sources[:3], looked_up, False, bool(exact))
 
-    def _write(self, question: str, hits: List[Hit], exact: Optional[str], checked: List[str]) -> str:
+    def _write(self, question: str, hits: List[Hit], exact: Optional[str], checked: List[str], dated: Optional[List[str]] = None) -> str:
         from shield.core.types import Message, Role
 
         parts = [f"Question: {question}", f"Today: {self.today.isoformat()}"]
@@ -180,6 +201,8 @@ class ChiefOfStaff:
             parts.append("The owner's documents (dates only):\n" + mine)
         if checked:
             parts.append("Checked rules (verified against the regulation; never contradict):\n" + "\n".join(checked))
+        if dated:
+            parts.append("Dated facts read from official pages (true for the month shown):\n" + "\n".join(dated))
         parts.append("Sources:\n" + "\n\n".join(
             f"[{i}] {h.title} ({h.publisher}{', ' + h.published[:10] if h.published else ''})\n<source>{h.text}</source>"
             for i, h in enumerate(hits, 1)))

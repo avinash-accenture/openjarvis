@@ -28,6 +28,70 @@ ROWS = {"EB-1": "1st", "EB-2": "2nd", "EB-3": "3rd", "EB-4": "4th"}
 COLUMNS = {"china": "CHINA", "india": "INDIA", "mexico": "MEXICO", "philippines": "PHILIPPINES"}
 _DESIGNATION = re.compile(r"For all employment-based preference categories, you must use the\s+(Dates for Filing|Final Action Dates) chart in the Department of State Visa Bulletin for\s+([A-Z][a-z]+ \d{4})", re.I)
 _CHART_LINK = re.compile(r'href="([^"]+)"[^>]*>\s*USCIS\s+([A-Z][a-z]+ \d{4})\s+Adjustment of Status Filing Charts', re.I)
+_MONTH_LINK = re.compile(r'href="([^"]*when-to-file-your-adjustment-of-status-application[^"]*)"[^>]*>\s*([A-Z][a-z]+ \d{4})\s*<', re.I)
+_PAGE_MONTH = re.compile(r"Employment-Based Preference Visas:\s*([A-Z][a-z]+ \d{4})")
+_PAGE_CHART = re.compile(r"(Dates for Filing|Final Action Dates?)\s+for\s+Employment-Based Adjustment of Status Applications", re.I)
+COUNTRY_LABELS = {"ALL": "all other countries", "CHINA": "China (mainland-born)", "INDIA": "India", "MEXICO": "Mexico",
+                  "PHILIPPINES": "Philippines"}
+
+
+def _url(href: str) -> str:
+    """Absolute www.uscis.gov URL (some links point at USCIS's edit host)."""
+    url = urllib.parse.urljoin("https://www.uscis.gov/", href)
+    parts = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit(("https", "www.uscis.gov", parts.path, "", "")) if parts.netloc.endswith("uscis.gov") else ""
+
+
+def month_range(month: str) -> tuple:
+    """'January 2027' -> ('2027-01-01', '2027-01-31')."""
+    import calendar
+
+    d = datetime.strptime(month, "%B %Y").date()
+    return d.isoformat(), d.replace(day=calendar.monthrange(d.year, d.month)[1]).isoformat()
+
+
+def category_of(row: str) -> str:
+    """Chart row label -> category: '2nd' -> 'EB-2', 'Other Workers' -> 'EB-3 Other Workers'."""
+    row = re.sub(r"\s+", " ", row or "").strip()
+    m = re.match(r"(?i)([1-5])(?:st|nd|rd|th)\b\s*(.*)", row)
+    if m:
+        rest = re.sub(r"\(.*?\)", "", m.group(2)).strip()
+        return f"EB-{m.group(1)}" + (f" {rest}" if rest else "")
+    if re.match(r"(?i)other workers", row):
+        return "EB-3 Other Workers"
+    return ""
+
+
+def subject(category: str, chargeability: str) -> str:
+    """'EB-2', 'India' -> 'EB-2 India'; any other country -> 'EB-2 all other countries'."""
+    column = next((v for k, v in COLUMNS.items() if k in (chargeability or "").casefold()), "ALL")
+    return f"{category} {COUNTRY_LABELS[column]}"
+
+
+def chart_page(page: str) -> Dict[str, Any]:
+    """One USCIS monthly page: {month, chart, employment}."""
+    text = _text(page)
+    month = _PAGE_MONTH.search(text)
+    chart = _PAGE_CHART.search(text)
+    name = ""
+    if chart:
+        name = "Dates for Filing" if chart.group(1).lower().startswith("dates") else "Final Action Dates"
+    return {"month": month.group(1) if month else "", "chart": name, "employment": employment_table(page)}
+
+
+def history_links(page: str) -> List[Dict[str, str]]:
+    """Earlier months USCIS lists on the filing charts page: [{month, url}]."""
+    out, seen = [], set()
+    for m in _MONTH_LINK.finditer(page):
+        url, month = _url(m.group(1)), m.group(2)
+        try:
+            month_range(month)
+        except ValueError:
+            continue
+        if url and month not in seen:
+            seen.add(month)
+            out.append({"month": month, "url": url})
+    return out
 
 
 def _text(raw: str) -> str:
@@ -48,7 +112,7 @@ def cutoff(value: str) -> str:
 def designations(page: str) -> List[Dict[str, str]]:
     """[{month, chart, url}] for this month and next, from the USCIS filing charts page."""
     text = _text(page)
-    links = {m.group(2): urllib.parse.urljoin("https://www.uscis.gov/", m.group(1)) for m in _CHART_LINK.finditer(page)}
+    links = {m.group(2): _url(m.group(1)) for m in _CHART_LINK.finditer(page)}
     out = []
     for m in _DESIGNATION.finditer(text):
         month, chart = m.group(2), m.group(1).title().replace("For", "for")
@@ -78,8 +142,10 @@ def employment_table(page: str) -> Dict[str, Dict[str, str]]:
     return {}
 
 
-def read(get: Any) -> Dict[str, Any]:
-    """Fetch and parse: {'checked_at', 'months': [{month, chart, url, employment}]}. *get(url) -> (status, bytes)*."""
+def read(get: Any, known: Optional[set] = None, history: int = 0) -> Dict[str, Any]:
+    """Fetch and parse: {'checked_at', 'months': [{month, chart, url, employment}],
+    'history': [...earlier months not in *known*, at most *history*]}.
+    *get(url) -> (status, bytes)*."""
     status, body = get(CHARTS_PAGE)
     if status != 200:
         raise RuntimeError(f"USCIS filing charts: HTTP {status}")
@@ -90,8 +156,126 @@ def read(get: Any) -> Dict[str, Any]:
             continue
         s, b = get(m["url"])
         if s == 200:
-            m["employment"] = employment_table(b.decode("utf-8", "replace"))
-    return {"checked_at": date.today().isoformat(), "months": months, "page_text": _text(page)}
+            parsed = chart_page(b.decode("utf-8", "replace"))
+            m["employment"] = parsed["employment"]
+            m["page_chart"] = parsed["chart"]
+    past = []
+    if history:
+        current = {m["month"] for m in months}
+        todo = [h for h in history_links(page) if h["month"] not in current and h["month"] not in (known or set())]
+        todo.sort(key=lambda h: month_range(h["month"])[0], reverse=True)  # newest first
+        for h in todo[:history]:
+            s, b = get(h["url"])
+            if s != 200:
+                continue
+            parsed = chart_page(b.decode("utf-8", "replace"))
+            if parsed["employment"] and parsed["chart"]:
+                past.append({"month": parsed["month"] or h["month"], "chart": parsed["chart"], "url": h["url"],
+                             "employment": parsed["employment"]})
+    return {"checked_at": date.today().isoformat(), "months": months, "history": past, "page_text": _text(page)}
+
+
+# -- dated facts (the temporal graph) ------------------------------------------------------
+
+def record(memory: Any, data: Dict[str, Any]) -> List[Dict[str, str]]:
+    """Store each month's chart and cutoffs as dated facts. Returns what's new
+    or changed: [{month, subject, cutoff, change}]."""
+    from shield.chief import facts as facts_mod
+    from shield.chief import vocab
+
+    layer = facts_mod.of(memory)
+    topic = vocab.Topic("concept", "visa bulletin")
+    out = []
+    for m in [*data.get("history", []), *data.get("months", [])]:
+        table = m.get("employment") or {}
+        if not table or not m.get("chart"):
+            continue
+        start, end = month_range(m["month"])
+        episode = layer.episode("uscis-filing-charts", m.get("url") or CHARTS_PAGE, json.dumps(table, sort_keys=True) + m["chart"])
+        layer.assert_fact("Employment-based I-485", "chart for filing", m["chart"], valid_from=start, valid_to=end,
+                          episode=episode, topic=topic)
+        for row, cells in table.items():
+            category = category_of(row)
+            if not category:
+                continue
+            for column, value in cells.items():
+                if column not in COUNTRY_LABELS or not value:
+                    continue
+                subj = f"{category} {COUNTRY_LABELS[column]}"
+                _, change = layer.assert_fact(subj, "filing cutoff", value, valid_from=start, valid_to=end,
+                                              episode=episode, topic=topic)
+                if change != "same":
+                    out.append({"month": m["month"], "subject": subj, "cutoff": value, "change": change})
+    return out
+
+
+def known_months(memory: Any) -> set:
+    from shield.chief import facts as facts_mod
+
+    rows = facts_mod.of(memory).history("Employment-based I-485", "chart for filing")
+    return {datetime.strptime(f.valid_from, "%Y-%m-%d").strftime("%B %Y") for f in rows if f.valid_from}
+
+
+def _day(value: str) -> str:
+    return value if value in ("C", "U") else date.fromisoformat(value).strftime("%d %b %Y")
+
+
+def _months_between(a: str, b: str) -> float:
+    da, db = date.fromisoformat(a), date.fromisoformat(b)
+    return round((db - da).days / 30.44, 1)
+
+
+@dataclass
+class Step:
+    month: str  # 'January 2027'
+    chart: str
+    cutoff: str  # date, C or U
+    moved: str  # plain words, vs the month before
+
+
+def timeline(memory: Any, subj: str, months: int = 12) -> List[Step]:
+    """The last *months* of filing cutoffs for *subj* ('EB-2 India'), oldest first."""
+    from shield.chief import facts as facts_mod
+
+    layer = facts_mod.of(memory)
+    rows = layer.history(subj, "filing cutoff")[-months:]
+    out: List[Step] = []
+    prev = None
+    for f in rows:
+        chart = layer.at("Employment-based I-485", "chart for filing", f.valid_from)
+        name = chart.object if chart else ""
+        month = datetime.strptime(f.valid_from, "%Y-%m-%d").strftime("%B %Y")
+        moved = ""
+        if prev is not None:
+            a, b = prev.cutoff, f.object
+            if prev.chart and name and prev.chart != name:
+                moved = f"USCIS switched to the {name} chart"  # two charts' dates don't compare
+            elif a == b:
+                moved = "no change"
+            elif b == "C":
+                moved = "became current"
+            elif b == "U":
+                moved = "became unavailable"
+            elif a in ("C", "U"):
+                moved = f"set to {_day(b)}"
+            else:
+                n = _months_between(a, b)
+                moved = (f"moved forward {n:g} month{'s' if n != 1 else ''}" if n > 0 else
+                         f"moved back {-n:g} month{'s' if n != -1 else ''} (retrogression)")
+        step = Step(month, name, f.object, moved)
+        out.append(step)
+        prev = step
+    return out
+
+
+def pace(steps: List[Step]) -> Optional[float]:
+    """Average forward movement in months per bulletin month, over dated cutoffs on one chart."""
+    dated = [s for s in steps if s.cutoff not in ("C", "U")]
+    if len(dated) < 3 or len({s.chart for s in dated}) != 1:
+        return None
+    span = _months_between(month_range(dated[0].month)[0], month_range(dated[-1].month)[0])
+    moved = _months_between(dated[0].cutoff, dated[-1].cutoff)
+    return round(moved / span, 2) if span > 0 else None
 
 
 @dataclass

@@ -64,10 +64,50 @@ By architecture, not by intention:
 
 ## Keeping itself up to date
 
-Every day (from SHIELD's background loop) it re-reads the official sources,
-re-checks each rule word for word, collects USCIS and Federal Register news,
-and **learns the new immigration articles** into memory (court and
-enforcement stories skipped; the ones matching your documents first).
+It runs inside `shield serve` (kept running by launchd), so it is on
+whenever the Mac is awake; after sleep it catches up on the next check.
+
+- **Every day:** re-reads the official sources, re-checks each rule word
+  for word, collects USCIS and Federal Register news, and **learns the new
+  immigration articles** into memory (court and enforcement stories
+  skipped; the ones matching your documents first).
+- **Every 6 hours, with an I-140 on file:** re-reads USCIS's filing charts.
+  A new Visa Bulletin month is picked up within hours of USCIS posting it,
+  stored as dated facts, and you get one notification if your category's
+  cutoff moved (forward or back), and one when your date becomes current.
+  The first run reads three years of history and stays silent.
+
+## Memory: passages, a topic graph, vectors and dated facts
+
+Three layers, one SQLite file on the Mac (`~/.shield/chief/memory.db`):
+
+| Layer | What it holds | How it's searched |
+|---|---|---|
+| Passages | Official pages split into passages | Keywords (FTS5) and meaning (local `nomic-embed-text` vectors) |
+| Topic graph | Forms, visa classes, agencies, regulations, concepts; which appear together | The question's topics and their neighbours |
+| **Dated facts** | Subject, predicate, object with a validity window, e.g. "EB-2 India · filing cutoff · 15 Jan 2015 · January 2027" | By topic (graph) and by date: what was true when |
+
+The dated facts follow [Graphiti](https://github.com/getzep/graphiti)'s
+temporal context graph: each fact has a **validity window** and a **record
+time**; when a source later says otherwise the old fact is **invalidated,
+not deleted** (`superseded_by`), so the history stays; every fact points at
+its **episode** (the official page and the reading it came from); facts hang
+off topic nodes so graph search finds them. Like
+[GBrain](https://github.com/garrytan/gbrain), retrieval is hybrid (keyword +
+vector + typed graph) and works with no model at all.
+
+What's different, on purpose: both need a database server or an embedding /
+chat API key for their full features and send anonymous usage counts by
+default. SHIELD extracts facts **deterministically** (parsers for USCIS's
+charts and the rule checks), so a 4B model on a CPU isn't asked to produce
+JSON, nothing leaves the Mac, and every source is an official government page.
+
+```
+shield chief facts                  # how many facts, superseded, readings
+shield chief facts "EB-2 India"     # one subject's history, superseded values included
+shield chief facts --changes        # where an official source corrected itself
+shield chief timeline               # the cutoff month by month for your I-140 (or: EB-3 China)
+```
 
 ## What it answers
 
@@ -78,6 +118,7 @@ enforcement stories skipped; the ones matching your documents first).
 | "Until when can we travel abroad?" | Records; points to Canada/Mexico if revalidation may help |
 | "Any immigration news?" | Official updates collected on this Mac that match your documents |
 | "Is my priority date current?" / "When can I file my I-485?" | Your I-140 in records + the chart USCIS designates this month and next |
+| "How has EB-2 India moved over the last year?" | Dated facts: the cutoff month by month, and the pace |
 | "What documents do I need for the I-485?" | The USCIS checklist for you and each family member, ticked from records |
 
 Example (placeholders): both US visa stamps expired, I-94s valid to Sep 30,
@@ -202,6 +243,8 @@ uv run shield chief rules     # each rule, its sources, and its status
 uv run shield chief sources   # when each source was last read
 uv run shield chief news      # updates matching your documents (--all for everything)
 uv run shield chief i485      # green card filing: priority date vs the chart, and the document checklist
+uv run shield chief timeline  # Visa Bulletin history for your category, with the pace
+uv run shield chief facts     # the dated facts (temporal graph)
 ```
 
 The daily refresh runs from SHIELD's background loop when records exist,

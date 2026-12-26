@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 
 from shield.chief import bulletin as bulletin_mod
@@ -30,7 +30,12 @@ logger = logging.getLogger(__name__)
 _WHEN = re.compile(r"\b(?:when can (?:i|we) file|file (?:my |our |the )?(?:i-?485|green card|adjustment)|priority date|visa bulletin|"
                    r"dates? for filing|final action|(?:is|are) (?:my|our) (?:date|pd)|pd current)\b", re.I)
 _DOCS = re.compile(r"\b(?:documents?|checklist|paperwork|evidence|prepare|get ready|ready to file|what do (?:i|we) need)\b", re.I)
-_TOPIC = re.compile(r"\b(?:i-?485|green card|adjustment of status|aos|priority date|visa bulletin)\b", re.I)
+_TOPIC = re.compile(r"\b(?:i-?485|green card|adjustment of status|aos|priority date|visa bulletin|eb-?[1-5]|cut-?off)\b", re.I)
+_HISTORY = re.compile(r"\b(?:moved?|movement|moving|history|trend|progress(?:ed)?|retrogress\w*|how fast|pace|over (?:the )?(?:last|past)|"
+                      r"last \d+ (?:months|bulletins)|past year|when will (?:my|our) (?:date|pd|priority date)|"
+                      r"what was the cut-?off|cut-?off (?:in|for|last))\b", re.I)
+_CATEGORY = re.compile(r"\beb-?\s?([1-5])\b", re.I)
+_COUNTRY = re.compile(r"\b(india|china|mexico|philippines|row|rest of (?:the )?world|all other countries)\b", re.I)
 _ELSEWHERE = re.compile(r"\b(?:e-?mails?|inbox|calendar|remind(?:er)?|note|shopping|grocery)\b", re.I)
 
 
@@ -107,8 +112,122 @@ def when_lines(today: date, store: Any = None, kb: Any = None) -> List[str]:
                 verdict = "couldn't read the cutoff: check the chart"
             lines.append(f"  {s.month}, {s.chart} chart (designated by USCIS): {verdict}.")
         lines.append(f"  Checked {data.get('checked_at', '')}. Chart: {bulletin_mod.CHARTS_PAGE}")
+        trend = _trend(doc)
+        if trend:
+            lines.append("  " + trend)
     lines.append(chief_rules.status_line("us.i485_when"))
     return lines
+
+
+def _memory():
+    from shield.chief.memory import exists, get_memory
+
+    return get_memory() if exists() else None
+
+
+def _trend(doc: Any, months: int = 6) -> str:
+    """One line: how the cutoff for this I-140 moved over the last few bulletins."""
+    mem = _memory()
+    if mem is None:
+        return ""
+    steps = bulletin_mod.timeline(mem, bulletin_mod.subject(doc.category, doc.country), months)
+    if len(steps) < 2:
+        return ""
+    moves = [s.moved for s in steps[1:] if s.moved and s.moved != "no change"]
+    first, last = steps[0], steps[-1]
+    if first.cutoff in ("C", "U") or last.cutoff in ("C", "U") or first.chart != last.chart:
+        summary = f"{len(moves)} change{'s' if len(moves) != 1 else ''} in the last {len(steps)} bulletins"
+    else:
+        n = bulletin_mod._months_between(first.cutoff, last.cutoff)
+        summary = (f"moved {'forward' if n >= 0 else 'back'} {abs(n):g} months over the last {len(steps)} bulletins"
+                   if n else f"no movement over the last {len(steps)} bulletins")
+    return f"Trend: {summary} ({first.month} to {last.month}). History: shield chief timeline"
+
+
+def timeline_lines(question: str = "", months: int = 12, store: Any = None) -> List[str]:
+    """The cutoff month by month for the category asked about (or your I-140's), with the pace."""
+    mem = _memory()
+    if mem is None:
+        return ["The Visa Bulletin hasn't been read on this Mac yet: run shield chief refresh."]
+    cat = _CATEGORY.search(question or "")
+    country = _COUNTRY.search(question or "")
+    found = petitions(store)
+    doc = found[0] if found else None
+    category = f"EB-{cat.group(1)}" if cat else (doc.category if doc else "")
+    where = country.group(1) if country else (doc.country if doc else "")
+    if not category:
+        return ["Which category? For example: how has EB-2 India moved? (or add your I-140: shield records add i140)"]
+    subj = bulletin_mod.subject(category, where)
+    steps = bulletin_mod.timeline(mem, subj, months)
+    if not steps:
+        return [f"No Visa Bulletin history for {subj} on this Mac yet: run shield chief refresh."]
+    fmt = lambda v: v if v in ("C", "U") else datetime.strptime(v, "%Y-%m-%d").strftime("%d %b %Y")  # noqa: E731
+    lines = [f"{subj}: filing cutoff by month, in the chart USCIS designated for filing (C = current):"]
+    for st in steps:
+        lines.append(f"  {st.month:<15} {st.chart or '?':<18} {fmt(st.cutoff):<12} {st.moved}".rstrip())
+    same_chart = []  # the latest run of bulletins on one chart
+    for st in reversed(steps):
+        if st.chart != steps[-1].chart:
+            break
+        same_chart.insert(0, st)
+    rate = bulletin_mod.pace(same_chart)
+    mine = doc if doc and doc.priority_date and bulletin_mod.subject(doc.category, doc.country) == subj else None
+    last = steps[-1]
+    if mine and last.cutoff not in ("C", "U") and mine.priority_date >= last.cutoff:
+        gap = bulletin_mod._months_between(last.cutoff, mine.priority_date)
+        line = f"Your priority date is {gap:g} months past the latest cutoff."
+        if rate and rate > 0:
+            line += (f" At the pace of these bulletins (about {rate:g} months of movement per month), that's roughly "
+                     f"{max(1, round(gap / rate))} months away. That's an extrapolation, not a forecast: bulletins stall and retrogress.")
+        elif rate is not None:
+            line += " The cutoff hasn't moved forward over these bulletins, so there's no pace to go by."
+        lines.append(line)
+    elif mine and (last.cutoff == "C" or (last.cutoff != "U" and mine.priority_date < last.cutoff)):
+        lines.append("Your priority date is current in the latest chart: see shield chief i485.")
+    elif rate:
+        lines.append(f"Average movement: about {rate:g} months per bulletin month (on the {steps[-1].chart} chart).")
+    elif rate is not None:
+        lines.append(f"No forward movement on the {steps[-1].chart} chart over these bulletins.")
+    lines.append(f"From USCIS's monthly filing charts ({bulletin_mod.CHARTS_PAGE}), kept on this Mac as dated facts.")
+    return lines
+
+
+def notify_movement(changes: List[Dict[str, str]], today: date, kb: Any = None, mem: Any = None) -> int:
+    """One notification per new bulletin month when your category's cutoff moves
+    (forward or back). Silent on the first run, which reads the history."""
+    from shield.chief.kb import get_kb
+
+    kb = kb or get_kb()
+    if not kb.meta("bulletin_alerts_ready"):
+        kb.set_meta("bulletin_alerts_ready", today.isoformat())
+        return 0
+    mem = mem or _memory()
+    if mem is None:
+        return 0
+    sent = 0
+    for doc in petitions():
+        if not (doc.category and doc.priority_date):
+            continue
+        subj = bulletin_mod.subject(doc.category, doc.country)
+        months = {c["month"] for c in changes if c["subject"] == subj}
+        if not months:
+            continue
+        for st in bulletin_mod.timeline(mem, subj, 60):
+            key = f"bulletin_move:{doc.id}:{st.month}"
+            if st.month not in months or not st.moved or st.moved == "no change" or kb.meta(key):
+                continue
+            try:
+                from shield.push import devices
+                from shield.push.notify import send_all
+
+                if devices.devices():
+                    send_all({"title": "Visa Bulletin", "body": f"{st.month}: your category's cutoff {st.moved}. Details: shield chief i485",
+                              "url": "/", "tag": f"bulletin-{st.month}"}, topic="reminders")
+            except Exception:  # noqa: BLE001
+                logger.debug("bulletin push failed", exc_info=True)
+            kb.set_meta(key, today.isoformat())
+            sent += 1
+    return sent
 
 
 APPLICANT = "_applicant"  # checklist entry: "not needed" leaves a person out of the I-485
@@ -189,7 +308,9 @@ def answer(question: str, today: date) -> Optional[str]:
     q = (question or "").strip()
     if not q or len(q) > 250 or _ELSEWHERE.search(q) or not _TOPIC.search(q):
         return None
-    wants_docs, wants_when = bool(_DOCS.search(q)), bool(_WHEN.search(q))
+    wants_docs, wants_when, wants_history = bool(_DOCS.search(q)), bool(_WHEN.search(q)), bool(_HISTORY.search(q))
+    if wants_history and not wants_docs:
+        return "\n".join([*timeline_lines(q), "Not legal advice: confirm with your immigration attorney."])
     if not wants_docs and not wants_when:
         return None
     parts = []

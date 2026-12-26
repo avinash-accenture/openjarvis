@@ -130,7 +130,10 @@ uv run shield remote install-server && uv run shield remote setup --apply
   visa revalidation, the H-1B grace period and AC21 portability are
   re-checked word for word every day. `shield chief i485` tracks your
   I-140 priority date against the chart USCIS designates each month and
-  keeps the I-485 document checklist. See
+  keeps the I-485 document checklist. Facts such as each month's Visa
+  Bulletin cutoffs are kept as dated facts (a temporal graph: validity
+  windows, history kept, every fact traced to its official page); the
+  charts are re-read every 6 hours. See
   [Chief of Staff](docs/personal/chief-of-staff.md).
 - **Areas page**: one card per life area in the app (school, activities,
   family…): special days, what you're handling, linked events and recent

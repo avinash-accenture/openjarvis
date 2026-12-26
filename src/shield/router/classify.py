@@ -228,7 +228,7 @@ def _i485_ask(q: str, today: date) -> bool:
 
     t = (q or "").strip()
     return bool(t) and len(t) <= 250 and not i485._ELSEWHERE.search(t) and bool(i485._TOPIC.search(t)) and bool(
-        i485._DOCS.search(t) or i485._WHEN.search(t))
+        i485._DOCS.search(t) or i485._WHEN.search(t) or i485._HISTORY.search(t))
 
 
 def _immigration(q: str) -> bool:

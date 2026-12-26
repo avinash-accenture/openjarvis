@@ -252,6 +252,12 @@ class ReminderService:
                 check_once()
             except Exception:  # noqa: BLE001 - try again next time
                 logger.exception("Reminder check failed")
+            try:
+                from shield.chief.refresh import bulletin_tick
+
+                bulletin_tick()  # the Visa Bulletin every 6 hours, when an I-140 is on file (own thread)
+            except Exception:  # noqa: BLE001
+                logger.exception("Visa Bulletin check failed")
             if tidied != date.today():  # once a day: old special days Sam added
                 tidied = date.today()
                 try:

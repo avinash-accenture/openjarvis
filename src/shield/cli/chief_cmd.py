@@ -243,3 +243,45 @@ def i485_todo(item: str, whose: str) -> None:
 def i485_skip(item: str, whose: str) -> None:
     """Mark a checklist item as not needed for this person."""
     _mark(item, whose, "not needed")
+
+
+@chief.command("timeline")
+@click.argument("question", nargs=-1)
+@click.option("--months", default=12, show_default=True, help="How many bulletin months to show.")
+def timeline_cmd(question, months: int) -> None:  # noqa: ANN001
+    """Visa Bulletin history: the filing cutoff month by month.
+
+    For your I-140's category and country, or name one: shield chief timeline EB-3 China"""
+    from shield.chief.i485 import timeline_lines
+
+    click.echo("\n".join(timeline_lines(" ".join(question), months=months)))
+
+
+@chief.command("facts")
+@click.option("--changes", is_flag=True, help="Only facts a later reading of the source corrected.")
+@click.argument("subject", required=False, default="")
+def facts_cmd(changes: bool, subject: str) -> None:
+    """The dated facts (temporal graph): what is true when, and where it was read.
+
+    shield chief facts "EB-2 India"   ·   shield chief facts --changes"""
+    from shield.chief import facts as facts_mod
+    from shield.chief.memory import get_memory
+
+    layer = facts_mod.of(get_memory())
+    if changes:
+        rows = layer.changes()
+        if not rows:
+            click.echo("No corrections yet: no official source has changed a fact it published.")
+        for old, new in rows:
+            click.echo(f"{old.invalidated_at[:16]}  {old.subject} · {old.predicate} {old.valid_from[:7]}: "
+                       f"{old.object} -> {new.object if new else '?'}")
+        return
+    if subject:
+        for f in layer.history(subject, include_invalid=True):
+            mark = "" if f.current else f"   (superseded {f.invalidated_at[:10]})"
+            window = f"{f.valid_from} to {f.valid_to}" if f.valid_from else "now"
+            click.echo(f"{window:<25} {f.predicate:<18} {f.object}{mark}")
+        return
+    st = layer.stats()
+    click.echo(f"{st['facts']} facts in force, {st['superseded']} superseded (kept as history), from {st['episodes']} readings of official pages.")
+    click.echo('Show one: shield chief facts "EB-2 India"; corrections: shield chief facts --changes; history: shield chief timeline')

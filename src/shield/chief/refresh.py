@@ -14,6 +14,7 @@ import html
 import json
 import logging
 import re
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -162,6 +163,7 @@ class Report:
     rules: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     news_new: List[Dict[str, Any]] = field(default_factory=list)
     learned: int = 0  # passages added to the Chief of Staff's memory
+    bulletin: List[Dict[str, str]] = field(default_factory=list)  # new or changed Visa Bulletin facts
 
 
 def refresh(kb: Optional[KB] = None, get: Optional[Fetcher] = None, on_file: Optional[List[Tuple[str, str]]] = None,
@@ -181,12 +183,7 @@ def refresh(kb: Optional[KB] = None, get: Optional[Fetcher] = None, on_file: Opt
             if source["kind"] == "ecfr":
                 text = _ecfr_text(source, get)
             elif source["kind"] == "filing_charts":
-                from shield.chief import bulletin
-
-                data = bulletin.read(get)
-                text = data.pop("page_text", "")
-                if data.get("months"):
-                    bulletin.save(kb, data)
+                text, report.bulletin = check_bulletin(kb, get)
             elif source["kind"] == "page":
                 status, body = get(source["url"])
                 if status != 200 or not body:
@@ -231,12 +228,90 @@ def refresh(kb: Optional[KB] = None, get: Optional[Fetcher] = None, on_file: Opt
         shas = {c["source"]: (r["sha256"] if (r := kb.latest(c["source"])) is not None else "") for c in rule.citations}
         kb.save_check(rule.id, result["status"], result["missing"], shas)
         report.rules[rule.id] = result
+        _rule_fact(rule, result["status"])
     if learn:
         try:
             report.learned = learn_into_memory(kb, raw_get, articles, max_articles)
         except Exception:  # noqa: BLE001 - the rules and news above still count
             logger.exception("Learning into the Chief of Staff's memory failed")
     return report
+
+
+HISTORY_MONTHS = 36  # Visa Bulletin months read back on the first run (then only new ones)
+BULLETIN_EVERY = 6 * 3600  # seconds between Visa Bulletin checks
+
+
+def check_bulletin(kb: KB, get: Fetcher) -> Tuple[str, List[Dict[str, str]]]:
+    """Read the USCIS filing charts (and months not yet in memory), store them
+    as dated facts, and send the alerts. Returns (page text, new or changed facts)."""
+    from datetime import date
+
+    from shield.chief import bulletin
+    from shield.chief.memory import get_memory
+
+    mem = get_memory()
+    data = bulletin.read(get, known=bulletin.known_months(mem), history=HISTORY_MONTHS)
+    text = data.pop("page_text", "")
+    if data.get("months"):
+        bulletin.save(kb, data)
+    changes = bulletin.record(mem, data)
+    kb.set_meta("bulletin_checked_at", str(int(time.time())))
+    try:
+        from shield.chief.i485 import notify_if_current, notify_movement
+
+        notify_if_current(date.today(), kb)
+        notify_movement(changes, date.today(), kb, mem)
+    except Exception:  # noqa: BLE001 - the facts above are kept
+        logger.exception("Visa Bulletin alerts failed")
+    return text, changes
+
+
+def bulletin_tick() -> None:
+    """From SHIELD's background loop: re-read the Visa Bulletin charts every
+    6 hours (a new month is noticed within hours of USCIS posting it)."""
+    import os
+    import threading
+
+    if os.environ.get("SHIELD_CHIEF_REFRESH", "1") == "0":
+        return
+    from shield.chief.i485 import petitions
+    from shield.chief.kb import exists as kb_exists
+
+    if not kb_exists() or not petitions():
+        return
+    kb = get_kb()
+    last = int(kb.meta("bulletin_checked_at") or 0)
+    if time.time() - last < BULLETIN_EVERY:
+        return
+    kb.set_meta("bulletin_checked_at", str(int(time.time())))  # one run at a time
+
+    def run() -> None:
+        def get(url: str) -> Tuple[int, bytes]:
+            kb.log_outbound("bulletin check", url)
+            return fetch(url)
+
+        try:
+            check_bulletin(kb, get)
+        except Exception:  # noqa: BLE001
+            logger.exception("Visa Bulletin check failed")
+
+    threading.Thread(target=run, name="chief-bulletin", daemon=True).start()
+
+
+def _rule_fact(rule: Any, status: str) -> None:
+    """A checked rule's state as a dated fact: when its official text changes, the history shows it."""
+    if status not in ("verified", "changed"):
+        return
+    try:
+        from shield.chief import facts as facts_mod
+        from shield.chief import vocab
+        from shield.chief.memory import get_memory
+
+        topics = vocab.topics(rule.title + " " + " ".join(rule.conditions[:1]))
+        facts_mod.of(get_memory()).assert_fact(rule.title, "official text", "matches the checked rule" if status == "verified"
+                                               else "changed: re-check needed", topic=topics[0] if topics else None)
+    except Exception:  # noqa: BLE001
+        logger.debug("rule fact not recorded", exc_info=True)
 
 
 def excerpt(source_id: str, text: str, window: int = 2500) -> str:
@@ -351,11 +426,6 @@ def daily() -> None:
         try:
             refresh()
             notify_news()
-            from datetime import date
-
-            from shield.chief.i485 import notify_if_current
-
-            notify_if_current(date.today())
         except Exception:  # noqa: BLE001
             logger.exception("Official sources refresh failed")
 
