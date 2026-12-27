@@ -165,29 +165,29 @@ def timeline_lines(question: str = "", months: int = 12, store: Any = None) -> L
     lines = [f"{subj}: filing cutoff by month, in the chart USCIS designated for filing (C = current):"]
     for st in steps:
         lines.append(f"  {st.month:<15} {st.chart or '?':<18} {fmt(st.cutoff):<12} {st.moved}".rstrip())
-    same_chart = []  # the latest run of bulletins on one chart
-    for st in reversed(steps):
-        if st.chart != steps[-1].chart:
-            break
-        same_chart.insert(0, st)
+    # Pace over all stored history on the latest chart (the two charts' dates don't compare).
+    longer = [st for st in bulletin_mod.timeline(mem, subj, 120) if st.chart == steps[-1].chart and st.cutoff not in ("C", "U")]
+    same_chart = longer
     rate = bulletin_mod.pace(same_chart)
     mine = doc if doc and doc.priority_date and bulletin_mod.subject(doc.category, doc.country) == subj else None
     last = steps[-1]
     if mine and last.cutoff not in ("C", "U") and mine.priority_date >= last.cutoff:
         gap = bulletin_mod._months_between(last.cutoff, mine.priority_date)
         line = f"Your priority date is {gap:g} months past the latest cutoff."
+        span = f"{longer[0].month} to {longer[-1].month}" if longer else ""
         if rate and rate > 0:
-            line += (f" At the pace of these bulletins (about {rate:g} months of movement per month), that's roughly "
+            line += (f" On the {steps[-1].chart} chart from {span}, the cutoff moved about {rate:g} months per month; at that pace it's roughly "
                      f"{max(1, round(gap / rate))} months away. That's an extrapolation, not a forecast: bulletins stall and retrogress.")
         elif rate is not None:
-            line += " The cutoff hasn't moved forward over these bulletins, so there's no pace to go by."
+            line += f" The cutoff hasn't moved forward on the {steps[-1].chart} chart ({span}), so there's no pace to go by."
         lines.append(line)
     elif mine and (last.cutoff == "C" or (last.cutoff != "U" and mine.priority_date < last.cutoff)):
         lines.append("Your priority date is current in the latest chart: see shield chief i485.")
     elif rate:
-        lines.append(f"Average movement: about {rate:g} months per bulletin month (on the {steps[-1].chart} chart).")
+        lines.append(f"Average movement: about {rate:g} months per bulletin month (on the {steps[-1].chart} chart, "
+                     f"{longer[0].month} to {longer[-1].month}).")
     elif rate is not None:
-        lines.append(f"No forward movement on the {steps[-1].chart} chart over these bulletins.")
+        lines.append(f"No forward movement on the {steps[-1].chart} chart ({longer[0].month} to {longer[-1].month}).")
     lines.append(f"From USCIS's monthly filing charts ({bulletin_mod.CHARTS_PAGE}), kept on this Mac as dated facts.")
     return lines
 
