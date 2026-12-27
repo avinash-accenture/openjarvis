@@ -94,8 +94,15 @@ def test_bulletin_history_timeline_alerts_and_answers(home, monkeypatch):
     from shield.chief.refresh import check_bulletin
 
     kb, mem = get_kb(), get_memory()
+    monkeypatch.setattr("shield.chief.refresh.HISTORY_MONTHS", 10)  # fixture history: Jan-Aug 2026; today is Dec 2026
+    import shield.chief.bulletin as bmod
+    real_read = bmod.read
+    monkeypatch.setattr(bmod, "read", lambda get, **kw: real_read(get, today=date(2026, 12, 27), **kw))
     _, changes = check_bulletin(kb, get)
-    assert len(asked) == 1 + 2 + 8 and all(u.startswith("https://www.uscis.gov/") for u in asked)
+    assert len(asked) == 1 + 2 + 7 and all(u.startswith("https://www.uscis.gov/") for u in asked)  # January 2026 is outside the window
+    asked.clear()
+    check_bulletin(kb, get)
+    assert len(asked) == 1 + 2  # history is read once: nothing older is fetched on later runs
     assert any(c["subject"] == "EB-2 India" and c["month"] == "January 2027" for c in changes)
     steps = bulletin.timeline(mem, "EB-2 India", 12)
     assert [s.month for s in steps][-3:] == ["August 2026", "December 2026", "January 2027"]  # fixture history: Jan-Aug 2026
@@ -111,7 +118,7 @@ def test_bulletin_history_timeline_alerts_and_answers(home, monkeypatch):
             pages[m["url"]] = feb
     asked.clear()
     _, changes = check_bulletin(kb, get)
-    assert not [u for u in asked if "-120" in u]  # months already known aren't read again
+    assert not [u for u in asked if "-12" in u.rsplit("based", 1)[-1]]  # months already known aren't read again
     assert [p["body"] for p in pushes] == ["February 2027: your category's cutoff moved forward 4.5 months. Details: shield chief i485"]
     assert "EB-2" not in pushes[0]["body"] and "India" not in pushes[0]["body"]  # nothing specific on the lock screen
     check_bulletin(kb, get)

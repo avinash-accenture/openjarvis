@@ -142,10 +142,10 @@ def employment_table(page: str) -> Dict[str, Dict[str, str]]:
     return {}
 
 
-def read(get: Any, known: Optional[set] = None, history: int = 0) -> Dict[str, Any]:
+def read(get: Any, known: Optional[set] = None, history: int = 0, today: Optional[date] = None) -> Dict[str, Any]:
     """Fetch and parse: {'checked_at', 'months': [{month, chart, url, employment}],
-    'history': [...earlier months not in *known*, at most *history*]}.
-    *get(url) -> (status, bytes)*."""
+    'history': [...earlier months within the last *history* months, not in
+    *known*], 'tried': [months fetched for history]}. *get(url) -> (status, bytes)*."""
     status, body = get(CHARTS_PAGE)
     if status != 200:
         raise RuntimeError(f"USCIS filing charts: HTTP {status}")
@@ -159,12 +159,17 @@ def read(get: Any, known: Optional[set] = None, history: int = 0) -> Dict[str, A
             parsed = chart_page(b.decode("utf-8", "replace"))
             m["employment"] = parsed["employment"]
             m["page_chart"] = parsed["chart"]
-    past = []
+    past, tried = [], []
     if history:
+        today = today or date.today()
+        y, mo = divmod(today.year * 12 + today.month - 1 - history, 12)
+        oldest = date(y, mo + 1, 1).isoformat()  # a fixed window: the last *history* months, never further back
         current = {m["month"] for m in months}
-        todo = [h for h in history_links(page) if h["month"] not in current and h["month"] not in (known or set())]
+        todo = [h for h in history_links(page) if h["month"] not in current and h["month"] not in (known or set())
+                and month_range(h["month"])[0] >= oldest]
         todo.sort(key=lambda h: month_range(h["month"])[0], reverse=True)  # newest first
-        for h in todo[:history]:
+        for h in todo:
+            tried.append(h["month"])
             s, b = get(h["url"])
             if s != 200:
                 continue
@@ -172,7 +177,7 @@ def read(get: Any, known: Optional[set] = None, history: int = 0) -> Dict[str, A
             if parsed["employment"] and parsed["chart"]:
                 past.append({"month": parsed["month"] or h["month"], "chart": parsed["chart"], "url": h["url"],
                              "employment": parsed["employment"]})
-    return {"checked_at": date.today().isoformat(), "months": months, "history": past, "page_text": _text(page)}
+    return {"checked_at": date.today().isoformat(), "months": months, "history": past, "tried": tried, "page_text": _text(page)}
 
 
 # -- dated facts (the temporal graph) ------------------------------------------------------

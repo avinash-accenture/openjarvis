@@ -250,7 +250,10 @@ def check_bulletin(kb: KB, get: Fetcher) -> Tuple[str, List[Dict[str, str]]]:
     from shield.chief.memory import get_memory
 
     mem = get_memory()
-    data = bulletin.read(get, known=bulletin.known_months(mem), history=HISTORY_MONTHS)
+    tried = set(json.loads(kb.meta("bulletin_history_tried") or "[]"))  # read once, even if a page didn't parse
+    data = bulletin.read(get, known=bulletin.known_months(mem) | tried, history=HISTORY_MONTHS)
+    if data.get("tried"):
+        kb.set_meta("bulletin_history_tried", json.dumps(sorted(tried | set(data["tried"]))))
     text = data.pop("page_text", "")
     if data.get("months"):
         bulletin.save(kb, data)
