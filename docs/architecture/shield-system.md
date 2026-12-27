@@ -9,7 +9,9 @@ description: How SHIELD's parts fit together on your Mac, and which are built an
 Everything below runs on one Mac (a 2019 Intel MacBook Pro, 16 GB,
 CPU-only Ollama). The server listens on `127.0.0.1` only and your phone
 reaches it over Tailscale. The only traffic that leaves the Mac goes through
-one network gate: a town name for weather, and encrypted push notifications.
+one network gate: a town name for weather, encrypted push notifications,
+and read-only requests to official government sites (eCFR, USCIS, Federal
+Register, IRCC) that carry nothing about you.
 
 ## The diagram
 
@@ -64,8 +66,13 @@ flowchart TB
     briefing["Morning briefing by life area<br/>spoken + written report<br/><i>code built and tested by avinash</i>"]:::built
     lifeios["Life IOS local tier<br/>/api/lifeios/infer, protected window<br/><i>code built and tested by avinash</i>"]:::built
     masking["Reversible PII masking<br/>/api/lifeios/mask, unmask; token map stays on the Mac<br/><i>code built and tested by avinash</i>"]:::built
-    records["Records database (Layer 3)<br/>documents, encrypted numbers, renewals, trip checks<br/><i>code built and tested by avinash</i>"]:::built
-    chief["Chief of Staff agent<br/>graph + vector memory, checked rules, news;<br/>lookups send topics only<br/><i>code built and tested by avinash</i>"]:::built
+    records["Records database (Layer 3)<br/>documents, encrypted numbers, renewals, trip checks;<br/>I-140 priority date + category; US citizens skip visa checks<br/><i>code built and tested by avinash</i>"]:::built
+    loop["Background loop<br/>reminders every 30 s · Visa Bulletin every 6 h · sources daily<br/><i>code built and tested by avinash</i>"]:::built
+    subgraph Chief["Chief of Staff (immigration)"]
+      chief["Chief of Staff agent<br/>checked rules lead, records answer exactly,<br/>local model cites official passages<br/><i>code built and tested by avinash</i>"]:::built
+      i485["I-485 readiness + Visa Bulletin<br/>priority date vs designated chart, checklist, timeline, alerts<br/><i>code built and tested by avinash</i>"]:::built
+      chiefmem["Chief memory<br/>passages + vectors + topic graph +<br/>dated facts (temporal graph)<br/><i>code built and tested by avinash</i>"]:::built
+    end
     keys["Master key, recovery code, encrypted backup<br/>about-me encrypted at rest<br/><i>code built and tested by avinash</i>"]:::built
     gate["Network gate<br/>one exit, allowlist, log<br/><i>code built and tested by avinash</i>"]:::built
     cloudmask["Masked cloud exit<br/>one route: mask → cloud → unmask<br/><i>planned</i>"]:::planned
@@ -108,7 +115,13 @@ flowchart TB
   gate --> weather
   gate --> official
   chief --> gate
-  records -->|"trip dates"| chief
+  chief --> chiefmem
+  i485 --> chiefmem
+  records -->|"trip dates, I-140 dates"| chief
+  records -->|"priority date, category"| i485
+  loop --> i485
+  loop --> chief
+  i485 -->|"alert, no detail on lock screen"| push
   gate --> push
   gate -.-> cloudmask
 ```
@@ -140,13 +153,87 @@ flowchart TB
 | Phone app | Home-screen web app: chat, Lists, Actions, Memory | `frontend/src` | `frontend` (`npm test`) | code built and tested by avinash |
 | Life IOS local tier | `POST /api/lifeios/infer`, protected window | `src/shield/lifeios` | `tests/lifeios` | code built and tested by avinash |
 | Master key and backup | One key for everything encrypted at rest (macOS Keychain / system keyring / file), recovery code, `shield backup`/`restore` (encrypted, cross-platform), `shield about encrypt`/`edit` (about-me and its database off disk) | `src/shield/security/master_key.py`, `src/shield/security/backup.py`, `src/shield/ontology/aboutfile.py`, `src/shield/cli/keys_cmd.py` | `tests/security/test_master_key_backup.py`, `tests/ontology/test_about_encrypted.py` | code built and tested by avinash |
-| Records database (Layer 3) | Passports, visas, I-94, licenses: numbers and notes AES-GCM encrypted (key in the macOS Keychain); renewal reminders; trip checks; travel windows; read-only API without numbers | `src/shield/records/`, `src/shield/cli/records_cmd.py`, `src/shield/server/records_routes.py` | `tests/records` | code built and tested by avinash |
-| Chief of Staff agent | Answers immigration questions from a local memory of official pages (keywords + vectors + topic graph) and the local model, with citations; looks up USCIS (site map matched on the Mac), Federal Register and eCFR with queries built only from vocabulary topics and checked by masking, all logged; rules re-checked daily word for word; official news learned daily | `src/shield/chief/`, `src/shield/cli/chief_cmd.py` | `tests/chief` | code built and tested by avinash |
+| Records database (Layer 3) | Passports, visas, I-94, licenses, OCI, I-140 (priority date, category), I-485: numbers and notes AES-GCM encrypted (key in the macOS Keychain); renewal reminders; trip checks; travel windows (a US passport skips visa, I-94 and Canada visa checks); I-485 checklist status; read-only API without numbers | `src/shield/records/`, `src/shield/cli/records_cmd.py`, `src/shield/server/records_routes.py` | `tests/records` | code built and tested by avinash |
+| Chief of Staff agent | Answers immigration questions: checked rules first, then records, then a local memory of official pages and the local model, with citations; looks up USCIS (site map matched on the Mac), Federal Register and eCFR with queries built only from vocabulary topics and checked by masking, all logged; official news learned daily | `src/shield/chief/agent.py`, `search.py`, `outbound.py`, `src/shield/cli/chief_cmd.py` | `tests/chief/test_agent.py` | code built and tested by avinash |
+| Checked rules | Visa revalidation, H-4 EAD, H-1B grace period, H-1B portability, AC21 (Supplement J), when to file the I-485, the I-485 checklist, Canada entry; anchors re-verified daily | `src/shield/chief/rules.py`, `src/shield/chief/rules/*.toml` | `tests/chief/test_chief.py`, `tests/chief/test_i485.py` | code built and tested by avinash |
+| Chief memory | Passages (FTS5 + local vectors), topic graph, and dated facts (validity windows, superseded history, episodes) | `src/shield/chief/memory.py`, `src/shield/chief/facts.py` | `tests/chief/test_agent.py`, `tests/chief/test_facts.py` | code built and tested by avinash |
+| Visa Bulletin and I-485 | Designated chart per month from USCIS, 36 months of history, 6-hourly check, movement and "current" alerts, timeline with pace, I-485 checklist per family member (US citizens left out) | `src/shield/chief/bulletin.py`, `src/shield/chief/i485.py`, `src/shield/chief/refresh.py` | `tests/chief/test_i485.py`, `tests/chief/test_facts.py` | code built and tested by avinash |
 | Reversible PII masking | Names, labelled values and fixed patterns (emails, phones, cards, SSNs, IBANs, accounts) to placeholders; token map on the Mac; names back in the reply | `src/shield/lifeios/masking.py` | `tests/lifeios/test_masking.py` | code built and tested by avinash |
 | Areas page | One card per life area in the app | `frontend/src/pages/AreasPage.tsx`, `src/shield/server/areas_routes.py` | `frontend` (`npm test`), `tests/ontology/test_areas.py` | code built and tested by avinash |
 | Ollama engine, agent base | Inference runtime and agent classes | `src/shield/engine`, `src/shield/agents` | `tests/engine`, `tests/agents` | framework base |
 | Narrow model calls | Small model prompts for the router's misses | | | planned |
 | Masked cloud exit | One SHIELD route that masks, calls the cloud model through the gate and unmasks. Today `life-ios-core`'s `_llm.call()` does those three steps itself through `/mask` and `/unmask` | | | planned |
+
+## Chief of Staff in detail
+
+```mermaid
+flowchart LR
+  classDef built fill:#e6f4ea,stroke:#1e8e3e,color:#0d3b1e
+
+  subgraph Official["Official sites, read through the gate"]
+    ecfr["eCFR regulations"]
+    uscis["USCIS pages, news,<br/>monthly filing charts"]
+    fr["Federal Register"]
+    ircc["IRCC (Canada)"]
+  end
+
+  subgraph Mac["On the Mac"]
+    refresh["Refresh<br/>daily: rules + news + articles<br/>every 6 h: filing charts"]:::built
+    rules["Checked rules<br/>word-for-word anchors, re-verified daily"]:::built
+    parse["Deterministic extraction<br/>chart parser, rule state"]:::built
+    subgraph Mem["memory.db"]
+      passages["Passages<br/>FTS5 keywords + local vectors"]:::built
+      topics["Topic graph<br/>forms, classes, agencies, concepts"]:::built
+      facts["Dated facts<br/>validity window, record time,<br/>superseded not deleted, episode"]:::built
+    end
+    recs["Records<br/>dates only to the agent"]:::built
+    agent["Chief of Staff answer<br/>rules → records → memory → local model"]:::built
+    i485["I-485 readiness<br/>designated chart, timeline, checklist"]:::built
+    alerts["Alerts<br/>cutoff moved · date current"]:::built
+  end
+
+  Official --> refresh
+  refresh --> rules
+  refresh --> parse --> facts
+  refresh -->|"pages learned"| passages
+  passages --- topics --- facts
+  rules --> agent
+  recs --> agent
+  passages --> agent
+  facts --> agent
+  facts --> i485
+  recs --> i485
+  i485 --> alerts
+```
+
+*code built and tested by avinash*
+
+- **Checked rules** (visa revalidation, H-4 EAD, H-1B grace period, H-1B and
+  AC21 portability, when to file the I-485, the I-485 checklist, Canada
+  entry) are quoted word for word and re-verified against the regulation
+  every day; a change marks the rule for review.
+- **Memory** has three layers in one SQLite file: passages (keyword +
+  vector search), the topic graph, and **dated facts**: subject, predicate,
+  object with a validity window and record time, invalidated instead of
+  overwritten, each traced to the official page it was read from (the
+  temporal-graph design of Graphiti, built without a graph server or cloud
+  model). The Visa Bulletin's monthly cutoffs (three years) live here.
+- **Lookups** for questions memory doesn't cover send only a query built
+  from immigration vocabulary, checked by masking, and logged.
+- **Records** supply exact answers (travel windows, trip checks, priority
+  date); the model sees kinds and dates, never names or numbers.
+
+Details: [Chief of Staff](../personal/chief-of-staff.md).
+
+## What runs when
+
+| When | What | Leaves the Mac |
+|---|---|---|
+| Every 30 seconds | Reminders and special days | Push, if due |
+| Every 6 hours, with an I-140 on file | USCIS filing charts: the charts page and the two designated months; dated facts; alerts | 3 requests to uscis.gov |
+| Daily | Renewal reminders; official sources (rules, news, articles) re-read; about-me tidy | Requests to official sites, all logged (`shield chief outbound`) |
+| First refresh | Visa Bulletin history (last 36 months), once | Up to 36 requests to uscis.gov |
+| Morning | Briefing | Weather (town name) |
 
 ## How a request flows
 
@@ -157,10 +244,13 @@ flowchart TB
    through the local-only latch). Sam can read your data and *propose*
    actions; nothing is sent or changed until you approve it.
 4. Anything that leaves the Mac goes through the network gate. Today that
-   is a town name for weather and encrypted notifications; private details
-   on the lock screen are masked by their labels.
+   is a town name for weather, encrypted notifications, and read-only
+   requests to official sites; private details on the lock screen are
+   masked by their labels.
 
 More detail: [How SHIELD routes a request](../personal/router.md),
 [About me](../personal/about-me.md),
 [What leaves your Mac](../personal/network.md),
-[Morning briefing](../personal/morning-briefing.md).
+[Morning briefing](../personal/morning-briefing.md),
+[Records](../personal/records.md),
+[Chief of Staff](../personal/chief-of-staff.md).

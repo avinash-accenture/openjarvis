@@ -12,15 +12,18 @@ immigration question ("can an H-4 spouse get an EAD?") or use
 
 ```mermaid
 flowchart LR
-  q["Your question"] --> rec["Records (exact dates,<br/>trip checks)"]
-  q --> mem["Memory: keywords + meaning (vectors) + topic graph"]
+  q["Your question"] --> rules["Checked rules<br/>verified word for word"]
+  q --> rec["Records (exact dates,<br/>trip checks, priority date)"]
+  q --> mem["Memory: keywords + meaning (vectors)<br/>+ topic graph + dated facts"]
   mem -->|"not covered"| guard["Privacy guard<br/>query built from topics only,<br/>masking check, logged"]
   guard --> gate["Network gate<br/>official hosts only"]
   gate --> web["USCIS · Federal Register · eCFR"]
   web -->|"pages learned"| mem
-  rec --> llm["Local model (Ollama)<br/>names masked, cites [1] [2]"]
+  rules --> llm["Local model (Ollama)<br/>names masked, cites [1] [2]"]
+  rec --> llm
   mem --> llm
   llm --> a["Answer + sources"]
+  charts["USCIS filing charts<br/>every 6 hours"] -->|"dated facts"| mem
 ```
 
 *code built and tested by avinash*

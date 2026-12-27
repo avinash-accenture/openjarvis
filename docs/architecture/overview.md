@@ -9,8 +9,8 @@ search:
 
 !!! note "SHIELD's own parts"
     This page describes the framework SHIELD is built on. For SHIELD itself
-    (router, fast paths, about-me, links, life areas, briefing, network
-    gate) and which parts are built and tested, see
+    (router, fast paths, about-me, records, Chief of Staff, life areas,
+    briefing, network gate) and which parts are built and tested, see
     [SHIELD system architecture](shield-system.md).
 
 SHIELD is a research framework for studying on-device AI systems. Its architecture is organized around **five core abstractions** -- Intelligence, Engine, Agentic Logic, Memory, and Learning -- that work together through trace-driven feedback.
