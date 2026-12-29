@@ -16,6 +16,8 @@ CHARTS = (FX / "uscis_filing_charts.html").read_text()
 JANUARY = (FX / "uscis_chart_january_2027.html").read_text()
 REGS = (FX / "ecfr_8_green_card.txt").read_text()
 CHECKLIST = (FX / "uscis_i485_checklist.txt").read_text()
+EAD_TRAVEL = (FX / "ecfr_8_ead_travel.txt").read_text()
+FORM_PAGES = (FX / "uscis_i485_i765.txt").read_text()
 
 
 @pytest.fixture
@@ -40,8 +42,10 @@ def home(tmp_path, monkeypatch):
 
 def test_new_rules_verify_against_the_official_text():
     texts = {"ecfr-8-214.1": REGS, "ecfr-8-214.2": REGS, "ecfr-8-245.1": REGS, "ecfr-8-245.25": REGS,
-             "uscis-filing-charts": bulletin._text(CHARTS), "uscis-i485-checklist": CHECKLIST}
-    for rid in ("us.h1b_grace", "us.h1b_portability", "us.i485_portability", "us.i485_when", "us.i485_checklist"):
+             "uscis-filing-charts": bulletin._text(CHARTS), "uscis-i485-checklist": CHECKLIST,
+             "ecfr-8-274a.12": EAD_TRAVEL, "ecfr-8-245.2": EAD_TRAVEL, "uscis-i485": FORM_PAGES, "uscis-i765": FORM_PAGES}
+    for rid in ("us.h1b_grace", "us.h1b_portability", "us.i485_portability", "us.i485_when", "us.i485_checklist",
+                "us.i485_ead", "us.i485_travel"):
         assert rules.check(rules.get(rid), texts)["status"] == "verified", rid
     assert rules.check(rules.get("us.h1b_grace"), {"ecfr-8-214.1": REGS.replace("60 consecutive days", "30 consecutive days")})["status"] == "changed"
 
@@ -52,6 +56,11 @@ def test_new_rules_verify_against_the_official_text():
     ("can I switch jobs after my I-485 has been pending 6 months?", "us.i485_portability"),
     ("do I need Supplement J?", "us.i485_portability"),
     ("is my priority date current?", "us.i485_when"),
+    ("can I travel while my I-485 is pending?", "us.i485_travel"),
+    ("do I need advance parole to visit India?", "us.i485_travel"),
+    ("should I file the I-765 with my green card application?", "us.i485_ead"),
+    ("can my wife get a work permit after we file the I-485?", "us.i485_ead"),
+    ("can an H-4 spouse get an EAD?", "us.h4_ead"),
 ])
 def test_questions_find_their_rule(question, rule):
     assert [r.id for r in rules.matching(question)] == [rule]
@@ -153,3 +162,50 @@ def test_us_citizen_child_is_not_an_applicant_or_a_visa_traveller(home):
     assert "US citizen: no Canada visa or eTA, just the passport." in canada.text
     india = answers.answer("can we go to India from 2027-07-01 to 2027-07-20?", today=date(2026, 12, 26))
     assert "OCI card on file for Maya" in india.text
+
+
+def test_i765_and_i131_on_the_checklist_and_in_trip_checks(home):
+    """Work permit and advance parole filed with the I-485; a trip with the
+    I-485 pending is flagged unless advance parole covers it."""
+    from shield.chief import i485
+    from shield.records.rules import trip_check
+    from shield.records.store import get_records
+
+    store = get_records()
+    store.add("i140", whose="me", category="EB-2", priority_date="2014-06-01", country="India")
+    store.add("passport", whose="me", expires="2031-03-01")
+    store.add("passport", whose="Jordan Example", expires="2031-03-01")
+    store.add("passport", whose="Maya", country="USA", expires="2031-03-01")
+    rows = {(r["whose"], r["id"]): r for r in i485.checklist(date(2026, 12, 26))}
+    for who in ("me", "Jordan Example"):
+        assert rows[(who, "i765")]["optional"] and "(c)(9)" in rows[(who, "i765")]["text"]
+        assert "item 5.A" in rows[(who, "i131")]["prepare"] and rows[(who, "i131")]["status"] == "todo"
+    assert ("Maya", "i765") not in rows  # a US citizen files neither
+    assert "Form I-131 for advance parole" in "\n".join(i485.checklist_lines(date(2026, 12, 26)))
+
+    trip = dict(start=date(2027, 7, 1), end=date(2027, 7, 20), destination="India", today=date(2027, 3, 1))
+    assert not [i for i in trip_check(store, **trip) if "I-485" in i.text]  # nothing filed yet
+    store.add("i485", whose="me", issued="2027-02-01")
+    store.add("i485", whose="Jordan Example", issued="2027-02-01")
+    found = {i.whose: i for i in trip_check(store, **trip) if "I-485" in i.text}
+    assert found["me"].level == "blocker" and "no advance parole on file" in found["me"].text and "245.2(a)(4)(ii)" in found["me"].text
+    assert "Maya" not in found
+    store.add("us_visa", whose="me", label="H-1B", expires="2028-01-01")
+    short = store.add("advance_parole", whose="Jordan Example", expires="2027-07-10")
+    found = {i.whose: i for i in trip_check(store, **trip) if "I-485" in i.text}
+    assert found["me"].level == "warning" and "H-1/L-1" in found["me"].text  # valid H visa: the exception may apply
+    assert found["Jordan Example"].level == "blocker" and "before you're back" in found["Jordan Example"].text
+    store.remove(short.id)
+    store.add("ead", whose="Jordan Example", label="combo card, serves as I-512 advance parole", expires="2028-02-01")
+    found = {i.whose: i for i in trip_check(store, **trip) if "I-485" in i.text}
+    assert found["Jordan Example"].level == "note" and "covers the trip" in found["Jordan Example"].text  # the combo card counts
+    store.add("green_card", whose="me", expires="2037-01-01")
+    assert "me" not in {i.whose for i in trip_check(store, **trip) if "I-485" in i.text}  # approved: nothing pending
+
+
+def test_rules_for_ead_and_travel_answer(home):
+    from shield.chief import rules as chief_rules
+
+    text = chief_rules.describe(chief_rules.get("us.i485_travel"))
+    assert "advance parole" in text and "H-1 or L-1" in text and "item 5.A" in text
+    assert "(c)(9)" in chief_rules.describe(chief_rules.get("us.i485_ead"))

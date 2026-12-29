@@ -47,6 +47,8 @@ CONCEPTS = [
     "admission period", "period of admission", "authorized stay", "overstay", "unlawful presence", "passport validity",
     "six-month rule", "contiguous territory", "adjacent islands", "third-country national", "visa appointment",
     "nonimmigrant visa", "immigrant visa", "dual intent", "filing fee", "fee rule", "fees", "fee", "processing times",
+    "travel abroad", "travel outside", "leave the us", "leave the country", "leaving the country", "international travel", "combo card",
+    "travel", "traveling", "travelling",
 ]
 COUNTRIES = [
     "canada", "mexico", "india", "china", "philippines", "united kingdom", "uk", "ireland", "germany", "france", "japan",
@@ -78,6 +80,8 @@ def _concept(word: str) -> str:
             "change employers": "h-1b transfer", "change jobs": "h-1b transfer", "switch jobs": "h-1b transfer",
             "new employer": "h-1b transfer", "job portability": "portability", "final action dates": "final action date",
             "checklist": "documents", "civil surgeon": "medical exam", "work authorization": "employment authorization",
+            "travel outside": "travel abroad", "leave the us": "travel abroad", "leave the country": "travel abroad",
+            "leaving the country": "travel abroad", "international travel": "travel abroad", "travel": "travel abroad", "traveling": "travel abroad", "travelling": "travel abroad", "combo card": "advance parole",
             "visa revalidation": "automatic visa revalidation", "revalidation": "automatic visa revalidation", "fee": "fees", "filing fee": "fees", "fee rule": "fees"}.get(w, w)
 
 

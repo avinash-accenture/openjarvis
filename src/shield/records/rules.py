@@ -10,6 +10,7 @@ to your attorney.
 from __future__ import annotations
 
 import calendar
+import re
 from dataclasses import asdict, dataclass
 from datetime import date
 from typing import Dict, List, Optional
@@ -97,6 +98,38 @@ def us_citizens(store: RecordsStore) -> set:
     return {w for w in {d.whose for d in store.documents()} if is_us_citizen(store.documents(w))}
 
 
+def _advance_parole(docs: Dict[str, Document]) -> Optional[Document]:
+    """An advance parole document on file: its own record, or an EAD marked as
+    the combo card ("serves as I-512 advance parole")."""
+    if "advance_parole" in docs:
+        return docs["advance_parole"]
+    ead = docs.get("ead")
+    if ead is not None and re.search(r"parole|i-?\s?512|combo", f"{ead.label} {ead.country}", re.I):
+        return ead
+    return None
+
+
+def _pending_i485(docs: Dict[str, Document], person: str, end: date, today: date) -> Issue:
+    """Leaving the US with an I-485 pending abandons it (8 CFR 245.2(a)(4)(ii)),
+    unless advance parole covers the trip or the H/L exception applies."""
+    ap = _advance_parole(docs)
+    rule = " (8 CFR 245.2(a)(4)(ii); shield chief rules)"
+    if ap is not None:
+        exp = ap.expires_on()
+        if exp is None or exp >= end:
+            return Issue(person, "note", "I-485 pending: advance parole on file covers the trip. Carry it and be inspected when you return."
+                         + rule, ap.id)
+        return Issue(person, "blocker", f"I-485 pending and the advance parole {_when(exp, today)}, before you're back: "
+                     "leaving without valid advance parole abandons the I-485 unless the H/L exception applies. Ask your attorney."
+                     + rule, ap.id)
+    visa = docs.get("us_visa")
+    hl = visa is not None and (visa.expires_on() or date.max) >= end
+    text = ("I-485 pending and no advance parole on file. Leaving the US abandons a pending I-485 unless you have advance "
+            "parole, or you're in H-1/L-1 status returning to the same employer with a valid H or L visa (H-4/L-2 dependents "
+            "with theirs). Confirm with your attorney before booking." + rule)
+    return Issue(person, "warning" if hl else "blocker", text)
+
+
 def trip_check(store: RecordsStore, start: date, end: date, destination: str = "",
                whose: Optional[List[str]] = None, today: Optional[date] = None) -> List[Issue]:
     """Problems with a trip from *start* to *end*, per traveller."""
@@ -148,6 +181,9 @@ def trip_check(store: RecordsStore, start: date, end: date, destination: str = "
                     issues.append(Issue(person, level, f"{KINDS[kind]} {_when(exp, today)}, before you're back. "
                                         "Coming back into the US usually needs it valid; check with your attorney.",
                                         docs[kind].id))
+            pending = "i485" in docs and "green_card" not in docs and not citizen
+            if pending:
+                issues.append(_pending_i485(docs, person, end, today))
             if "canada" in dest and not citizen:
                 exp = expiry("canada_visa")
                 if "canada_visa" not in docs:

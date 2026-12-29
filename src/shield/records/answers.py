@@ -28,6 +28,7 @@ _KIND_WORDS: Tuple[Tuple[str, str], ...] = (
     ("i94", r"\bi-?\s?94s?\b|\bauthori[sz]ed stay\b"),
     ("i797", r"\bi-?\s?797s?\b|\bapproval notice\b"),
     ("ead", r"\beads?\b|\bwork permits?\b|\bemployment authori[sz]ation\b"),
+    ("advance_parole", r"\badvance parole\b|\bi-?\s?512\b|\bcombo card\b"),
     ("green_card", r"\bgreen cards?\b|\bpr card\b"),
     ("canada_visa", r"\bcanad\w*\s+(?:visitor\s+)?visas?\b|\btrv\b"),
     ("us_visa", r"\b(?:us\s+|h-?1b?\s+|h-?4\s+|l-?1\s+)?visa(?:s|\s+stamps?)?\b(?!\s+(?:card|credit|debit|signature|infinite|gift|rewards))"),

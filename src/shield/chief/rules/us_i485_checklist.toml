@@ -104,6 +104,28 @@ text = "A full English translation, with the translator's certification, of any 
 prepare = "For every foreign-language document."
 optional = true
 
+[[items]]
+id = "i765"
+for = "everyone"
+text = "Form I-765, Application for Employment Authorization (category (c)(9)), to work while the I-485 is pending (if wanted)"
+prepare = "File it with the I-485: two more passport photos, a copy of any current EAD, and its own fee for an I-485 filed on or after April 1, 2024."
+optional = true
+
+[[items]]
+id = "i131"
+for = "everyone"
+text = "Form I-131 for advance parole, to travel abroad while the I-485 is pending (if wanted)"
+prepare = "Select only item 5.A in Part 1; two more passport photos; its own fee. Don't leave the US before it's approved unless your attorney confirms the H/L exception."
+optional = true
+
+[[citations]]
+source = "uscis-i485"
+# The concurrent I-765 and I-131, from uscis.gov/i-485 (2026-12-29).
+anchors = [
+  "you may file these forms concurrently",
+  "select only item 5. A. in Part 1 of Form I-131",
+]
+
 [[citations]]
 source = "uscis-i485-checklist"
 # Each item's wording, as on the USCIS checklist page (reviewed 07/08/2025).

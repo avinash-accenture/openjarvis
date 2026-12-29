@@ -143,7 +143,9 @@ Example (placeholders): both US visa stamps expired, I-94s valid to Sep 30,
 | H-1B portability (changing employers) | 8 CFR 214.2(h)(2)(i)(H) | H-1B + change jobs / transfer / portability |
 | Green card job portability (AC21, Supplement J) | 8 CFR 245.25 | I-485 + change jobs / portability, Supplement J |
 | When you can file the I-485 | 8 CFR 245.1(g), USCIS filing charts page | priority date, Visa Bulletin, dates for filing |
-| I-485 initial evidence | USCIS I-485 checklist page | used by `shield chief i485` |
+| Work permit with a pending I-485, category (c)(9) | 8 CFR 274a.12(c)(9), USCIS I-765 and I-485 pages | I-765 / EAD / work permit + I-485 or green card |
+| Travel with a pending I-485 (advance parole) | 8 CFR 245.2(a)(4)(ii), USCIS I-485 page | advance parole, I-131, travel + I-485 or green card |
+| I-485 initial evidence | USCIS I-485 checklist page, USCIS I-485 page | used by `shield chief i485` |
 
 H-4 EAD: H-4 status alone doesn't allow work. The H-4 spouse of an H-1B
 worker may get an EAD only if the H-1B spouse has an approved I-140, or H-1B
@@ -233,6 +235,18 @@ To leave anyone else out: `shield chief i485 not-filing --whose NAME`.
 
 The checklist wording is checked against uscis.gov like any rule. The I-693
 medical must be filed with the I-485, so it is the item to start first.
+
+**Work permit and travel (I-765, I-131).** The checklist has two optional
+items for everyone filing: Form I-765 under category (c)(9), to work while
+the I-485 is pending, and Form I-131 for advance parole, to travel abroad.
+Both can go in the same package; for an I-485 filed on or after April 1,
+2024 each has its own fee. On the I-131, select only item 5.A in Part 1.
+Mark either "Not needed" if you won't use it.
+
+Leaving the US with the I-485 pending abandons it unless advance parole was
+granted first, or you're in H-1/L-1 status returning to the same employer
+with a valid H or L visa (H-4/L-2 dependents with theirs). Trip checks
+apply this once an `i485` is in records (see the records page).
 
 ### In the app: the Green card page
 

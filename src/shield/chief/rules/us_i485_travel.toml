@@ -1,0 +1,32 @@
+id = "us.i485_travel"
+title = "Travel while the I-485 is pending (advance parole, Form I-131)"
+short = "leaving the US with a pending I-485 abandons it, unless you have advance parole or an H/L exception applies"
+jurisdiction = "US"
+match = [["advance parole"], ["I-131"], ["I-512"], ["travel abroad", "I-485"], ["travel abroad", "green card"],
+         ["travel abroad", "adjustment of status"]]
+conditions = [
+  "leaving the US while your I-485 is pending is treated as abandoning it, unless you were granted advance parole for the absence before you left and are inspected and paroled when you return",
+  "exception: in lawful H-1 or L-1 status, still eligible for it, returning to the same employer, with a valid H or L visa (if required)",
+  "H-4 and L-2 dependents have the same exception with their H-4 or L-2 visa",
+  "apply on Form I-131, with the I-485 or while it's pending, selecting only item 5.A in Part 1; an I-485 filed on or after April 1, 2024 means a separate fee",
+  "if the I-485 is later denied, you're treated as an applicant for admission",
+]
+advice = "Don't book international travel until the advance parole document is in hand or your attorney confirms the H/L exception fits you. Emergencies: ask about expedited advance parole."
+
+[[citations]]
+source = "ecfr-8-245.2"
+# Copied from 8 CFR 245.2(a)(4)(ii) (eCFR, up to date as of 2026-12-23).
+anchors = [
+  "shall be deemed an abandonment of the application constituting grounds for termination of any pending application for adjustment of status, unless the applicant was previously granted advance parole by the Service for such absences, and was inspected upon returning to the United States",
+  "who is in lawful H-1 or L-1 status shall not be deemed an abandonment of the application if, upon returning to this country, the alien remains eligible for H or L status, is coming to resume employment with the same employer",
+  "who is in lawful H-4 or L-2 status shall not be deemed an abandonment of the application",
+  "he or she will be treated as an applicant for admission",
+]
+
+[[citations]]
+source = "uscis-i485"
+# Copied from uscis.gov/i-485 (2026-12-29).
+anchors = [
+  "If you file Form I-131 concurrently with Form I-485 or while Form I-485 is pending and are requesting an advance parole document, select only item 5. A. in Part 1 of Form I-131",
+  "you must pay additional fees to file Form I-765 and Form I-131",
+]

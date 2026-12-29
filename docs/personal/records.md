@@ -81,9 +81,21 @@ shield records add canada_visa --expires 2027-08-01
 shield records add drivers_license --country NJ --expires 2030-05-12
 ```
 
-Kinds: `passport`, `us_visa`, `i94`, `i797`, `ead`, `green_card`,
-`canada_visa`, `eta`, `drivers_license`, `state_id`, `global_entry`, `oci`,
-`other` ("I-94", "driver's license", "Canada visa" work too).
+Kinds: `passport`, `us_visa`, `i94`, `i797`, `ead`, `advance_parole`,
+`green_card`, `canada_visa`, `eta`, `drivers_license`, `state_id`,
+`global_entry`, `oci`, `i140`, `i485`, `other` ("I-94", "driver's license",
+"Canada visa", "advance parole", "I-512" work too).
+
+Once the I-485 is filed, add it (`shield records add i485 --issued <filing
+date>`) and, when it arrives, the advance parole document:
+
+```bash
+shield records add advance_parole --expires 2028-02-01
+```
+
+A combo card (an EAD that says "serves as I-512 advance parole") counts as
+both: add it as an `ead` with a label that says so, e.g.
+`--label "combo card, I-512 advance parole"`.
 
 ```bash
 shield records list                      # everything, no numbers
@@ -127,6 +139,17 @@ For each traveller it flags:
   back (re-entry usually needs it); an I-94 that ends during the trip;
 - **note:** no Canada visa on file for a Canada trip; a license expiring
   mid-trip.
+
+**With an I-485 pending** (an `i485` on file and no green card yet), every
+trip abroad also checks advance parole, because leaving without it abandons
+the application (8 CFR 245.2(a)(4)(ii)):
+
+- advance parole (or a combo card) valid through the trip: a note to carry it;
+- advance parole that ends before you're back: blocker;
+- none on file but a valid US visa stamp: warning, since the H-1/L-1
+  exception (same employer, valid H or L visa; H-4/L-2 dependents with
+  theirs) may apply; confirm with your attorney;
+- none on file and no valid visa: blocker.
 
 These compare the dates on file with common rules. They're not legal advice:
 immigration questions still go to your attorney.

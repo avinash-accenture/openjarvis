@@ -60,6 +60,38 @@ title_number = 8
 section = "245.25"
 
 [[source]]
+id = "ecfr-8-274a.12"
+title = "8 CFR 274a.12: Classes of aliens authorized to accept employment ((c)(9): pending adjustment)"
+publisher = "U.S. Department of Homeland Security (eCFR)"
+kind = "ecfr"
+url = "https://www.ecfr.gov/current/title-8/chapter-I/subchapter-C/part-274a/subpart-B/section-274a.12"
+title_number = 8
+section = "274a.12"
+
+[[source]]
+id = "ecfr-8-245.2"
+title = "8 CFR 245.2: Application for adjustment of status ((a)(4): effect of departure)"
+publisher = "U.S. Department of Homeland Security (eCFR)"
+kind = "ecfr"
+url = "https://www.ecfr.gov/current/title-8/chapter-I/subchapter-B/part-245/section-245.2"
+title_number = 8
+section = "245.2"
+
+[[source]]
+id = "uscis-i485"
+title = "Form I-485: Application to Register Permanent Residence or Adjust Status"
+publisher = "USCIS"
+kind = "page"
+url = "https://www.uscis.gov/i-485"
+
+[[source]]
+id = "uscis-i765"
+title = "Form I-765: Application for Employment Authorization"
+publisher = "USCIS"
+kind = "page"
+url = "https://www.uscis.gov/i-765"
+
+[[source]]
 id = "uscis-i485-checklist"
 title = "Checklist of Required Initial Evidence for Form I-485"
 publisher = "USCIS"

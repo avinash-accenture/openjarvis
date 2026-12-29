@@ -30,6 +30,7 @@ KINDS: Dict[str, str] = {
     "i94": "I-94 (authorized stay)",
     "i797": "I-797 approval notice",
     "ead": "Work permit (EAD)",
+    "advance_parole": "Advance parole (I-131 / I-512)",
     "green_card": "Green card",
     "canada_visa": "Canada visitor visa",
     "eta": "Electronic travel authorization (eTA/ESTA)",
@@ -45,7 +46,7 @@ _ALIASES = {"visa": "us_visa", "us visa": "us_visa", "i-94": "i94", "i 94": "i94
             "canada visa": "canada_visa", "canadian visa": "canada_visa", "trv": "canada_visa",
             "license": "drivers_license", "driver license": "drivers_license", "drivers license": "drivers_license",
             "driver's license": "drivers_license", "dl": "drivers_license", "esta": "eta",
-            "work permit": "ead", "pr card": "green_card", "tsa precheck": "global_entry", "nexus": "global_entry"}
+            "work permit": "ead", "advance parole": "advance_parole", "i-512": "advance_parole", "i512": "advance_parole", "pr card": "green_card", "tsa precheck": "global_entry", "nexus": "global_entry"}
 
 DEFAULT_REMIND = "6,3,1"  # months before expiry
 

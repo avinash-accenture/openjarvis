@@ -1,0 +1,36 @@
+id = "us.i485_ead"
+title = "Work permit while the I-485 is pending (Form I-765, category (c)(9))"
+short = "an EAD based on a pending green card application, for the applicant and each family member filing"
+jurisdiction = "US"
+match = [["I-765", "I-485"], ["employment authorization", "I-485"], ["employment authorization", "adjustment of status"],
+         ["employment authorization", "green card"], ["I-765", "green card"]]
+exclude = ["H-4 EAD"]
+conditions = [
+  "you have filed Form I-485 (each family member filing an I-485 can apply too)",
+  "file Form I-765 with the I-485, or later with a copy of the I-485 receipt notice (Form I-797C)",
+  "the eligibility category on the I-765 is (c)(9)",
+  "an I-485 filed on or after April 1, 2024 means a separate fee for the I-765 (USCIS fee schedule)",
+]
+advice = "Ask your attorney before working on this EAD instead of your current status: for H-1B and H-4 holders that choice can affect the status you fall back on."
+
+[[citations]]
+source = "ecfr-8-274a.12"
+# Copied from 8 CFR 274a.12(c)(9) (eCFR, up to date as of 2026-12-23).
+anchors = [
+  "(9) An alien who has filed an application for adjustment of status to lawful permanent resident pursuant to part 245 of this chapter",
+]
+
+[[citations]]
+source = "uscis-i765"
+# Copied from uscis.gov/i-765 (2026-12-29).
+anchors = [
+  "(c)(9) File Form I-765 together with Form I-485, Application to Register Permanent Residence or Adjust Status, or if filing separately, submit a copy of your I-485 receipt notice",
+]
+
+[[citations]]
+source = "uscis-i485"
+# Copied from uscis.gov/i-485, "Filing Form I-765 and Form I-131 with Form I-485" (2026-12-29).
+anchors = [
+  "if you file Form I-485 after April 1, 2024, you must pay additional fees to file Form I-765 and Form I-131",
+  "In either case, you may file these forms concurrently",
+]
