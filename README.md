@@ -64,7 +64,7 @@ flowchart LR
   chief["Chief of Staff: checked rules, I-485,<br/>Visa Bulletin, dated facts<br/><i>code built and tested by avinash</i>"]:::built
   narrow["Narrow model calls<br/><i>planned</i>"]:::planned
   cloud["Masked cloud exit<br/><i>planned</i>"]:::planned
-  gcpage["Records + green card page in the app<br/><i>planned</i>"]:::planned
+  gcpage["Green card page in the app<br/><i>code built and tested by avinash</i>"]:::built
   phone -->|Tailscale| router
   router --> data
   router --> about
@@ -77,7 +77,7 @@ flowchart LR
   chief --> gate
   router -.-> narrow
   mask -.-> cloud
-  phone -.-> gcpage
+  phone --> gcpage --> chief
   areas --> router
   mask -.->|before any cloud call| gate
 ```

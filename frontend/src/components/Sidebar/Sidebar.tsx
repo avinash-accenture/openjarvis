@@ -18,6 +18,7 @@ import {
   NotebookPen,
   ShoppingCart,
   LayoutGrid,
+  BadgeCheck,
 } from 'lucide-react';
 import { ConversationList } from './ConversationList';
 import { useAppStore } from '../../lib/store';
@@ -57,6 +58,7 @@ export function Sidebar() {
     { path: '/', icon: MessageSquare, label: 'Chat' },
     { path: '/briefing', icon: Sunrise, label: 'Briefing' },
     { path: '/areas', icon: LayoutGrid, label: 'Areas' },
+    { path: '/green-card', icon: BadgeCheck, label: 'Green card' },
     { path: '/lists', icon: ShoppingCart, label: 'Lists' },
     { path: '/notes', icon: NotebookPen, label: 'Notes' },
     { path: '/actions', icon: ShieldCheck, label: 'Actions' },

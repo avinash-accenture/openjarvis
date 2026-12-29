@@ -33,6 +33,7 @@ flowchart TB
     phone["iPhone / iPad home-screen app<br/>chat, talk mode, Lists, Actions, Memory<br/><i>code built and tested by avinash</i>"]:::built
     siri["Siri Shortcut quick-add<br/><i>code built and tested by avinash</i>"]:::built
     areaspage["Areas page in the app<br/><i>code built and tested by avinash</i>"]:::built
+    gcpage["Green card page in the app<br/>I-140 standing, cutoff history, I-485 checklist ticks<br/><i>code built and tested by avinash</i>"]:::built
   end
 
   subgraph Mac["Your Mac · 127.0.0.1 · reached over Tailscale"]
@@ -76,7 +77,6 @@ flowchart TB
     keys["Master key, recovery code, encrypted backup<br/>about-me encrypted at rest<br/><i>code built and tested by avinash</i>"]:::built
     gate["Network gate<br/>one exit, allowlist, log<br/><i>code built and tested by avinash</i>"]:::built
     cloudmask["Masked cloud exit<br/>one route: mask → cloud → unmask<br/><i>planned</i>"]:::planned
-    docspage["Records + green card page in the app<br/>I-485 status, timeline, checklist ticks<br/><i>planned</i>"]:::planned
     fad["Final Action Dates chart too<br/>when an approval can happen<br/><i>planned</i>"]:::planned
     companion["I-765 / I-131 with the I-485<br/>checklist items + checked rules<br/><i>planned</i>"]:::planned
   end
@@ -125,8 +125,7 @@ flowchart TB
   loop --> i485
   loop --> chief
   i485 -->|"alert, no detail on lock screen"| push
-  phone -.-> docspage
-  docspage -.-> i485
+  gcpage -->|"read; checklist ticks"| i485
   fad -.-> i485
   companion -.-> i485
   gate --> push
@@ -160,7 +159,7 @@ flowchart TB
 | Phone app | Home-screen web app: chat, Lists, Actions, Memory | `frontend/src` | `frontend` (`npm test`) | code built and tested by avinash |
 | Life IOS local tier | `POST /api/lifeios/infer`, protected window | `src/shield/lifeios` | `tests/lifeios` | code built and tested by avinash |
 | Master key and backup | One key for everything encrypted at rest (macOS Keychain / system keyring / file), recovery code, `shield backup`/`restore` (encrypted, cross-platform), `shield about encrypt`/`edit` (about-me and its database off disk) | `src/shield/security/master_key.py`, `src/shield/security/backup.py`, `src/shield/ontology/aboutfile.py`, `src/shield/cli/keys_cmd.py` | `tests/security/test_master_key_backup.py`, `tests/ontology/test_about_encrypted.py` | code built and tested by avinash |
-| Records database (Layer 3) | Passports, visas, I-94, licenses, OCI, I-140 (priority date, category), I-485: numbers and notes AES-GCM encrypted (key in the macOS Keychain); renewal reminders; trip checks; travel windows (a US passport skips visa, I-94 and Canada visa checks); I-485 checklist status; read-only API without numbers | `src/shield/records/`, `src/shield/cli/records_cmd.py`, `src/shield/server/records_routes.py` | `tests/records` | code built and tested by avinash |
+| Records database (Layer 3) | Passports, visas, I-94, licenses, OCI, I-140 (priority date, category), I-485: numbers and notes AES-GCM encrypted (key in the macOS Keychain); renewal reminders; trip checks; travel windows (a US passport skips visa, I-94 and Canada visa checks); I-485 checklist status; API without numbers (read-only apart from checklist ticks) | `src/shield/records/`, `src/shield/cli/records_cmd.py`, `src/shield/server/records_routes.py` | `tests/records` | code built and tested by avinash |
 | Chief of Staff agent | Answers immigration questions: checked rules first, then records, then a local memory of official pages and the local model, with citations; looks up USCIS (site map matched on the Mac), Federal Register and eCFR with queries built only from vocabulary topics and checked by masking, all logged; official news learned daily | `src/shield/chief/agent.py`, `search.py`, `outbound.py`, `src/shield/cli/chief_cmd.py` | `tests/chief/test_agent.py` | code built and tested by avinash |
 | Checked rules | Visa revalidation, H-4 EAD, H-1B grace period, H-1B portability, AC21 (Supplement J), when to file the I-485, the I-485 checklist, Canada entry; anchors re-verified daily | `src/shield/chief/rules.py`, `src/shield/chief/rules/*.toml` | `tests/chief/test_chief.py`, `tests/chief/test_i485.py` | code built and tested by avinash |
 | Chief memory | Passages (FTS5 + local vectors), topic graph, and dated facts (validity windows, superseded history, episodes) | `src/shield/chief/memory.py`, `src/shield/chief/facts.py` | `tests/chief/test_agent.py`, `tests/chief/test_facts.py` | code built and tested by avinash |
@@ -169,7 +168,7 @@ flowchart TB
 | Areas page | One card per life area in the app | `frontend/src/pages/AreasPage.tsx`, `src/shield/server/areas_routes.py` | `frontend` (`npm test`), `tests/ontology/test_areas.py` | code built and tested by avinash |
 | Ollama engine, agent base | Inference runtime and agent classes | `src/shield/engine`, `src/shield/agents` | `tests/engine`, `tests/agents` | framework base |
 | Narrow model calls | Small model prompts for the router's misses | | | planned |
-| Records and green card page | App page for I-485 status, Visa Bulletin timeline, checklist ticks | | | planned |
+| Green card page in the app | Each I-140's standing in the chart USCIS designates (this month and next), cutoff history and pace, the I-485 checklist per person with ticks; no receipt numbers | `frontend/src/pages/GreenCardPage.tsx`, `/api/records/green-card` in `src/shield/server/records_routes.py`, `overview()` in `src/shield/chief/i485.py` | `tests/chief/test_facts.py`, `frontend/src/pages/GreenCardPage.test.tsx` | code built and tested by avinash |
 | Final Action Dates chart | Both bulletin charts per month, for when approval can happen | | | planned |
 | I-765 / I-131 with the I-485 | Checklist items and checked rules for the work and travel permits | | | planned |
 | Masked cloud exit | One SHIELD route that masks, calls the cloud model through the gate and unmasks. Today `life-ios-core`'s `_llm.call()` does those three steps itself through `/mask` and `/unmask` | | | planned |
@@ -187,7 +186,7 @@ flowchart TB
 | Daily digest and alerts | Spoken morning briefing by life area; encrypted Web Push with label-aware lock screens |
 | Keys and privacy | Master key with recovery code, encrypted backup and restore, about-me encrypted at rest; reversible PII masking for Life IOS |
 | Records | Passports, visas, I-94, licenses, OCI, I-140 (priority date, category), I-485; encrypted numbers; renewals; trip checks with visa revalidation; US citizens skip visa checks |
-| Chief of Staff | Official sources, daily rule checks (7 checked rules), news, graph + vector memory, private lookups; I-485 readiness and checklist; Visa Bulletin every 6 hours with 36 months of history, timeline, pace and alerts; dated facts (temporal graph) |
+| Chief of Staff | Official sources, daily rule checks (7 checked rules), news, graph + vector memory, private lookups; I-485 readiness and checklist; Visa Bulletin every 6 hours with 36 months of history, timeline, pace and alerts; dated facts (temporal graph); the Green card page in the app |
 | Docs | This page, the overview picture, the Chief of Staff and Records pages |
 
 ### Pending
@@ -196,7 +195,6 @@ flowchart TB
 |---|---|---|
 | Narrow model calls for the router's misses | Planned | Faster answers for "summarise this email" without the full agent |
 | Masked cloud exit | Planned | One SHIELD route (mask, call, unmask) instead of Life IOS doing it itself |
-| Records and green card page in the app | Next | I-485 status, timeline and checklist ticks on the phone, not only in the CLI and chat |
 | Final Action Dates chart | Next | USCIS pages carry only the chart designated for filing; the other chart says when approval can happen (needs the State Department's bulletin) |
 | I-765 / I-131 with the I-485 | Next | Work and travel permits filed with the green card application: checklist items and checked rules |
 | Verify on the Mac: the Chief of Staff with qwen3.5:4b, and `nomic-embed-text` embeddings | Check | Built and tested here with placeholders; not yet run on your Mac with the real model |

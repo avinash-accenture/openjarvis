@@ -9,6 +9,7 @@ import { BriefingPage } from './pages/BriefingPage';
 import { NotesPage } from './pages/NotesPage';
 import { ListsPage } from './pages/ListsPage';
 import { AreasPage } from './pages/AreasPage';
+import { GreenCardPage } from './pages/GreenCardPage';
 import { isListsOnlyKey } from './lib/lists';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
@@ -181,6 +182,7 @@ export default function App() {
           <Route index element={<ChatPage />} />
           <Route path="briefing" element={<BriefingPage />} />
           <Route path="areas" element={<AreasPage />} />
+          <Route path="green-card" element={<GreenCardPage />} />
           <Route path="lists" element={<ListsPage />} />
           <Route path="notes" element={<NotesPage />} />
           <Route path="actions" element={<ActionsPage />} />

@@ -145,3 +145,60 @@ def test_rule_state_is_a_dated_fact(home):
     _rule_fact(rule, "changed")
     every = facts.of(get_memory()).history(rule.title, "official text", include_invalid=True)
     assert [f.object for f in every] == ["matches the checked rule", "changed: re-check needed"] and not every[0].current
+
+
+def test_green_card_page_api(home, monkeypatch):
+    """The app's green card page: data from records and the bulletin history,
+    checklist ticks, and never a receipt number."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from shield.chief.kb import get_kb
+    from shield.chief.refresh import check_bulletin
+    from shield.records.store import get_records
+    from shield.server.records_routes import router
+
+    store = get_records()
+    store.add("i140", whose="me", category="EB-2", priority_date="2016-03-01", country="India", number="IOE0000000123")
+    store.add("passport", whose="me", expires="2031-03-01")
+    store.add("passport", whose="Jordan Example", expires="2030-03-01")
+    store.add("passport", whose="Maya", country="USA", expires="2030-03-01")
+    pages = {bulletin.CHARTS_PAGE: CHARTS}
+    for m in bulletin.designations(CHARTS):
+        pages[m["url"]] = JANUARY if m["month"] == "January 2027" else JANUARY.replace("January 2027", m["month"])
+    for h in bulletin.history_links(CHARTS):
+        pages[h["url"]] = JULY.replace("July 2026", h["month"])
+    monkeypatch.setattr("shield.chief.refresh.HISTORY_MONTHS", 10)
+    import shield.chief.bulletin as bmod
+    real_read = bmod.read
+    monkeypatch.setattr(bmod, "read", lambda get, **kw: real_read(get, today=date(2026, 12, 27), **kw))
+    check_bulletin(get_kb(), lambda url: (200, pages[url].encode()) if url in pages else (404, b""))
+
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app)
+    res = client.get("/api/records/green-card")
+    assert res.status_code == 200 and "IOE0000000123" not in res.text
+    body = res.json()
+    (pet,) = body["petitions"]
+    assert (pet["whose"], pet["category"], pet["priority_date"], pet["subject"]) == ("me", "EB-2", "2016-03-01", "EB-2 India")
+    assert "number" not in pet and [s["month"] for s in pet["standing"]] == ["December 2026", "January 2027"]
+    assert pet["timeline"][-1]["month"] == "January 2027" and pet["projection"]["chart"] == "Dates for Filing"
+    assert [p["whose"] for p in body["people"]] == ["me", "Jordan Example"] and body["not_filing"] == ["Maya"]
+    me = body["people"][0]
+    assert me["role"] == "principal" and me["total"] == len(me["items"]) and "Not legal advice" in body["note"]
+    assert next(i for i in me["items"] if i["id"] == "photo_id")["status"] == "on file"
+
+    res = client.post("/api/records/green-card/checklist", json={"whose": "me", "item": "medical", "status": "ready"})
+    assert res.status_code == 200
+    assert next(i for i in res.json()["people"][0]["items"] if i["id"] == "medical")["status"] == "ready"
+    assert store.checklist()[("me", "medical")] == "ready"
+    for bad in ({"whose": "me", "item": "nope", "status": "ready"}, {"whose": "Nobody", "item": "medical", "status": "ready"},
+                {"whose": "me", "item": "medical", "status": "done"}):
+        assert client.post("/api/records/green-card/checklist", json=bad).status_code == 422
+    res = client.post("/api/records/green-card/checklist", json={"whose": "Jordan Example", "item": "_applicant", "status": "not needed"})
+    assert [p["whose"] for p in res.json()["people"]] == ["me"]
+
+    from shield.lists.access import is_list_path
+
+    assert not is_list_path("/api/records/green-card") and not is_list_path("/api/records/green-card/checklist")

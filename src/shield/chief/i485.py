@@ -165,31 +165,102 @@ def timeline_lines(question: str = "", months: int = 12, store: Any = None) -> L
     lines = [f"{subj}: filing cutoff by month, in the chart USCIS designated for filing (C = current):"]
     for st in steps:
         lines.append(f"  {st.month:<15} {st.chart or '?':<18} {fmt(st.cutoff):<12} {st.moved}".rstrip())
-    # Pace over all stored history on the latest chart (the two charts' dates don't compare).
-    longer = [st for st in bulletin_mod.timeline(mem, subj, 120) if st.chart == steps[-1].chart and st.cutoff not in ("C", "U")]
-    same_chart = longer
-    rate = bulletin_mod.pace(same_chart)
     mine = doc if doc and doc.priority_date and bulletin_mod.subject(doc.category, doc.country) == subj else None
-    last = steps[-1]
-    if mine and last.cutoff not in ("C", "U") and mine.priority_date >= last.cutoff:
-        gap = bulletin_mod._months_between(last.cutoff, mine.priority_date)
-        line = f"Your priority date is {gap:g} months past the latest cutoff."
-        span = f"{longer[0].month} to {longer[-1].month}" if longer else ""
-        if rate and rate > 0:
-            line += (f" On the {steps[-1].chart} chart from {span}, the cutoff moved about {rate:g} months per month; at that pace it's roughly "
-                     f"{max(1, round(gap / rate))} months away. That's an extrapolation, not a forecast: bulletins stall and retrogress.")
-        elif rate is not None:
-            line += f" The cutoff hasn't moved forward on the {steps[-1].chart} chart ({span}), so there's no pace to go by."
+    line = projection(mem, subj, steps, mine.priority_date if mine else "")["text"]
+    if line:
         lines.append(line)
-    elif mine and (last.cutoff == "C" or (last.cutoff != "U" and mine.priority_date < last.cutoff)):
-        lines.append("Your priority date is current in the latest chart: see shield chief i485.")
-    elif rate:
-        lines.append(f"Average movement: about {rate:g} months per bulletin month (on the {steps[-1].chart} chart, "
-                     f"{longer[0].month} to {longer[-1].month}).")
-    elif rate is not None:
-        lines.append(f"No forward movement on the {steps[-1].chart} chart ({longer[0].month} to {longer[-1].month}).")
     lines.append(f"From USCIS's monthly filing charts ({bulletin_mod.CHARTS_PAGE}), kept on this Mac as dated facts.")
     return lines
+
+
+def projection(mem: Any, subj: str, steps: List[Any], priority_date: str = "") -> Dict[str, Any]:
+    """Pace over all stored history on the latest chart (the two charts' dates
+    don't compare), how far *priority_date* is past the latest cutoff, and the
+    plain-words line. Keys: chart, span, rate, gap, eta, current, text."""
+    out: Dict[str, Any] = {"chart": "", "span": "", "rate": None, "gap": None, "eta": None, "current": None, "text": ""}
+    if not steps:
+        return out
+    last = steps[-1]
+    longer = [st for st in bulletin_mod.timeline(mem, subj, 120) if st.chart == last.chart and st.cutoff not in ("C", "U")]
+    rate = bulletin_mod.pace(longer)
+    span = f"{longer[0].month} to {longer[-1].month}" if longer else ""
+    out.update(chart=last.chart, span=span, rate=rate)
+    if priority_date and last.cutoff not in ("C", "U") and priority_date >= last.cutoff:
+        gap = bulletin_mod._months_between(last.cutoff, priority_date)
+        out.update(gap=gap, current=False)
+        text = f"Your priority date is {gap:g} months past the latest cutoff."
+        if rate and rate > 0:
+            out["eta"] = max(1, round(gap / rate))
+            text += (f" On the {last.chart} chart from {span}, the cutoff moved about {rate:g} months per month; at that pace it's roughly "
+                     f"{out['eta']} months away. That's an extrapolation, not a forecast: bulletins stall and retrogress.")
+        elif rate is not None:
+            text += f" The cutoff hasn't moved forward on the {last.chart} chart ({span}), so there's no pace to go by."
+        out["text"] = text
+    elif priority_date and (last.cutoff == "C" or (last.cutoff != "U" and priority_date < last.cutoff)):
+        out.update(current=True, text="Your priority date is current in the latest chart: see shield chief i485.")
+    elif rate:
+        out["text"] = f"Average movement: about {rate:g} months per bulletin month (on the {last.chart} chart, {span})."
+    elif rate is not None:
+        out["text"] = f"No forward movement on the {last.chart} chart ({span})."
+    return out
+
+
+def overview(today: date, store: Any = None, kb: Any = None, mem: Any = None, months: int = 12) -> Dict[str, Any]:
+    """Everything the app's green card page shows, as data: each I-140 (no
+    receipt number) with where it stands in the designated charts, the cutoff
+    history and pace, and the checklist per person. Read-only."""
+    store = store or _store()
+    if kb is None:
+        from shield.chief.kb import exists, get_kb
+
+        kb = get_kb() if exists() else None
+    mem = mem if mem is not None else _memory()
+    data = bulletin_mod.load(kb) if kb is not None else {}
+    found = petitions(store)
+    out_petitions = []
+    for doc in found:
+        entry: Dict[str, Any] = {"id": doc.id, "whose": doc.whose, "category": doc.category, "priority_date": doc.priority_date,
+                                 "country": doc.country, "subject": "", "standing": [], "timeline": [], "projection": None}
+        if doc.category:
+            subj = bulletin_mod.subject(doc.category, doc.country)
+            entry["subject"] = subj
+            if doc.priority_date and data.get("months"):
+                entry["standing"] = [{"month": s.month, "chart": s.chart, "cutoff": s.cutoff, "current": s.current}
+                                     for s in bulletin_mod.standing(data, doc.category, doc.country, doc.priority_date)]
+            steps = bulletin_mod.timeline(mem, subj, months) if mem is not None else []
+            entry["timeline"] = [{"month": st.month, "chart": st.chart, "cutoff": st.cutoff, "moved": st.moved} for st in steps]
+            if steps:
+                entry["projection"] = projection(mem, subj, steps, doc.priority_date)
+        out_petitions.append(entry)
+    rows = checklist(today, store) if found or store is not None else []
+    people_out = []
+    for person in dict.fromkeys(r["whose"] for r in rows):
+        mine = [r for r in rows if r["whose"] == person]
+        people_out.append({"whose": person, "role": mine[0]["role"],
+                           "ready": sum(1 for r in mine if r["status"] in ("ready", "on file", "not needed")),
+                           "total": len(mine), "items": mine})
+    citizens: List[str] = []
+    if store is not None:
+        from shield.records.rules import us_citizens
+
+        citizens = sorted(us_citizens(store))
+    return {"today": today.isoformat(), "checked_at": data.get("checked_at", ""), "charts_page": bulletin_mod.CHARTS_PAGE,
+            "petitions": out_petitions, "people": people_out, "not_filing": citizens,
+            "rules": {"when": chief_rules.status_line("us.i485_when"), "checklist": chief_rules.status_line("us.i485_checklist")},
+            "note": "From your records and USCIS's official pages, kept on this Mac. Not legal advice: confirm with your immigration attorney."}
+
+
+def mark(item: str, whose: str, status: str, store: Any = None) -> None:
+    """Set a checklist item for someone already on the checklist (the app's ticks)."""
+    store = store or _store()
+    if store is None:
+        raise ValueError("No records on this Mac yet.")
+    if item not in {i.id for i in items()} | {APPLICANT}:
+        raise ValueError(f"Unknown item {item!r}.")
+    on_list = set(people(store)) | {d.whose for d in store.documents()}
+    if whose not in on_list:
+        raise ValueError(f"{whose!r} isn't in records.")
+    store.set_checklist(whose, item, status)
 
 
 def notify_movement(changes: List[Dict[str, str]], today: date, kb: Any = None, mem: Any = None) -> int:

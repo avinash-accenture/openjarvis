@@ -1455,6 +1455,41 @@ export interface LifeArea {
 }
 export interface AreasResponse { today: string; days: number; about_me: boolean; areas: LifeArea[] }
 
+export interface GreenCardStanding { month: string; chart: string; cutoff: string; current: boolean | null }
+export interface GreenCardStep { month: string; chart: string; cutoff: string; moved: string }
+export interface GreenCardProjection {
+  chart: string; span: string; rate: number | null; gap: number | null; eta: number | null; current: boolean | null; text: string;
+}
+export interface GreenCardPetition {
+  id: number; whose: string; category: string; priority_date: string; country: string; subject: string;
+  standing: GreenCardStanding[]; timeline: GreenCardStep[]; projection: GreenCardProjection | null;
+}
+export type ChecklistStatus = 'ready' | 'todo' | 'not needed' | 'on file';
+export interface GreenCardItem {
+  whose: string; role: string; id: string; text: string; prepare: string; optional: boolean; status: ChecklistStatus; why: string;
+}
+export interface GreenCardPerson { whose: string; role: 'principal' | 'family'; ready: number; total: number; items: GreenCardItem[] }
+export interface GreenCardResponse {
+  today: string; checked_at: string; charts_page: string; petitions: GreenCardPetition[]; people: GreenCardPerson[];
+  not_filing: string[]; rules: { when: string; checklist: string }; note: string;
+}
+
+export async function fetchGreenCard(months = 12): Promise<GreenCardResponse> {
+  const res = await apiFetch(`/api/records/green-card?months=${months}`);
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function markGreenCardItem(whose: string, item: string, status: 'ready' | 'todo' | 'not needed'): Promise<GreenCardResponse> {
+  const res = await apiFetch('/api/records/green-card/checklist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ whose, item, status }),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
 export async function fetchAreas(days = 7): Promise<AreasResponse> {
   const res = await apiFetch(`/api/areas?days=${days}`);
   if (!res.ok) throw await actionError(res);

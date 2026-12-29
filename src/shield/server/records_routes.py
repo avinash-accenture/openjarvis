@@ -3,7 +3,8 @@
 
 No route returns a document number or notes: those stay in the encrypted
 columns and come out only through ``shield records show --reveal`` on the
-Mac. There are no write routes; documents are added on the Mac.
+Mac. Documents are added on the Mac; the one write route marks a green card
+checklist item (ready, todo, not needed), which holds no document data.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/records", tags=["records"])
 
@@ -57,3 +59,30 @@ async def windows() -> dict:
 
     return {"today": date.today().isoformat(),
             "windows": await asyncio.to_thread(travel_windows, _store(), date.today())}
+
+
+@router.get("/green-card")
+async def green_card(months: int = Query(12, ge=2, le=60)) -> dict:
+    """The green card page: I-140s (no receipt number), the designated Visa
+    Bulletin charts, cutoff history and pace, and the I-485 checklist."""
+    from shield.chief.i485 import overview
+
+    return await asyncio.to_thread(overview, date.today(), None, None, None, months)
+
+
+class ChecklistMark(BaseModel):
+    whose: str = Field(..., min_length=1, max_length=80)
+    item: str = Field(..., min_length=1, max_length=60)
+    status: str = Field(..., pattern="^(ready|todo|not needed)$")
+
+
+@router.post("/green-card/checklist")
+async def green_card_mark(body: ChecklistMark) -> dict:
+    from shield.chief.i485 import mark, overview
+    from shield.records.store import RecordsError
+
+    try:
+        await asyncio.to_thread(mark, body.item, body.whose, body.status)
+    except (ValueError, RecordsError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return await asyncio.to_thread(overview, date.today())

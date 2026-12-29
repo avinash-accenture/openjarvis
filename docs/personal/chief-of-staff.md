@@ -234,6 +234,29 @@ To leave anyone else out: `shield chief i485 not-filing --whose NAME`.
 The checklist wording is checked against uscis.gov like any rule. The I-693
 medical must be filed with the I-485, so it is the item to start first.
 
+### In the app: the Green card page
+
+The phone app's **Green card** page (in the menu, under Areas) shows the
+same thing without the command line:
+
+- **Where you stand:** each I-140 with its category, priority date and
+  chargeability, then this month's and next month's chart that USCIS
+  designates, with the cutoff and "You can file", "Not yet" or "Unavailable".
+- **Pace:** how far your date is past the latest cutoff and, from all stored
+  history on that chart, roughly how many months away at the average pace
+  (an extrapolation, not a forecast).
+- **Filing cutoff by month:** the last six bulletins, with earlier months
+  a tap away.
+- **I-485 checklist:** one card per person who would file, with progress.
+  Tap a box to mark an item ready (or untick it); optional items can be
+  marked "Not needed". Items already in records (passport, I-94, I-140)
+  are ticked for you. US citizens are listed as not filing.
+
+It reads `/api/records/green-card` with your owner key. The answer never
+holds a receipt or document number, and the lists-only key can't open it.
+The one write is a checklist tick (`POST /api/records/green-card/checklist`),
+which holds no document data.
+
 ## Commands
 
 ```bash
