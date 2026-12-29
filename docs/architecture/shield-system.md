@@ -76,6 +76,9 @@ flowchart TB
     keys["Master key, recovery code, encrypted backup<br/>about-me encrypted at rest<br/><i>code built and tested by avinash</i>"]:::built
     gate["Network gate<br/>one exit, allowlist, log<br/><i>code built and tested by avinash</i>"]:::built
     cloudmask["Masked cloud exit<br/>one route: mask → cloud → unmask<br/><i>planned</i>"]:::planned
+    docspage["Records + green card page in the app<br/>I-485 status, timeline, checklist ticks<br/><i>planned</i>"]:::planned
+    fad["Final Action Dates chart too<br/>when an approval can happen<br/><i>planned</i>"]:::planned
+    companion["I-765 / I-131 with the I-485<br/>checklist items + checked rules<br/><i>planned</i>"]:::planned
   end
 
   subgraph Out["Leaves the Mac (only through the gate)"]
@@ -122,6 +125,10 @@ flowchart TB
   loop --> i485
   loop --> chief
   i485 -->|"alert, no detail on lock screen"| push
+  phone -.-> docspage
+  docspage -.-> i485
+  fad -.-> i485
+  companion -.-> i485
   gate --> push
   gate -.-> cloudmask
 ```
@@ -162,7 +169,40 @@ flowchart TB
 | Areas page | One card per life area in the app | `frontend/src/pages/AreasPage.tsx`, `src/shield/server/areas_routes.py` | `frontend` (`npm test`), `tests/ontology/test_areas.py` | code built and tested by avinash |
 | Ollama engine, agent base | Inference runtime and agent classes | `src/shield/engine`, `src/shield/agents` | `tests/engine`, `tests/agents` | framework base |
 | Narrow model calls | Small model prompts for the router's misses | | | planned |
+| Records and green card page | App page for I-485 status, Visa Bulletin timeline, checklist ticks | | | planned |
+| Final Action Dates chart | Both bulletin charts per month, for when approval can happen | | | planned |
+| I-765 / I-131 with the I-485 | Checklist items and checked rules for the work and travel permits | | | planned |
 | Masked cloud exit | One SHIELD route that masks, calls the cloud model through the gate and unmasks. Today `life-ios-core`'s `_llm.call()` does those three steps itself through `/mask` and `/unmask` | | | planned |
+
+## Status: completed and pending
+
+### Completed (code built and tested by avinash)
+
+| Area | What's done |
+|---|---|
+| Access and safety | Loopback server, API key, Tailscale; local-only latch; network gate (one exit, allowlist, log); actions only after your approval, hash-chained log |
+| Everyday answers | Router with a 200+ request test set; fast paths (calendar, mail, lists, notes, maths, weather, about-me, areas, records); priority queue and heat governor; Sam as Samantha too |
+| Your data | Apple Mail (accounts, sent mail), Calendar via EventKit with forecasts, shopping lists with live sync and list-only logins, notes, reminders, personal memory |
+| About me | People, places, facts, responsibilities; special school days; labels and sources; mail and calendar links; life areas and the Areas page |
+| Daily digest and alerts | Spoken morning briefing by life area; encrypted Web Push with label-aware lock screens |
+| Keys and privacy | Master key with recovery code, encrypted backup and restore, about-me encrypted at rest; reversible PII masking for Life IOS |
+| Records | Passports, visas, I-94, licenses, OCI, I-140 (priority date, category), I-485; encrypted numbers; renewals; trip checks with visa revalidation; US citizens skip visa checks |
+| Chief of Staff | Official sources, daily rule checks (7 checked rules), news, graph + vector memory, private lookups; I-485 readiness and checklist; Visa Bulletin every 6 hours with 36 months of history, timeline, pace and alerts; dated facts (temporal graph) |
+| Docs | This page, the overview picture, the Chief of Staff and Records pages |
+
+### Pending
+
+| Item | Kind | Why it matters |
+|---|---|---|
+| Narrow model calls for the router's misses | Planned | Faster answers for "summarise this email" without the full agent |
+| Masked cloud exit | Planned | One SHIELD route (mask, call, unmask) instead of Life IOS doing it itself |
+| Records and green card page in the app | Next | I-485 status, timeline and checklist ticks on the phone, not only in the CLI and chat |
+| Final Action Dates chart | Next | USCIS pages carry only the chart designated for filing; the other chart says when approval can happen (needs the State Department's bulletin) |
+| I-765 / I-131 with the I-485 | Next | Work and travel permits filed with the green card application: checklist items and checked rules |
+| Verify on the Mac: the Chief of Staff with qwen3.5:4b, and `nomic-embed-text` embeddings | Check | Built and tested here with placeholders; not yet run on your Mac with the real model |
+| Verify on the Mac: Visa Bulletin alerts reach the phone | Check | The push path is tested; the first real alert comes with the next bulletin |
+| External drive backup: encrypted Time Machine, `shield backup` + `--verify`, weekly reminder, optional offsite drive | Your step | When the drive arrives |
+| Inherited framework tests that fail in the cloud test environment (a missing optional `shield_rust` module, network-dependent tests, 10 server tests) and lint in inherited files | Tech debt | Unchanged by SHIELD's work; worth a clean-up pass |
 
 ## Chief of Staff in detail
 

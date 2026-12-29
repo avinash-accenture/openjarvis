@@ -60,20 +60,32 @@ flowchart LR
   gate["Network gate<br/><i>code built and tested by avinash</i>"]:::built
   areas["Areas page<br/><i>code built and tested by avinash</i>"]:::built
   mask["PII masking for Life IOS<br/><i>code built and tested by avinash</i>"]:::built
+  records["Records: documents, I-140, renewals<br/><i>code built and tested by avinash</i>"]:::built
+  chief["Chief of Staff: checked rules, I-485,<br/>Visa Bulletin, dated facts<br/><i>code built and tested by avinash</i>"]:::built
+  narrow["Narrow model calls<br/><i>planned</i>"]:::planned
+  cloud["Masked cloud exit<br/><i>planned</i>"]:::planned
+  gcpage["Records + green card page in the app<br/><i>planned</i>"]:::planned
   phone -->|Tailscale| router
   router --> data
   router --> about
   router --> sam --> ollama
   brief --> about
   brief --> data
-  gate -->|town name, encrypted push| out((outside))
+  gate -->|"town name, encrypted push,<br/>official sites read-only"| out((outside))
+  router --> records
+  records --> chief
+  chief --> gate
+  router -.-> narrow
+  mask -.-> cloud
+  phone -.-> gcpage
   areas --> router
   mask -.->|before any cloud call| gate
 ```
 
 "code built and tested by avinash" marks parts that are built, covered by
 tests and checked in to the `lifeios` branch. The full diagram, with every
-component, its code and its tests: [SHIELD system architecture](docs/architecture/shield-system.md).
+component, its code and its tests, plus what's completed and what's pending:
+[SHIELD system architecture](docs/architecture/shield-system.md#status-completed-and-pending).
 
 ## What it does
 
