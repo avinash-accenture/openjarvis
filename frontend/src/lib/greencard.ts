@@ -26,6 +26,15 @@ export function verdict(s: GreenCardStanding): Verdict {
   return { label: 'Check the chart', tone: 'unknown' };
 }
 
+/** Final Action Dates for one month: when an approval can happen. */
+export function finalVerdict(s: GreenCardStanding): Verdict {
+  if (!s.final_cutoff) return { label: 'Not read', tone: 'unknown' };
+  if (s.final_cutoff === 'U') return { label: 'Unavailable', tone: 'off' };
+  if (s.final_current === true) return { label: 'Approval possible', tone: 'good' };
+  if (s.final_current === false) return { label: 'Not yet', tone: 'wait' };
+  return { label: 'Check the chart', tone: 'unknown' };
+}
+
 export function who(whose: string): string {
   return whose === 'me' ? 'You' : whose;
 }

@@ -251,13 +251,15 @@ def check_bulletin(kb: KB, get: Fetcher) -> Tuple[str, List[Dict[str, str]]]:
 
     mem = get_memory()
     tried = set(json.loads(kb.meta("bulletin_history_tried") or "[]"))  # read once, even if a page didn't parse
-    data = bulletin.read(get, known=bulletin.known_months(mem) | tried, history=HISTORY_MONTHS)
+    data = bulletin.read(get, known=bulletin.known_months(mem) | tried, history=HISTORY_MONTHS, previous=bulletin.load(kb))
     if data.get("tried"):
         kb.set_meta("bulletin_history_tried", json.dumps(sorted(tried | set(data["tried"]))))
     text = data.pop("page_text", "")
     if data.get("months"):
         bulletin.save(kb, data)
     changes = bulletin.record(mem, data)
+    if not kb.meta("bulletin_final_backfill"):
+        kb.set_meta("bulletin_final_backfill", str(bulletin.backfill_final(mem)))
     kb.set_meta("bulletin_checked_at", str(int(time.time())))
     try:
         from shield.chief.i485 import notify_if_current, notify_movement

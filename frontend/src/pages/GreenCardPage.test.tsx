@@ -1,14 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ChecklistCard, PetitionCard } from './GreenCardPage';
-import { cutoffLabel, shortMonth, verdict } from '../lib/greencard';
+import { cutoffLabel, finalVerdict, shortMonth, verdict } from '../lib/greencard';
 import type { GreenCardPerson, GreenCardPetition } from '../lib/api';
 
 const petition: GreenCardPetition = {
   id: 1, whose: 'me', category: 'EB-2', priority_date: '2016-03-01', country: 'India', subject: 'EB-2 India',
   standing: [
-    { month: 'January 2027', chart: 'Dates for Filing', cutoff: '2015-01-15', current: false },
-    { month: 'February 2027', chart: 'Dates for Filing', cutoff: 'C', current: true },
+    { month: 'January 2027', chart: 'Dates for Filing', cutoff: '2015-01-15', current: false, final_cutoff: '2013-01-01', final_current: false, final_status: 'read' },
+    { month: 'February 2027', chart: 'Dates for Filing', cutoff: 'C', current: true, final_cutoff: '', final_current: null, final_status: 'not reachable (HTTP 403)' },
   ],
   timeline: Array.from({ length: 8 }, (_, i) => ({ month: `Month ${i + 1}`, chart: 'Dates for Filing', cutoff: '2015-01-15', moved: i ? 'no change' : '' })),
   projection: { chart: 'Dates for Filing', span: 'x', rate: 0.5, gap: 13.5, eta: 27, current: false, text: 'Your priority date is 13.5 months past the latest cutoff.' },
@@ -32,6 +32,8 @@ describe('Green card page', () => {
     expect(shortMonth('May 2026')).toBe('May 2026');
     expect(verdict({ month: 'm', chart: 'c', cutoff: 'U', current: false }).label).toBe('Unavailable');
     expect(verdict({ month: 'm', chart: 'c', cutoff: 'C', current: true }).label).toBe('You can file');
+    expect(finalVerdict({ month: 'm', chart: 'c', cutoff: 'C', current: true, final_cutoff: '2013-01-01', final_current: true }).label).toBe('Approval possible');
+    expect(finalVerdict({ month: 'm', chart: 'c', cutoff: 'C', current: true }).label).toBe('Not read');
   });
 
   it('shows where the priority date stands and the recent history', () => {
@@ -44,6 +46,9 @@ describe('Green card page', () => {
     expect(html).toContain('Month 8');
     expect(html).not.toContain('Month 2<'); // last six until expanded
     expect(html).toContain('2 earlier months');
+    expect(html).toContain('Final Action Dates · cutoff 1 Jan 2013');
+    expect(html).toContain('not reachable (HTTP 403)'); // said, not guessed
+    expect(html).toContain('Final action');
   });
 
   it('shows checklist progress, records on file and what to prepare', () => {

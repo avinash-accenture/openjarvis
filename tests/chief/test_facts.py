@@ -99,10 +99,12 @@ def test_bulletin_history_timeline_alerts_and_answers(home, monkeypatch):
     real_read = bmod.read
     monkeypatch.setattr(bmod, "read", lambda get, **kw: real_read(get, today=date(2026, 12, 27), **kw))
     _, changes = check_bulletin(kb, get)
-    assert len(asked) == 1 + 2 + 7 and all(u.startswith("https://www.uscis.gov/") for u in asked)  # January 2026 is outside the window
+    uscis = [u for u in asked if u.startswith("https://www.uscis.gov/")]
+    assert len(uscis) == 1 + 2 + 7  # January 2026 is outside the window
+    assert sorted(set(asked) - set(uscis)) == [bulletin.dos_url("December 2026"), bulletin.dos_url("January 2027")]  # Final Action Dates
     asked.clear()
     check_bulletin(kb, get)
-    assert len(asked) == 1 + 2  # history is read once: nothing older is fetched on later runs
+    assert len(asked) == 1 + 2 + 2  # history is read once: nothing older is fetched on later runs
     assert any(c["subject"] == "EB-2 India" and c["month"] == "January 2027" for c in changes)
     steps = bulletin.timeline(mem, "EB-2 India", 12)
     assert [s.month for s in steps][-3:] == ["August 2026", "December 2026", "January 2027"]  # fixture history: Jan-Aug 2026
@@ -202,3 +204,69 @@ def test_green_card_page_api(home, monkeypatch):
     from shield.lists.access import is_list_path
 
     assert not is_list_path("/api/records/green-card") and not is_list_path("/api/records/green-card/checklist")
+
+
+DOS_JANUARY = (FX / "dos_bulletin_january_2027.html").read_text()
+
+
+def test_final_action_dates_from_the_state_department(home, monkeypatch):
+    """Final Action Dates (when approval can happen): from travel.state.gov for
+    months USCIS designates Dates for Filing, from USCIS's own page when it
+    designates Final Action Dates; a page that can't be read is never guessed."""
+    from shield.chief import i485
+    from shield.chief.kb import get_kb
+    from shield.chief.memory import get_memory
+    from shield.chief.refresh import check_bulletin
+    from shield.records.store import get_records
+
+    table = bulletin.final_action_table(DOS_JANUARY, "January 2027")
+    assert table["2nd"]["INDIA"] == "2013-01-01" and table["1st"]["ALL"] == "C"  # section A, not B or the family table
+    assert bulletin.final_action_table(DOS_JANUARY, "February 2027") == {}  # another month's page
+    assert bulletin.final_action_table("<title>Attention Required! | Cloudflare</title>", "January 2027") == {}
+    assert bulletin.dos_url("October 2026").endswith("/visa-bulletin/2027/visa-bulletin-for-october-2026.html")
+
+    get_records().add("i140", whose="me", category="EB-2", priority_date="2012-06-01", country="India")
+    pages = {bulletin.CHARTS_PAGE: CHARTS, bulletin.dos_url("January 2027"): DOS_JANUARY}
+    for m in bulletin.designations(CHARTS):
+        pages[m["url"]] = JANUARY if m["month"] == "January 2027" else JANUARY.replace("January 2027", m["month"])
+    for h in bulletin.history_links(CHARTS):
+        pages[h["url"]] = JULY.replace("July 2026", h["month"])
+    monkeypatch.setattr("shield.chief.refresh.HISTORY_MONTHS", 10)
+    real_read = bulletin.read
+    monkeypatch.setattr(bulletin, "read", lambda get, **kw: real_read(get, today=date(2026, 12, 27), **kw))
+    pushes = []
+    monkeypatch.setattr("shield.push.devices.devices", lambda: [1])
+    monkeypatch.setattr("shield.push.notify.send_all", lambda payload, **kw: pushes.append(payload))
+    kb, mem = get_kb(), get_memory()
+    check_bulletin(kb, lambda url: (200, pages[url].encode()) if url in pages else (403, b""))  # December: blocked
+
+    data = bulletin.load(kb)
+    status = {m["month"]: m["final_status"] for m in data["months"]}
+    assert status == {"December 2026": "not reachable (HTTP 403)", "January 2027": "read"}
+    jan = next(s for s in bulletin.standing(data, "EB-2", "India", "2012-06-01") if s.month == "January 2027")
+    assert (jan.cutoff, jan.current, jan.final_cutoff, jan.final_current) == ("2015-01-15", True, "2013-01-01", True)
+    later = next(s for s in bulletin.standing(data, "EB-2", "India", "2016-03-01") if s.month == "January 2027")
+    assert later.final_current is False
+
+    text = "\n".join(i485.when_lines(date(2026, 12, 27), kb=kb))
+    assert "Final Action Dates (when approval can happen): cutoff 2013-01-01 is after your date, so approval can happen." in text
+    assert "not reachable (HTTP 403) on travel.state.gov" in text  # December: said, not guessed
+
+    steps = bulletin.timeline(mem, "EB-2 India", 24, final=True)
+    assert steps[-1].month == "January 2027" and steps[-1].cutoff == "2013-01-01"
+    assert steps[-1].moved.endswith("since August 2026")  # December wasn't read: the jump isn't one month
+    assert any(s.month == "July 2026" for s in steps)  # USCIS designated Final Action Dates that month
+    assert "Final Action Dates by month" in "\n".join(i485.timeline_lines("how have the final action dates moved?"))
+
+    over = i485.overview(date(2026, 12, 27), kb=kb, mem=mem)
+    (pet,) = over["petitions"]
+    assert pet["standing"][-1]["final_cutoff"] == "2013-01-01" and pet["final_timeline"][-1]["month"] == "January 2027"
+
+    finals = [p for p in pushes if "Final Action Dates" in p["body"]]
+    assert len(finals) == 1 and "EB-2" not in finals[0]["body"] and "India" not in finals[0]["body"]
+    i485.notify_if_current(date(2026, 12, 28), kb)
+    assert len([p for p in pushes if "Final Action Dates" in p["body"]]) == 1  # once per month
+    asked = []
+    check_bulletin(kb, lambda url: asked.append(url) or ((200, pages[url].encode()) if url in pages else (403, b"")))
+    assert bulletin.dos_url("January 2027") not in asked and bulletin.dos_url("December 2026") in asked  # read months reused
+    assert bulletin.load(kb)["months"][-1]["final_action"]["2nd"]["INDIA"] == "2013-01-01"

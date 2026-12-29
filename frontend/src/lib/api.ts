@@ -1455,7 +1455,10 @@ export interface LifeArea {
 }
 export interface AreasResponse { today: string; days: number; about_me: boolean; areas: LifeArea[] }
 
-export interface GreenCardStanding { month: string; chart: string; cutoff: string; current: boolean | null }
+export interface GreenCardStanding {
+  month: string; chart: string; cutoff: string; current: boolean | null;
+  final_cutoff?: string; final_current?: boolean | null; final_status?: string; final_source?: string;
+}
 export interface GreenCardStep { month: string; chart: string; cutoff: string; moved: string }
 export interface GreenCardProjection {
   chart: string; span: string; rate: number | null; gap: number | null; eta: number | null; current: boolean | null; text: string;
@@ -1463,6 +1466,7 @@ export interface GreenCardProjection {
 export interface GreenCardPetition {
   id: number; whose: string; category: string; priority_date: string; country: string; subject: string;
   standing: GreenCardStanding[]; timeline: GreenCardStep[]; projection: GreenCardProjection | null;
+  final_timeline?: GreenCardStep[]; final_projection?: GreenCardProjection | null;
 }
 export type ChecklistStatus = 'ready' | 'todo' | 'not needed' | 'on file';
 export interface GreenCardItem {

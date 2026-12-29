@@ -11,6 +11,12 @@ Read from uscis.gov (public pages; nothing about you is sent):
 
 A cutoff is a date, "C" (current: anyone can file) or "U" (unavailable).
 Your priority date must be **earlier** than the cutoff (8 CFR 245.1(g)).
+
+Final Action Dates (when a visa number, and so an approval, can be given)
+come from the Department of State's monthly Visa Bulletin on
+travel.state.gov. In months when USCIS designates the Final Action chart,
+USCIS's own page already carries it. If the State Department's page can't be
+read, nothing is guessed: the month shows as not read.
 """
 
 from __future__ import annotations
@@ -31,6 +37,10 @@ _CHART_LINK = re.compile(r'href="([^"]+)"[^>]*>\s*USCIS\s+([A-Z][a-z]+ \d{4})\s+
 _MONTH_LINK = re.compile(r'href="([^"]*when-to-file-your-adjustment-of-status-application[^"]*)"[^>]*>\s*([A-Z][a-z]+ \d{4})\s*<', re.I)
 _PAGE_MONTH = re.compile(r"Employment-Based Preference Visas:\s*([A-Z][a-z]+ \d{4})")
 _PAGE_CHART = re.compile(r"(Dates for Filing|Final Action Dates?)\s+for\s+Employment-Based Adjustment of Status Applications", re.I)
+DOS_BULLETIN = "https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin/{fy}/visa-bulletin-for-{month}-{year}.html"
+_DOS_FINAL = re.compile(r"FINAL\s+ACTION\s+DATES\s+FOR\s+EMPLOYMENT(?:\s|-|&nbsp;)*BASED\s+PREFERENCE\s+CASES", re.I)
+_DOS_FILING = re.compile(r"DATES\s+FOR\s+FILING\s+OF\s+EMPLOYMENT(?:\s|-|&nbsp;)*BASED", re.I)
+FINAL = "Final Action Dates"
 COUNTRY_LABELS = {"ALL": "all other countries", "CHINA": "China (mainland-born)", "INDIA": "India", "MEXICO": "Mexico",
                   "PHILIPPINES": "Philippines"}
 
@@ -142,7 +152,49 @@ def employment_table(page: str) -> Dict[str, Dict[str, str]]:
     return {}
 
 
-def read(get: Any, known: Optional[set] = None, history: int = 0, today: Optional[date] = None) -> Dict[str, Any]:
+def dos_url(month: str) -> str:
+    """The State Department's bulletin for 'January 2027' (filed under the US
+    government's fiscal year, which starts in October)."""
+    start = date.fromisoformat(month_range(month)[0])
+    fy = start.year + 1 if start.month >= 10 else start.year
+    return DOS_BULLETIN.format(fy=fy, month=start.strftime("%B").lower(), year=start.year)
+
+
+def final_action_table(page: str, month: str = "") -> Dict[str, Dict[str, str]]:
+    """The employment-based Final Action Dates table from a State Department
+    bulletin page ({} if it isn't there or the page is for another month)."""
+    if month and month.casefold() not in _text(page).casefold():
+        return {}
+    head = _DOS_FINAL.search(page)
+    if not head:
+        return {}
+    rest = page[head.end():]
+    stop = _DOS_FILING.search(rest)  # the next section is the other chart
+    table = employment_table(rest[:stop.start()] if stop else rest)
+    return table if any(category_of(row) for row in table) else {}
+
+
+def _final_action(get: Any, m: Dict[str, Any], known: Optional[Dict[str, Any]] = None) -> None:
+    """Fill m['final_action'] (and where it came from) for one designated month.
+    A month already read is reused: travel.state.gov is asked once per month."""
+    if known and known.get("final_status") == "read" and known.get("final_action"):
+        m.update(final_action=known["final_action"], final_source=known.get("final_source", ""), final_status="read")
+        return
+    if m.get("chart") == FINAL and m.get("employment"):
+        m.update(final_action=m["employment"], final_source=m.get("url", ""), final_status="read")
+        return
+    url = dos_url(m["month"])
+    try:
+        status, body = get(url)
+    except Exception:  # noqa: BLE001 - the filing chart is still good
+        status, body = 0, b""
+    table = final_action_table(body.decode("utf-8", "replace"), m["month"]) if status == 200 else {}
+    m.update(final_action=table, final_source=url,
+             final_status="read" if table else ("unreadable" if status == 200 else f"not reachable (HTTP {status or 'error'})"))
+
+
+def read(get: Any, known: Optional[set] = None, history: int = 0, today: Optional[date] = None,
+         previous: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Fetch and parse: {'checked_at', 'months': [{month, chart, url, employment}],
     'history': [...earlier months within the last *history* months, not in
     *known*], 'tried': [months fetched for history]}. *get(url) -> (status, bytes)*."""
@@ -159,6 +211,9 @@ def read(get: Any, known: Optional[set] = None, history: int = 0, today: Optiona
             parsed = chart_page(b.decode("utf-8", "replace"))
             m["employment"] = parsed["employment"]
             m["page_chart"] = parsed["chart"]
+    before = {m["month"]: m for m in (previous or {}).get("months", [])}
+    for m in months:
+        _final_action(get, m, before.get(m["month"]))
     past, tried = [], []
     if history:
         today = today or date.today()
@@ -211,7 +266,41 @@ def record(memory: Any, data: Dict[str, Any]) -> List[Dict[str, str]]:
                                               episode=episode, topic=topic)
                 if change != "same":
                     out.append({"month": m["month"], "subject": subj, "cutoff": value, "change": change})
+        final = table if m["chart"] == FINAL else (m.get("final_action") or {})
+        if final:
+            source = "uscis-filing-charts" if m["chart"] == FINAL else "dos-visa-bulletin"
+            ep = episode if m["chart"] == FINAL else layer.episode(source, m.get("final_source") or dos_url(m["month"]),
+                                                                    json.dumps(final, sort_keys=True))
+            for row, cells in final.items():
+                category = category_of(row)
+                for column, value in (cells.items() if category else ()):
+                    if column in COUNTRY_LABELS and value:
+                        layer.assert_fact(f"{category} {COUNTRY_LABELS[column]}", "final action cutoff", value,
+                                          valid_from=start, valid_to=end, episode=ep, topic=topic)
     return out
+
+
+def backfill_final(memory: Any) -> int:
+    """Months already stored from USCIS pages that designated the Final Action
+    chart hold Final Action Dates: record them as such (from history read
+    before Final Action facts existed). Idempotent. Returns facts added."""
+    from shield.chief import facts as facts_mod
+    from shield.chief import vocab
+
+    layer = facts_mod.of(memory)
+    conn = layer._conn
+    rows = conn.execute(
+        "SELECT f.subject, f.object, f.valid_from, f.valid_to, f.episode_id FROM facts f "
+        "JOIN facts c ON c.subject = 'Employment-based I-485' AND c.predicate = 'chart for filing' "
+        "AND c.valid_from = f.valid_from AND c.object = ? AND c.invalidated_at = '' "
+        "WHERE f.predicate = 'filing cutoff' AND f.invalidated_at = ''", (FINAL,)).fetchall()
+    topic = vocab.Topic("concept", "visa bulletin")
+    added = 0
+    for r in rows:
+        _, change = layer.assert_fact(r["subject"], "final action cutoff", r["object"], valid_from=r["valid_from"],
+                                      valid_to=r["valid_to"], episode=r["episode_id"], topic=topic)
+        added += change != "same"
+    return added
 
 
 def known_months(memory: Any) -> set:
@@ -238,17 +327,18 @@ class Step:
     moved: str  # plain words, vs the month before
 
 
-def timeline(memory: Any, subj: str, months: int = 12) -> List[Step]:
-    """The last *months* of filing cutoffs for *subj* ('EB-2 India'), oldest first."""
+def timeline(memory: Any, subj: str, months: int = 12, final: bool = False) -> List[Step]:
+    """The last *months* of filing cutoffs for *subj* ('EB-2 India'), oldest
+    first; with *final*, the Final Action Dates cutoffs instead."""
     from shield.chief import facts as facts_mod
 
     layer = facts_mod.of(memory)
-    rows = layer.history(subj, "filing cutoff")[-months:]
+    rows = layer.history(subj, "final action cutoff" if final else "filing cutoff")[-months:]
     out: List[Step] = []
     prev = None
     for f in rows:
-        chart = layer.at("Employment-based I-485", "chart for filing", f.valid_from)
-        name = chart.object if chart else ""
+        chart = None if final else layer.at("Employment-based I-485", "chart for filing", f.valid_from)
+        name = FINAL if final else (chart.object if chart else "")
         month = datetime.strptime(f.valid_from, "%Y-%m-%d").strftime("%B %Y")
         moved = ""
         if prev is not None:
@@ -267,10 +357,18 @@ def timeline(memory: Any, subj: str, months: int = 12) -> List[Step]:
                 n = _months_between(a, b)
                 moved = (f"moved forward {n:g} month{'s' if n != 1 else ''}" if n > 0 else
                          f"moved back {-n:g} month{'s' if n != -1 else ''} (retrogression)")
+        if moved and not moved.startswith("USCIS switched") and prev is not None and prev.month != _month_before(month):
+            moved += f" since {prev.month}"  # months between weren't read (e.g. no Final Action Dates for them)
         step = Step(month, name, f.object, moved)
         out.append(step)
         prev = step
     return out
+
+
+def _month_before(month: str) -> str:
+    start = date.fromisoformat(month_range(month)[0])
+    y, m = (start.year, start.month - 1) if start.month > 1 else (start.year - 1, 12)
+    return date(y, m, 1).strftime("%B %Y")
 
 
 def pace(steps: List[Step]) -> Optional[float]:
@@ -290,6 +388,19 @@ class Standing:
     cutoff: str  # date, C or U ('' if not found)
     current: Optional[bool]  # None: can't tell
     url: str
+    final_cutoff: str = ""  # Final Action Dates: when approval can happen ('' if not read)
+    final_current: Optional[bool] = None
+    final_status: str = ""  # read | unreadable | not reachable (...)
+
+
+def _is_current(value: str, priority_date: str) -> Optional[bool]:
+    if value == "C":
+        return True
+    if value == "U":
+        return False
+    if not value or not priority_date:
+        return None
+    return priority_date < value
 
 
 def standing(bulletin: Dict[str, Any], category: str, chargeability: str, priority_date: str) -> List[Standing]:
@@ -300,15 +411,11 @@ def standing(bulletin: Dict[str, Any], category: str, chargeability: str, priori
     for m in bulletin.get("months", []):
         table = m.get("employment") or {}
         value = (table.get(row) or {}).get(column, "")
-        if value == "C":
-            current: Optional[bool] = True
-        elif value == "U" or not value:
-            current = False if value == "U" else None
-        else:
-            current = bool(priority_date) and priority_date < value
-            if not priority_date:
-                current = None
-        out.append(Standing(m["month"], m["chart"], value, current, m.get("url", "")))
+        final = m.get("final_action") or (table if m.get("chart") == FINAL else {})
+        fvalue = (final.get(row) or {}).get(column, "")
+        status = m.get("final_status") or ("read" if final else "")
+        out.append(Standing(m["month"], m["chart"], value, _is_current(value, priority_date), m.get("url", ""),
+                            fvalue, _is_current(fvalue, priority_date), status))
     return out
 
 

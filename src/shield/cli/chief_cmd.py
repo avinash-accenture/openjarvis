@@ -248,13 +248,15 @@ def i485_skip(item: str, whose: str) -> None:
 @chief.command("timeline")
 @click.argument("question", nargs=-1)
 @click.option("--months", default=12, show_default=True, help="How many bulletin months to show.")
-def timeline_cmd(question, months: int) -> None:  # noqa: ANN001
+@click.option("--final", is_flag=True, help="Final Action Dates (when approval can happen) instead of the filing chart.")
+def timeline_cmd(question, months: int, final: bool) -> None:  # noqa: ANN001
     """Visa Bulletin history: the filing cutoff month by month.
 
-    For your I-140's category and country, or name one: shield chief timeline EB-3 China"""
+    For your I-140's category and country, or name one: shield chief timeline EB-3 China
+    (--final: the Final Action Dates)"""
     from shield.chief.i485 import timeline_lines
 
-    click.echo("\n".join(timeline_lines(" ".join(question), months=months)))
+    click.echo("\n".join(timeline_lines(" ".join(question), months=months, final=final or None)))
 
 
 @chief.command("facts")

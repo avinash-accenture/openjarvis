@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, FileCheck, Minus, RefreshCw } from 'lucide-react';
 import { fetchGreenCard, markGreenCardItem } from '../lib/api';
 import type { GreenCardItem, GreenCardPerson, GreenCardPetition, GreenCardResponse } from '../lib/api';
-import { cutoffLabel, isDone, shortMonth, verdict, who } from '../lib/greencard';
+import { cutoffLabel, finalVerdict, isDone, shortMonth, verdict, who } from '../lib/greencard';
 import type { Verdict } from '../lib/greencard';
 
 const TONE: Record<Verdict['tone'], string> = {
@@ -19,8 +19,11 @@ const text = { color: 'var(--color-text)' };
 
 export function PetitionCard({ petition }: { petition: GreenCardPetition }) {
   const [open, setOpen] = useState(false);
+  const [final, setFinal] = useState(false);
   const p = petition;
-  const steps = open ? p.timeline : p.timeline.slice(-SHOWN_STEPS);
+  const history = final ? p.final_timeline ?? [] : p.timeline;
+  const steps = open ? history : history.slice(-SHOWN_STEPS);
+  const outlook = final ? p.final_projection : p.projection;
   const missing = !p.priority_date || !p.category;
   return (
     <section aria-label={`Where ${who(p.whose)} stand${p.whose === 'me' ? '' : 's'}`} className="rounded-xl p-4 flex flex-col gap-3" style={card}>
@@ -40,11 +43,20 @@ export function PetitionCard({ petition }: { petition: GreenCardPetition }) {
         <ul className="flex flex-col gap-1.5" aria-label="This month and next">
           {p.standing.map((s) => {
             const v = verdict(s);
+            const f = finalVerdict(s);
             return (
-              <li key={s.month} className="flex flex-wrap items-baseline gap-x-2 text-sm" style={text}>
-                <span className="font-medium w-32 shrink-0">{s.month}</span>
-                <span className="text-xs" style={muted}>{s.chart} · cutoff {cutoffLabel(s.cutoff)}</span>
-                <span className="text-xs font-semibold ml-auto" style={{ color: TONE[v.tone] }}>{v.label}</span>
+              <li key={s.month} className="flex flex-col gap-0.5 text-sm" style={text}>
+                <span className="font-medium">{s.month}</span>
+                <span className="flex items-baseline gap-2 text-xs">
+                  <span style={muted}>File · {s.chart} · cutoff {cutoffLabel(s.cutoff)}</span>
+                  <span className="font-semibold ml-auto whitespace-nowrap" style={{ color: TONE[v.tone] }}>{v.label}</span>
+                </span>
+                <span className="flex items-baseline gap-2 text-xs">
+                  <span style={muted}>
+                    Approval · Final Action Dates · {s.final_cutoff ? `cutoff ${cutoffLabel(s.final_cutoff)}` : (s.final_status || 'not read yet')}
+                  </span>
+                  <span className="font-semibold ml-auto whitespace-nowrap" style={{ color: TONE[f.tone] }}>{f.label}</span>
+                </span>
               </li>
             );
           })}
@@ -53,11 +65,25 @@ export function PetitionCard({ petition }: { petition: GreenCardPetition }) {
       {!missing && p.standing.length === 0 && (
         <p className="text-sm" style={muted}>The Visa Bulletin hasn't been read on your Mac yet. It's checked every 6 hours, or run <code>shield chief refresh</code>.</p>
       )}
-      {p.projection?.text && <p className="text-sm" style={text}>{p.projection.text}</p>}
-      {p.timeline.length > 0 && (
+      {outlook?.text && <p className="text-sm" style={text}>{outlook.text}</p>}
+      {(p.timeline.length > 0 || (p.final_timeline?.length ?? 0) > 0) && (
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wide mb-1.5" style={muted}>Filing cutoff by month</h3>
-          <ul className="flex flex-col gap-1" aria-label="Filing cutoff by month">
+          <div className="flex items-center gap-2 mb-1.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wide flex-1" style={muted}>
+              {final ? 'Final Action Dates by month' : 'Filing cutoff by month'}
+            </h3>
+            <div role="group" aria-label="Which chart" className="flex rounded-md overflow-hidden text-xs" style={{ border: '1px solid var(--color-border)' }}>
+              {([['Filing', false], ['Final action', true]] as const).map(([label, value]) => (
+                <button key={label} aria-pressed={final === value} onClick={() => { setFinal(value); setOpen(false); }}
+                  className="px-2 py-0.5 cursor-pointer"
+                  style={{ background: final === value ? 'var(--color-accent)' : 'transparent', color: final === value ? '#fff' : 'var(--color-text-secondary)' }}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {history.length === 0 && <p className="text-xs" style={muted}>No months read yet.</p>}
+          <ul className="flex flex-col gap-1" aria-label={final ? 'Final Action Dates by month' : 'Filing cutoff by month'}>
             {steps.map((st) => (
               <li key={st.month} className="grid grid-cols-[4.5rem_6rem_1fr] gap-2 text-xs" style={text}>
                 <span title={st.month}>{shortMonth(st.month)}</span>
@@ -66,10 +92,10 @@ export function PetitionCard({ petition }: { petition: GreenCardPetition }) {
               </li>
             ))}
           </ul>
-          {p.timeline.length > SHOWN_STEPS && (
+          {history.length > SHOWN_STEPS && (
             <button className="mt-1.5 text-xs flex items-center gap-1 cursor-pointer" style={{ color: 'var(--color-accent)' }}
               onClick={() => setOpen(!open)} aria-expanded={open}>
-              {open ? <><ChevronUp size={13} /> Fewer months</> : <><ChevronDown size={13} /> {p.timeline.length - SHOWN_STEPS} earlier months</>}
+              {open ? <><ChevronUp size={13} /> Fewer months</> : <><ChevronDown size={13} /> {history.length - SHOWN_STEPS} earlier months</>}
             </button>
           )}
         </div>

@@ -111,12 +111,32 @@ def when_lines(today: date, store: Any = None, kb: Any = None) -> List[str]:
             else:
                 verdict = "couldn't read the cutoff: check the chart"
             lines.append(f"  {s.month}, {s.chart} chart (designated by USCIS): {verdict}.")
+            lines.append("    " + final_line(s))
         lines.append(f"  Checked {data.get('checked_at', '')}. Chart: {bulletin_mod.CHARTS_PAGE}")
         trend = _trend(doc)
         if trend:
             lines.append("  " + trend)
     lines.append(chief_rules.status_line("us.i485_when"))
     return lines
+
+
+def final_line(s: Any) -> str:
+    """Final Action Dates for one month, in words: when an approval can happen."""
+    if not s.final_cutoff:
+        why = s.final_status or "not read yet"
+        return (f"Final Action Dates (when approval can happen): {why} on travel.state.gov; "
+                f"see {bulletin_mod.dos_url(s.month)}")
+    if s.final_cutoff == "C":
+        verdict = "current: a visa number can be given, so approval can happen"
+    elif s.final_cutoff == "U":
+        verdict = "unavailable this month"
+    elif s.final_current:
+        verdict = f"cutoff {s.final_cutoff} is after your date, so approval can happen"
+    elif s.final_current is False:
+        verdict = f"not yet: cutoff {s.final_cutoff} (approval waits until your date is earlier)"
+    else:
+        verdict = f"cutoff {s.final_cutoff}"
+    return f"Final Action Dates (when approval can happen): {verdict}."
 
 
 def _memory():
@@ -144,7 +164,10 @@ def _trend(doc: Any, months: int = 6) -> str:
     return f"Trend: {summary} ({first.month} to {last.month}). History: shield chief timeline"
 
 
-def timeline_lines(question: str = "", months: int = 12, store: Any = None) -> List[str]:
+_FINAL = re.compile(r"\bfinal\s+action\b|\bapprov(?:al|ed|e)\b", re.I)
+
+
+def timeline_lines(question: str = "", months: int = 12, store: Any = None, final: Optional[bool] = None) -> List[str]:
     """The cutoff month by month for the category asked about (or your I-140's), with the pace."""
     mem = _memory()
     if mem is None:
@@ -158,22 +181,25 @@ def timeline_lines(question: str = "", months: int = 12, store: Any = None) -> L
     if not category:
         return ["Which category? For example: how has EB-2 India moved? (or add your I-140: shield records add i140)"]
     subj = bulletin_mod.subject(category, where)
-    steps = bulletin_mod.timeline(mem, subj, months)
+    final = bool(_FINAL.search(question or "")) if final is None else final
+    steps = bulletin_mod.timeline(mem, subj, months, final=final)
     if not steps:
-        return [f"No Visa Bulletin history for {subj} on this Mac yet: run shield chief refresh."]
+        what = "Final Action Dates" if final else "Visa Bulletin"
+        return [f"No {what} history for {subj} on this Mac yet: run shield chief refresh."]
     fmt = lambda v: v if v in ("C", "U") else datetime.strptime(v, "%Y-%m-%d").strftime("%d %b %Y")  # noqa: E731
-    lines = [f"{subj}: filing cutoff by month, in the chart USCIS designated for filing (C = current):"]
+    lines = ([f"{subj}: Final Action Dates by month, when approval can happen (C = current):"] if final else
+             [f"{subj}: filing cutoff by month, in the chart USCIS designated for filing (C = current):"])
     for st in steps:
         lines.append(f"  {st.month:<15} {st.chart or '?':<18} {fmt(st.cutoff):<12} {st.moved}".rstrip())
     mine = doc if doc and doc.priority_date and bulletin_mod.subject(doc.category, doc.country) == subj else None
-    line = projection(mem, subj, steps, mine.priority_date if mine else "")["text"]
+    line = projection(mem, subj, steps, mine.priority_date if mine else "", final=final)["text"]
     if line:
         lines.append(line)
     lines.append(f"From USCIS's monthly filing charts ({bulletin_mod.CHARTS_PAGE}), kept on this Mac as dated facts.")
     return lines
 
 
-def projection(mem: Any, subj: str, steps: List[Any], priority_date: str = "") -> Dict[str, Any]:
+def projection(mem: Any, subj: str, steps: List[Any], priority_date: str = "", final: bool = False) -> Dict[str, Any]:
     """Pace over all stored history on the latest chart (the two charts' dates
     don't compare), how far *priority_date* is past the latest cutoff, and the
     plain-words line. Keys: chart, span, rate, gap, eta, current, text."""
@@ -181,7 +207,7 @@ def projection(mem: Any, subj: str, steps: List[Any], priority_date: str = "") -
     if not steps:
         return out
     last = steps[-1]
-    longer = [st for st in bulletin_mod.timeline(mem, subj, 120) if st.chart == last.chart and st.cutoff not in ("C", "U")]
+    longer = [st for st in bulletin_mod.timeline(mem, subj, 120, final=final) if st.chart == last.chart and st.cutoff not in ("C", "U")]
     rate = bulletin_mod.pace(longer)
     span = f"{longer[0].month} to {longer[-1].month}" if longer else ""
     out.update(chart=last.chart, span=span, rate=rate)
@@ -197,7 +223,8 @@ def projection(mem: Any, subj: str, steps: List[Any], priority_date: str = "") -
             text += f" The cutoff hasn't moved forward on the {last.chart} chart ({span}), so there's no pace to go by."
         out["text"] = text
     elif priority_date and (last.cutoff == "C" or (last.cutoff != "U" and priority_date < last.cutoff)):
-        out.update(current=True, text="Your priority date is current in the latest chart: see shield chief i485.")
+        out.update(current=True, text=("Your priority date is current in the latest Final Action Dates: approval can happen."
+                                       if final else "Your priority date is current in the latest chart: see shield chief i485."))
     elif rate:
         out["text"] = f"Average movement: about {rate:g} months per bulletin month (on the {last.chart} chart, {span})."
     elif rate is not None:
@@ -220,17 +247,24 @@ def overview(today: date, store: Any = None, kb: Any = None, mem: Any = None, mo
     out_petitions = []
     for doc in found:
         entry: Dict[str, Any] = {"id": doc.id, "whose": doc.whose, "category": doc.category, "priority_date": doc.priority_date,
-                                 "country": doc.country, "subject": "", "standing": [], "timeline": [], "projection": None}
+                                 "country": doc.country, "subject": "", "standing": [], "timeline": [], "projection": None,
+                                 "final_timeline": [], "final_projection": None}
         if doc.category:
             subj = bulletin_mod.subject(doc.category, doc.country)
             entry["subject"] = subj
             if doc.priority_date and data.get("months"):
-                entry["standing"] = [{"month": s.month, "chart": s.chart, "cutoff": s.cutoff, "current": s.current}
+                entry["standing"] = [{"month": s.month, "chart": s.chart, "cutoff": s.cutoff, "current": s.current,
+                                      "final_cutoff": s.final_cutoff, "final_current": s.final_current,
+                                      "final_status": s.final_status, "final_source": bulletin_mod.dos_url(s.month)}
                                      for s in bulletin_mod.standing(data, doc.category, doc.country, doc.priority_date)]
             steps = bulletin_mod.timeline(mem, subj, months) if mem is not None else []
             entry["timeline"] = [{"month": st.month, "chart": st.chart, "cutoff": st.cutoff, "moved": st.moved} for st in steps]
             if steps:
                 entry["projection"] = projection(mem, subj, steps, doc.priority_date)
+            final_steps = bulletin_mod.timeline(mem, subj, months, final=True) if mem is not None else []
+            entry["final_timeline"] = [{"month": st.month, "chart": st.chart, "cutoff": st.cutoff, "moved": st.moved}
+                                       for st in final_steps]
+            entry["final_projection"] = projection(mem, subj, final_steps, doc.priority_date, final=True) if final_steps else None
         out_petitions.append(entry)
     rows = checklist(today, store) if found or store is not None else []
     people_out = []
@@ -395,6 +429,17 @@ def answer(question: str, today: date) -> Optional[str]:
     return "\n".join(parts)
 
 
+def _push(title: str, body: str, tag: str) -> None:
+    try:
+        from shield.push import devices
+        from shield.push.notify import send_all
+
+        if devices.devices():
+            send_all({"title": title, "body": body, "url": "/green-card", "tag": tag}, topic="reminders", urgency="high")
+    except Exception:  # noqa: BLE001
+        logger.debug("i485 push failed", exc_info=True)
+
+
 def notify_if_current(today: date, kb: Any = None) -> int:
     """One lock-screen-safe notification the first time a designated chart opens for your date."""
     from shield.chief.kb import get_kb
@@ -407,6 +452,12 @@ def notify_if_current(today: date, kb: Any = None) -> int:
             continue
         for s in bulletin_mod.standing(data, doc.category, doc.country, doc.priority_date):
             key = f"i485_alert:{doc.id}:{s.month}"
+            final_key = f"i485_final:{doc.id}:{s.month}"
+            if s.final_current and not kb.meta(final_key):
+                _push("Green card", f"The {s.month} Final Action Dates may allow an approval for your category. Details: shield chief i485",
+                      f"i485-final-{s.month}")
+                kb.set_meta(final_key, today.isoformat())
+                sent += 1
             if s.current and not kb.meta(key):
                 try:
                     from shield.push import devices

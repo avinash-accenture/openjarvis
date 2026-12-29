@@ -109,7 +109,7 @@ JSON, nothing leaves the Mac, and every source is an official government page.
 shield chief facts                  # how many facts, superseded, readings
 shield chief facts "EB-2 India"     # one subject's history, superseded values included
 shield chief facts --changes        # where an official source corrected itself
-shield chief timeline               # the cutoff month by month for your I-140 (or: EB-3 China)
+shield chief timeline               # the cutoff month by month for your I-140 (or: EB-3 China); --final for Final Action Dates
 ```
 
 ## What it answers
@@ -217,6 +217,31 @@ be **earlier** than the cutoff for your category and country ("C" means
 current). The first time it is, one notification says a filing window may be
 open, without any detail on the lock screen.
 
+**Final Action Dates: when approval can happen.** Filing is one chart; an
+approval needs a visa number, which follows the **Final Action Dates** chart.
+SHIELD keeps both, as separate dated facts:
+
+- in months when USCIS designates the Final Action chart, USCIS's own page
+  carries it;
+- otherwise it reads the State Department's Visa Bulletin for that month on
+  travel.state.gov (the Final Action table for employment-based cases), once
+  per month; a month already read isn't asked again;
+- if that page can't be read (blocked, changed, or not posted yet), the month
+  shows "not reachable" or "unreadable" with the link: nothing is guessed;
+- history already on your Mac from Final Action months is reused, so the
+  Final Action timeline starts with months of data on the first run.
+
+The first time the Final Action Dates allow an approval for your date, one
+lock-screen-safe notification says so.
+
+```
+shield chief timeline --final       # Final Action Dates by month, with the pace
+```
+
+Gaps in that history (months when only the filing chart was published, or a
+page that couldn't be read) are marked "since <month>", so a jump across
+them isn't read as one month's movement.
+
 `shield chief i485` shows both: where your date stands, and the USCIS
 initial-evidence checklist for you and each family member in records. Items
 are ticked from records (passport, I-94, I-140) or by you:
@@ -259,8 +284,11 @@ same thing without the command line:
 - **Pace:** how far your date is past the latest cutoff and, from all stored
   history on that chart, roughly how many months away at the average pace
   (an extrapolation, not a forecast).
+- **Approval:** under each month, the Final Action Dates cutoff and
+  "Approval possible", "Not yet", "Unavailable" or "Not read" (with why).
 - **Filing cutoff by month:** the last six bulletins, with earlier months
-  a tap away.
+  a tap away; switch to **Final action** for the Final Action Dates history
+  and its pace.
 - **I-485 checklist:** one card per person who would file, with progress.
   Tap a box to mark an item ready (or untick it); optional items can be
   marked "Not needed". Items already in records (passport, I-94, I-140)
