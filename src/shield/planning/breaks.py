@@ -29,6 +29,7 @@ class Break:
     end: date
     name: str
     kind: str  # thanksgiving, winter, february, spring, summer, long weekend, break
+    estimated: bool = False  # the end isn't on the calendar yet (summer before next year's calendar is out)
 
     @property
     def days(self) -> int:
@@ -39,11 +40,26 @@ class Break:
         return f"{self.kind}:{self.start.isoformat()}"
 
     def text(self) -> str:
-        return f"{self.name}: {_d(self.start)} to {_d(self.end)} ({self.days} days)"
+        end = f"{_d(self.end)}, estimated" if self.estimated else _d(self.end)
+        return f"{self.name}: {_d(self.start)} to {end} ({self.days} days)"
 
 
 def _d(day: date) -> str:
     return f"{day.strftime('%a %b')} {day.day}"
+
+
+_CLOSED = re.compile(r"\s*[-–:(]\s*(?:all\s+)?(?:schools?\s+)?(?:are\s+)?(?:closed|no school|no classes)\b.*$", re.I)
+
+
+def short_name(title: str) -> str:
+    """'Spring Break - Schools Closed for Teachers & Students' -> 'Spring Break'."""
+    name = _CLOSED.sub("", title or "").strip(" -–:")
+    return name or (title or "").strip()
+
+
+def labor_day(year: int) -> date:
+    day = date(year, 9, 1)
+    return day + timedelta(days=(0 - day.weekday()) % 7)
 
 
 def kind_of(name: str, start: date, days: int) -> str:
@@ -70,7 +86,7 @@ def school_children(store: Any) -> List[Any]:
     return [p for p in store.entities("person") if school_days.school_calendars(store, p)]
 
 
-def _summer(store: Any, who: Any, events: List[Any]) -> Dict[date, str]:
+def _summer(store: Any, who: Any, events: List[Any], estimated: Optional[Set[date]] = None) -> Dict[date, str]:
     names = set(school_days.school_calendars(store, who))
     lasts, firsts = [], []
     for doc in events:
@@ -89,6 +105,11 @@ def _summer(store: Any, who: Any, events: List[Any]) -> Dict[date, str]:
     off: Dict[date, str] = {}
     for last in sorted(set(lasts)):
         nxt = min((f for f in firsts if f > last), default=None)
+        guessed = nxt is None and last.month in (5, 6, 7)
+        if guessed:  # next year's calendar isn't out yet: school usually starts after Labor Day
+            nxt = labor_day(last.year) + timedelta(days=1)
+            if estimated is not None:
+                estimated.add(nxt - timedelta(days=1))
         if nxt is None or (nxt - last).days > 120:
             continue
         day = last + timedelta(days=1)
@@ -109,8 +130,9 @@ def find(store: Any, today: Optional[date] = None, horizon: int = 400, events: O
         events = school_days.calendar_events(today - timedelta(days=21), today + timedelta(days=horizon))
     labels: Dict[date, Counter] = {}
     off_all: Optional[Set[date]] = None
+    guessed_ends: Set[date] = set()
     for who in children:
-        summer = _summer(store, who, events)
+        summer = _summer(store, who, events, guessed_ends)
         off: Set[date] = set()
         for offset in range(-14, horizon + 1):
             day = today + timedelta(days=offset)
@@ -122,7 +144,7 @@ def find(store: Any, today: Optional[date] = None, horizon: int = 400, events: O
             if info.no_school:
                 off.add(day)
                 if info.label:
-                    labels.setdefault(day, Counter())[info.label.strip()] += 1
+                    labels.setdefault(day, Counter())[short_name(info.label)] += 1
             elif day.weekday() >= 5:
                 off.add(day)
         off_all = off if off_all is None else off_all & off
@@ -138,6 +160,6 @@ def find(store: Any, today: Optional[date] = None, horizon: int = 400, events: O
             for d in run:
                 counts.update(labels.get(d, Counter()))
             name = counts.most_common(1)[0][0] if counts else "Long weekend"
-            found.append(Break(run[0], run[-1], name, kind_of(name, run[0], len(run))))
+            found.append(Break(run[0], run[-1], name, kind_of(name, run[0], len(run)), estimated=run[-1] in guessed_ends))
         run = [day] if day is not None else []
     return found

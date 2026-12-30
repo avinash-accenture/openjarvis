@@ -246,3 +246,20 @@ def test_flight_prices_host_is_named_in_the_gate() -> None:
 
     d = egress.decide("serpapi.com")
     assert d.allowed and d.destination == "flight prices"
+
+
+
+def test_break_names_and_summer_before_next_years_calendar(env) -> None:
+    assert breaks.short_name("Spring Break - Schools Closed for Teachers & Students") == "Spring Break"
+    assert breaks.short_name("Presidents' Day - Schools Closed") == "Presidents' Day"
+    assert breaks.short_name("Martin Luther King Jr. Day - Schools Closed for Teachers & Students") == "Martin Luther King Jr. Day"
+    assert breaks.short_name("Winter Break") == "Winter Break" and breaks.short_name("No School") == "No School"
+    assert breaks.labor_day(2027) == date(2027, 9, 6)
+    this_year_only = [e for e in EVENTS if "First Day" not in e.title] + [
+        _event("Presidents' Day - Schools Closed", "2027-02-15", "2027-02-16")]
+    found = breaks.find(env.store, TODAY, events=this_year_only)
+    summer = next(b for b in found if b.kind == "summer")
+    assert (summer.start, summer.end, summer.estimated) == (date(2027, 6, 19), date(2027, 9, 6), True)
+    assert summer.text().endswith("to Mon Sep 6, estimated (80 days)")
+    presidents = next(b for b in found if b.start == date(2027, 2, 13))
+    assert presidents.name == "Presidents' Day" and not presidents.estimated

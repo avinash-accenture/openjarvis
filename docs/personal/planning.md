@@ -58,7 +58,10 @@ shield plan breaks
   around them: a Monday holiday is a 3-day weekend, spring break with both
   weekends is 9 or 10 days.
 - Summer is from the day after "Last Day of School" to the day before the
-  next "First Day of School".
+  next "First Day of School". Until next year's calendar is out, summer is
+  assumed to end on Labor Day and is marked "estimated".
+- Names are shortened: "Spring Break - Schools Closed for Teachers &
+  Students" is shown as "Spring Break".
 - Half days don't count; other calendars' holidays don't count (only the
   school's own calendar and your `[[special_day]]` entries).
 

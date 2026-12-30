@@ -193,7 +193,6 @@ flowchart TB
 | Narrow model calls for the router's misses | Planned | Faster answers for "summarise this email" without the full agent |
 | Masked cloud exit | Planned | One SHIELD route (mask, call, unmask) instead of Life IOS doing it itself |
 | Family planning, next steps: Sam answers, Plans page, briefing line, approved actions (hold dates, booking reminder, packing list), days off from work calendars ([design](family-planning.md)) | Planned | Breaks, wishlist and flight-price watch are built; these bring them to the phone and to Sam |
-| Verify on the Mac: the first real flight-price answer | Check | The service's documentation couldn't be read from the cloud test machine; the request and answer format were built from its known shape and tested with made-up answers. `shield plan check --dry-run`, then one real check, confirms it |
 | Final Action Dates for Dates-for-Filing months: import the saved bulletin once a month (`shield chief final-action`) | Your step | travel.state.gov answers SHIELD with a bot block (HTTP 403) on the Mac too; SHIELD doesn't get around it. The reader was tested with a layout fixture; the first real saved page confirms it |
 | Verify on the Mac: the Chief of Staff with qwen3.5:4b, and `nomic-embed-text` embeddings | Check | Built and tested here with placeholders; not yet run on your Mac with the real model |
 | Verify on the Mac: Visa Bulletin alerts reach the phone | Check | The push path is tested; the first real alert comes with the next bulletin |
