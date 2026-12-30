@@ -319,3 +319,36 @@ def test_fast_path_routes_planning_questions(env, monkeypatch) -> None:
     monkeypatch.setattr(answers, "answer", lambda q, today: "PLANS" if "spring break" in q else None)
     got = fast_path.answer("when is spring break?", today=TODAY)
     assert got is not None and got.text == "PLANS" and got.intent == "plans"
+
+
+def test_plans_page_data_and_wishlist_api(env, monkeypatch) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from shield.ontology import aboutfile
+    from shield.server import plans_routes
+
+    data = plans.overview(TODAY, store=env.store, about_text=ABOUT, fare_store=env.fares, events=EVENTS)
+    spring = next(p for p in data["plans"] if p["kind"] == "spring")
+    assert (spring["name"], spring["days"], spring["book_from"], spring["book_by"]) == ("Spring Break", 9, "2027-01-10", "2027-03-11")
+    assert [i["place"] for i in spring["ideas"]] == ["Orlando", "Cancun"]
+    assert spring["ideas"][0]["advice"]["status"] == "not checked" and spring["ideas"][1]["issues"]
+    assert data["travellers"]["text"] == "2 adults, 1 child" and data["airports"] == ["EWR", "JFK"]
+    assert "Maya" not in str(data) and "Alex Example" not in str(data)  # no people's names on the page
+
+    texts = {"about": ABOUT}
+    monkeypatch.setattr(aboutfile, "read", lambda path=None: texts["about"])
+    monkeypatch.setattr(aboutfile, "write", lambda text: texts.__setitem__("about", text))
+    monkeypatch.setattr("shield.ontology.importer.import_file", lambda *a, **k: None)
+    monkeypatch.setattr(plans, "overview", lambda: {"wishlist": [w.place for w in prefs.wishes(texts["about"])]})
+    app = FastAPI()
+    app.include_router(plans_routes.router)
+    client = TestClient(app)
+    got = client.post("/api/plans/wishlist", json={"place": "Denver", "airport": ["den"], "days": "5-7", "season": ["Summer"]})
+    assert got.status_code == 200 and got.json()["wishlist"][-1] == "Denver"
+    assert 'airport = ["DEN"]' in texts["about"] and 'season = ["summer"]' in texts["about"]
+    assert client.post("/api/plans/wishlist", json={"place": "Denver"}).status_code == 422  # already there
+    assert client.post("/api/plans/wishlist", json={"place": "X", "airport": ["Orlando"]}).status_code == 422
+    assert client.post("/api/plans/wishlist", json={"place": "X", "season": ["autumn"]}).status_code == 422
+    assert client.delete("/api/plans/wishlist", params={"place": "Lake cabin"}).json()["wishlist"] == ["Orlando", "Cancun", "Denver"]
+    assert client.delete("/api/plans/wishlist", params={"place": "Paris"}).status_code == 422

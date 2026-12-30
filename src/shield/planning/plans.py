@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Callable, Dict, List, Optional
 
 from shield.planning import breaks as breaks_mod
@@ -148,3 +148,56 @@ def next_break_answer(today: Optional[date] = None) -> str:
     return " ".join(lines(data, limit=1))
 
 
+
+
+# ---------------------------------------------------------------------------
+# The Plans page in the app
+# ---------------------------------------------------------------------------
+
+
+def _advice_dict(a: Optional[fares.Advice]) -> Optional[Dict[str, Any]]:
+    if a is None:
+        return None
+    o = a.latest
+    return {
+        "status": a.status, "headline": a.headline, "window": a.window, "details": a.details, "lowest": a.lowest,
+        "price": o.price if o else None, "airline": o.airline if o else "", "stops": o.stops if o else None,
+        "typical_low": o.typical_low if o else None, "typical_high": o.typical_high if o else None,
+        "preferred_price": o.preferred_price if o else None, "preferred_airline": o.preferred_airline if o else "",
+        "checked_at": o.checked_at if o else "",
+    }
+
+
+def overview(today: Optional[date] = None, **kwargs: Any) -> Dict[str, Any]:
+    """Everything the Plans page shows, as plain data (no names of people)."""
+    data = build(today, **kwargs)
+    today = data["today"]
+    t = data["travellers"]
+    out_plans = []
+    for plan in data["plans"]:
+        b = plan.brk
+        rule = fares.rule_for(b.kind)
+        out_plans.append({
+            "key": b.key, "name": b.name, "kind": b.kind, "start": b.start.isoformat(), "end": b.end.isoformat(),
+            "days": b.days, "estimated": b.estimated, "days_away": (b.start - today).days, "now": b.start <= today <= b.end,
+            "book_from": (b.start - timedelta(days=rule["book_from"])).isoformat(),
+            "book_by": (b.start - timedelta(days=rule["book_by"])).isoformat(),
+            "ideas": [{
+                "place": i.wish.place, "airports": i.wish.airports, "flies": i.wish.flies, "abroad": i.wish.abroad,
+                "country": i.wish.country, "depart": i.depart.isoformat(), "return": i.ret.isoformat(), "days": i.days,
+                "advice": _advice_dict(i.advice), "link": i.link, "issues": i.issues, "notes": i.wish.notes,
+            } for i in plan.ideas],
+        })
+    return {
+        "today": today.isoformat(),
+        "school_calendar": bool(data["children"]),
+        "airports": data["airports"], "airlines": data["airlines"],
+        "travellers": {"adults": t.adults, "children": t.children, "infants": t.infants, "text": t.text()},
+        "prices_on": data["key"], "budget": data["budget"], "used": data["used"],
+        "plans": out_plans,
+        "wishlist": [{"place": w.place, "airports": w.airports, "country": w.country, "min_days": w.min_days,
+                      "max_days": w.max_days, "seasons": w.seasons, "notes": w.notes} for w in data["wishes"]],
+        "seasons": [s for s in prefs.SEASONS],
+        "note": "Read on your Mac from the school calendar, your about-me wishlist and stored price checks. "
+                "Booking windows are SHIELD's rules of thumb, not official figures. Nothing is booked.",
+    }

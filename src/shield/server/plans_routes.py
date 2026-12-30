@@ -1,0 +1,65 @@
+# ruff: noqa: E501
+"""The Plans page: school breaks, wishlist ideas, flight prices, when to book."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import List
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/plans", tags=["plans"])
+
+
+@router.get("")
+async def plans_overview() -> dict:
+    from shield.planning.plans import overview
+
+    return await asyncio.to_thread(overview)
+
+
+class WishIn(BaseModel):
+    place: str = Field(..., min_length=1, max_length=80)
+    airport: List[str] = Field(default_factory=list, max_length=4)
+    days: str = Field("", max_length=10)
+    season: List[str] = Field(default_factory=list, max_length=7)
+    country: str = Field("", max_length=60)
+    notes: str = Field("", max_length=200)
+
+
+def _edit(change) -> None:  # noqa: ANN001
+    from shield.ontology import aboutfile
+    from shield.ontology.importer import import_file
+
+    text = aboutfile.read()
+    aboutfile.write(change(text))
+    import_file()
+
+
+@router.post("/wishlist")
+async def wishlist_add(body: WishIn) -> dict:
+    from shield.planning.plans import overview
+    from shield.planning.prefs import add_wish
+
+    entry = {"place": body.place.strip(), "airport": [a.strip().upper() for a in body.airport if a.strip()],
+             "days": body.days.strip(), "season": [s.strip().casefold() for s in body.season if s.strip()],
+             "country": body.country.strip(), "notes": body.notes.strip().replace('"', "'")}
+    entry["place"] = entry["place"].replace('"', "'")
+    try:
+        await asyncio.to_thread(_edit, lambda text: add_wish(text, entry))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return await asyncio.to_thread(overview)
+
+
+@router.delete("/wishlist")
+async def wishlist_remove(place: str = Query(..., min_length=1, max_length=80)) -> dict:
+    from shield.planning.plans import overview
+    from shield.planning.prefs import remove_wish
+
+    try:
+        await asyncio.to_thread(_edit, lambda text: remove_wish(text, place))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return await asyncio.to_thread(overview)

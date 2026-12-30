@@ -127,6 +127,22 @@ You get one notification when a watched trip becomes a good price or
 reaches "book soon", and again only if the price drops another 5%. The
 notification says only that a watched trip has news.
 
+## In the app: the Plans page
+
+**Plans** in the menu shows the same thing on your phone:
+
+- where you fly from, who's travelling, and whether price checks are on;
+- one card per school break: dates, how far away, the booking window with
+  a bar for where today sits in it, and each wishlist place that suits it
+  with one verdict (Good time to book, Book soon, Keep watching, Early:
+  watching, High: wait), today's price for everyone, the usual range, your
+  preferred airline's price and a link to see the flights;
+- a break nothing fits has **Add a place**, which opens the wishlist form
+  with that break already chosen;
+- **Wishlist**: add a place (name, airport code or none for a drive, how
+  long, which breaks, country) or remove one. Changes are saved in your
+  about-me file on the Mac.
+
 ## Ask Sam
 
 Instant answers, no model and nothing sent: breaks from the school
@@ -159,6 +175,6 @@ reopen?") still go to the about-me answers, and trip document checks
 
 ## Not built yet
 
-A Plans page in the app, the morning briefing line, approved
+The morning briefing line, approved
 actions (hold dates, booking reminder, packing list), and days off needed
 from work calendars. See [the design](../architecture/family-planning.md).

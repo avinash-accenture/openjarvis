@@ -1499,3 +1499,69 @@ export async function fetchAreas(days = 7): Promise<AreasResponse> {
   if (!res.ok) throw await actionError(res);
   return res.json();
 }
+
+// ---- Plans: school breaks, wishlist ideas, flight prices ----
+
+export interface PlanAdvice {
+  status: 'not checked' | 'early' | 'watch' | 'good' | 'high' | 'book now' | 'unavailable';
+  headline: string;
+  window: string;
+  details: string[];
+  lowest: number | null;
+  price: number | null;
+  airline: string;
+  stops: number | null;
+  typical_low: number | null;
+  typical_high: number | null;
+  preferred_price: number | null;
+  preferred_airline: string;
+  checked_at: string;
+}
+export interface PlanIdea {
+  place: string; airports: string[]; flies: boolean; abroad: boolean; country: string;
+  depart: string; return: string; days: number; advice: PlanAdvice | null; link: string; issues: string[]; notes: string;
+}
+export interface PlanBreak {
+  key: string; name: string; kind: string; start: string; end: string; days: number; estimated: boolean;
+  days_away: number; now: boolean; book_from: string; book_by: string; ideas: PlanIdea[];
+}
+export interface WishlistPlace {
+  place: string; airports: string[]; country: string; min_days: number; max_days: number; seasons: string[]; notes: string;
+}
+export interface PlansResponse {
+  today: string;
+  school_calendar: boolean;
+  airports: string[];
+  airlines: string[];
+  travellers: { adults: number; children: number; infants: number; text: string };
+  prices_on: boolean;
+  budget: number;
+  used: number;
+  plans: PlanBreak[];
+  wishlist: WishlistPlace[];
+  seasons: string[];
+  note: string;
+}
+export interface NewWish { place: string; airport: string[]; days: string; season: string[]; country: string; notes: string }
+
+export async function fetchPlans(): Promise<PlansResponse> {
+  const res = await apiFetch('/api/plans');
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function addWish(wish: NewWish): Promise<PlansResponse> {
+  const res = await apiFetch('/api/plans/wishlist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(wish),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function removeWish(place: string): Promise<PlansResponse> {
+  const res = await apiFetch(`/api/plans/wishlist?place=${encodeURIComponent(place)}`, { method: 'DELETE' });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
