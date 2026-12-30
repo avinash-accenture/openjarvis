@@ -295,3 +295,24 @@ def test_final_action_dates_from_the_state_department(home, monkeypatch):
     check_bulletin(kb, lambda url: asked.append(url) or ((200, pages[url].encode()) if url in pages else (403, b"")))
     assert not [u for u in asked if "travel.state.gov" in u]  # imported months are kept, not asked again
     assert "shield chief final-action" in i485.final_line(bulletin.Standing("March 2027", "Dates for Filing", "", None, "", final_status="not reachable (HTTP 403)"))
+
+
+
+def test_final_action_table_in_other_layouts():
+    """The State Department's markup varies: headings split by tags, header
+    cells with <th> or none, a sentence mentioning a chart, no headings at all."""
+    row = "<tr><td>{}</td><td>{}</td><td>01JAN21</td><td>{}</td><td>C</td><td>C</td></tr>"
+    head = "<tr><th>&nbsp;</th><th>All Chargeability<br>Areas Except<br>Those Listed</th><th>CHINA-<br>mainland born</th><th>INDIA</th><th>MEXICO</th><th>PHILIPPINES</th></tr>"
+    def table(india: str) -> str:
+        return f"<table><tbody><tr><td colspan=6>&nbsp;</td></tr>{head}{row.format('1st', 'C', 'C')}{row.format('2nd', '01APR24', india)}</tbody></table>"
+    title = "<title>Visa Bulletin For January 2027</title>"
+    split = (title + "<p><b>A.</b> <span>FINAL ACTION DATES FOR EMPLOYMENT-</span><span>BASED PREFERENCE CASES</span></p>"
+             + table("01JAN13") + "<p><b>B. DATES FOR FILING OF EMPLOYMENT-BASED VISA APPLICATIONS</b></p>"
+             + "<p>Applicants should check the Final Action Dates for employment-based cases too.</p>" + table("15JAN15"))
+    assert bulletin.final_action_table(split, "January 2027")["2nd"]["INDIA"] == "2013-01-01"
+    bare = title + table("01JAN13") + table("15JAN15")  # no readable headings: Final Action is printed first
+    assert bulletin.final_action_table(bare, "January 2027")["2nd"]["INDIA"] == "2013-01-01"
+    assert bulletin.final_action_table(title + table("01JAN13"), "January 2027") == {}  # one table: can't tell which chart
+    lines = bulletin.describe_page(split)
+    assert lines[0].startswith("Page: Visa Bulletin For January 2027") and "Table 1 (4 rows) after:" in lines[1]
+    assert "FINAL ACTION DATES FOR EMPLOYMENT" in lines[1] and "row labels: " in lines[3]

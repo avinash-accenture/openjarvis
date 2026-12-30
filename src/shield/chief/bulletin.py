@@ -38,8 +38,6 @@ _MONTH_LINK = re.compile(r'href="([^"]*when-to-file-your-adjustment-of-status-ap
 _PAGE_MONTH = re.compile(r"Employment-Based Preference Visas:\s*([A-Z][a-z]+ \d{4})")
 _PAGE_CHART = re.compile(r"(Dates for Filing|Final Action Dates?)\s+for\s+Employment-Based Adjustment of Status Applications", re.I)
 DOS_BULLETIN = "https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin/{fy}/visa-bulletin-for-{month}-{year}.html"
-_DOS_FINAL = re.compile(r"FINAL\s+ACTION\s+DATES\s+FOR\s+EMPLOYMENT(?:\s|-|&nbsp;)*BASED\s+PREFERENCE\s+CASES", re.I)
-_DOS_FILING = re.compile(r"DATES\s+FOR\s+FILING\s+OF\s+EMPLOYMENT(?:\s|-|&nbsp;)*BASED", re.I)
 FINAL = "Final Action Dates"
 COUNTRY_LABELS = {"ALL": "all other countries", "CHINA": "China (mainland-born)", "INDIA": "India", "MEXICO": "Mexico",
                   "PHILIPPINES": "Philippines"}
@@ -160,18 +158,83 @@ def dos_url(month: str) -> str:
     return DOS_BULLETIN.format(fy=fy, month=start.strftime("%B").lower(), year=start.year)
 
 
+_SEC_FINAL = re.compile(r"final\W+action\W+dates?\W+for\W+employment\W*based", re.I)
+_SEC_FILING = re.compile(r"dates?\W+for\W+filing\W+(?:of\W+)?employment\W*based", re.I)
+_SEC_FAMILY = re.compile(r"family\W*sponsored", re.I)
+_DATA_ROW = re.compile(r"(?i)^\s*(?:[1-5](?:st|nd|rd|th)\b|other\s+workers|certain\s+religious)")
+
+
+def _tables(page: str) -> List[Dict[str, Any]]:
+    """Every <table> with the text since the previous one (where headings sit)."""
+    out, last = [], 0
+    for m in re.finditer(r"(?is)<table\b.*?</table>", page):
+        rows = [[_text(c) for c in re.findall(r"(?is)<t[hd]\b.*?</t[hd]>", tr)] for tr in re.findall(r"(?is)<tr\b.*?</tr>", m.group(0))]
+        out.append({"before": _text(re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", page[last:m.start()])), "rows": [r for r in rows if r]})
+        last = m.end()
+    return out
+
+
+def _section(before: str) -> str:
+    """Which chart the text before a table introduces: the heading nearest the table wins."""
+    found = [(m.group(0).upper() == m.group(0), m.end(), name)
+             for name, rx in (("final", _SEC_FINAL), ("filing", _SEC_FILING), ("family", _SEC_FAMILY)) for m in rx.finditer(before)]
+    caps = [f for f in found if f[0]]  # the bulletin's headings are in capitals; sentences mentioning a chart aren't headings
+    pick = caps or found
+    return max(pick)[2] if pick else ""
+
+
+def cutoff_table(rows: List[List[str]]) -> Dict[str, Dict[str, str]]:
+    """{'2nd': {'ALL': ..., 'INDIA': ...}} from a chart's rows, whatever the
+    header looks like: the header is the row naming the countries."""
+    header = next((r for r in rows if any("INDIA" in c.upper() for c in r)), None)
+    data = [r for r in rows if r and _DATA_ROW.match(r[0])]
+    if header is None or not data:
+        return {}
+    width = max(len(r) for r in data) - 1
+    cols = header[-width:] if len(header) >= width else header
+    keys = [next((v for v in COLUMNS.values() if v in h.upper()), "ALL" if "ALL" in h.upper() else h.upper()) for h in cols]
+    return {r[0].strip(): {k: cutoff(v) for k, v in zip(keys, r[1:])} for r in data}
+
+
 def final_action_table(page: str, month: str = "") -> Dict[str, Dict[str, str]]:
     """The employment-based Final Action Dates table from a State Department
-    bulletin page ({} if it isn't there or the page is for another month)."""
+    bulletin page ({} if it isn't there or the page is for another month).
+    The table is the one under the "Final Action Dates for Employment-Based"
+    heading; if the page has no readable headings, the first of the two
+    employment tables (the bulletin always prints Final Action first)."""
     if month and month.casefold() not in _text(page).casefold():
         return {}
-    head = _DOS_FINAL.search(page)
-    if not head:
-        return {}
-    rest = page[head.end():]
-    stop = _DOS_FILING.search(rest)  # the next section is the other chart
-    table = employment_table(rest[:stop.start()] if stop else rest)
-    return table if any(category_of(row) for row in table) else {}
+    tables = []
+    section = ""
+    for t in _tables(page):
+        section = _section(t["before"]) or section
+        table = cutoff_table(t["rows"])
+        if table and any(category_of(r) for r in table) and "family" not in section:
+            tables.append((section, table))
+    final = [t for sec, t in tables if sec == "final"]
+    if final:
+        return final[0]
+    if len(tables) == 2 and not any(sec for sec, _ in tables):
+        return tables[0][1]
+    return {}
+
+
+def describe_page(page: str) -> List[str]:
+    """What a saved bulletin page holds, for when it can't be read: the month
+    line and each table's heading and first row. Public bulletin text only."""
+    m = _DOS_MONTH.search(_text(page))
+    found = m.group(0) if m else 'no "Visa Bulletin For <month>" line'
+    lines = [f"Page: {found}; {len(page):,} characters."]
+    for i, t in enumerate(_tables(page), 1):
+        head = t["before"][-90:]
+        first = " | ".join(c[:18] for c in (t["rows"][0] if t["rows"] else [])[:7])
+        labels = ", ".join(r[0][:14] for r in t["rows"][1:6] if r)
+        lines.append(f"Table {i} ({len(t['rows'])} rows) after: …{head}")
+        lines.append(f"  first row: {first}")
+        lines.append(f"  row labels: {labels}")
+    if len(lines) == 1:
+        lines.append("No tables in this file: it may be the page Safari showed before the bulletin loaded, or a different format.")
+    return lines
 
 
 def _final_action(get: Any, m: Dict[str, Any], known: Optional[Dict[str, Any]] = None, today: Optional[date] = None) -> None:

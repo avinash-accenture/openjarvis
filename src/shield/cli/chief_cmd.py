@@ -280,6 +280,9 @@ def final_action_cmd(path: str, month: str) -> None:
     try:
         result = bulletin.import_final(get_memory(), get_kb(), file.read_bytes(), month, file.name)
     except ValueError as exc:
+        click.echo("What the file holds (public bulletin text, nothing about you):", err=True)
+        for line in bulletin.describe_page(bulletin.saved_page(file.read_bytes())):
+            click.echo("  " + line, err=True)
         raise click.ClickException(str(exc)) from exc
     rows = sum(1 for r in result["table"] if bulletin.category_of(r))
     click.echo(f"Final Action Dates for {result['month']}: {rows} employment-based categories read "
