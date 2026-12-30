@@ -174,11 +174,17 @@ def final_action_table(page: str, month: str = "") -> Dict[str, Dict[str, str]]:
     return table if any(category_of(row) for row in table) else {}
 
 
-def _final_action(get: Any, m: Dict[str, Any], known: Optional[Dict[str, Any]] = None) -> None:
+def _final_action(get: Any, m: Dict[str, Any], known: Optional[Dict[str, Any]] = None, today: Optional[date] = None) -> None:
     """Fill m['final_action'] (and where it came from) for one designated month.
-    A month already read is reused: travel.state.gov is asked once per month."""
+    A month already read (or imported) is reused: travel.state.gov is asked
+    once per month, and a page that refused is retried once a day at most."""
     if known and known.get("final_status") == "read" and known.get("final_action"):
-        m.update(final_action=known["final_action"], final_source=known.get("final_source", ""), final_status="read")
+        m.update({k: known[k] for k in ("final_action", "final_source", "final_status", "final_imported") if k in known})
+        return
+    today = today or date.today()
+    if known and str(known.get("final_status", "")).startswith("not reachable") and known.get("final_tried") == today.isoformat():
+        m.update(final_action={}, final_source=known.get("final_source", ""), final_status=known["final_status"],
+                 final_tried=known["final_tried"])
         return
     if m.get("chart") == FINAL and m.get("employment"):
         m.update(final_action=m["employment"], final_source=m.get("url", ""), final_status="read")
@@ -189,7 +195,7 @@ def _final_action(get: Any, m: Dict[str, Any], known: Optional[Dict[str, Any]] =
     except Exception:  # noqa: BLE001 - the filing chart is still good
         status, body = 0, b""
     table = final_action_table(body.decode("utf-8", "replace"), m["month"]) if status == 200 else {}
-    m.update(final_action=table, final_source=url,
+    m.update(final_action=table, final_source=url, final_tried=today.isoformat(),
              final_status="read" if table else ("unreadable" if status == 200 else f"not reachable (HTTP {status or 'error'})"))
 
 
@@ -213,7 +219,7 @@ def read(get: Any, known: Optional[set] = None, history: int = 0, today: Optiona
             m["page_chart"] = parsed["chart"]
     before = {m["month"]: m for m in (previous or {}).get("months", [])}
     for m in months:
-        _final_action(get, m, before.get(m["month"]))
+        _final_action(get, m, before.get(m["month"]), today)
     past, tried = [], []
     if history:
         today = today or date.today()
@@ -268,16 +274,70 @@ def record(memory: Any, data: Dict[str, Any]) -> List[Dict[str, str]]:
                     out.append({"month": m["month"], "subject": subj, "cutoff": value, "change": change})
         final = table if m["chart"] == FINAL else (m.get("final_action") or {})
         if final:
-            source = "uscis-filing-charts" if m["chart"] == FINAL else "dos-visa-bulletin"
-            ep = episode if m["chart"] == FINAL else layer.episode(source, m.get("final_source") or dos_url(m["month"]),
-                                                                    json.dumps(final, sort_keys=True))
-            for row, cells in final.items():
-                category = category_of(row)
-                for column, value in (cells.items() if category else ()):
-                    if column in COUNTRY_LABELS and value:
-                        layer.assert_fact(f"{category} {COUNTRY_LABELS[column]}", "final action cutoff", value,
-                                          valid_from=start, valid_to=end, episode=ep, topic=topic)
+            ep = episode if m["chart"] == FINAL else None
+            record_final(memory, m["month"], final, m.get("final_source") or dos_url(m["month"]), episode=ep)
     return out
+
+
+def record_final(memory: Any, month: str, table: Dict[str, Dict[str, str]], url: str, episode: Optional[int] = None) -> int:
+    """Store one month's Final Action Dates as 'final action cutoff' facts. Returns new or changed."""
+    from shield.chief import facts as facts_mod
+    from shield.chief import vocab
+
+    layer = facts_mod.of(memory)
+    topic = vocab.Topic("concept", "visa bulletin")
+    start, end = month_range(month)
+    ep = episode if episode is not None else layer.episode("dos-visa-bulletin", url, json.dumps(table, sort_keys=True) + month)
+    n = 0
+    for row, cells in table.items():
+        category = category_of(row)
+        for column, value in (cells.items() if category else ()):
+            if column in COUNTRY_LABELS and value:
+                _, change = layer.assert_fact(f"{category} {COUNTRY_LABELS[column]}", "final action cutoff", value,
+                                              valid_from=start, valid_to=end, episode=ep, topic=topic)
+                n += change != "same"
+    return n
+
+
+_DOS_MONTH = re.compile(r"Visa Bulletin\s+For\s+([A-Z][a-z]+)\s+(\d{4})", re.I)
+
+
+def saved_page(raw: bytes) -> str:
+    """The HTML of a bulletin page you saved in Safari: Page Source (.html) or
+    a Web Archive (.webarchive, a property list holding the page)."""
+    if raw[:8] == b"bplist00":
+        import plistlib
+
+        archive = plistlib.loads(raw)
+        main = archive.get("WebMainResource") or {}
+        data = main.get("WebResourceData") or b""
+        return data.decode(main.get("WebResourceTextEncodingName") or "utf-8", "replace")
+    return raw.decode("utf-8", "replace")
+
+
+def import_final(memory: Any, kb: Any, raw: bytes, month: str = "", name: str = "") -> Dict[str, Any]:
+    """Read the Final Action Dates from a State Department bulletin page you
+    saved yourself (travel.state.gov turns away automated requests). Nothing
+    is fetched. Returns {month, table, added}. Raises ValueError if the file
+    isn't that month's bulletin."""
+    page = saved_page(raw)
+    if not month:
+        found = _DOS_MONTH.search(_text(page))
+        if not found:
+            raise ValueError("This doesn't look like a State Department Visa Bulletin page (no \"Visa Bulletin For <month>\").")
+        month = f"{found.group(1).title()} {found.group(2)}"
+    table = final_action_table(page, month)
+    if not table:
+        raise ValueError(f"Couldn't find the employment-based Final Action Dates table for {month} in this file.")
+    url = dos_url(month)
+    added = record_final(memory, month, table, url)
+    data = load(kb)
+    for m in data.get("months", []):
+        if m.get("month") == month:
+            m.update(final_action=table, final_source=url, final_status="read", final_imported=name or "a saved page")
+    if data:
+        save(kb, data)
+    return {"month": month, "table": table, "added": added}
 
 
 def backfill_final(memory: Any) -> int:

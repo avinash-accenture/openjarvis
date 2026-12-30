@@ -259,6 +259,33 @@ def timeline_cmd(question, months: int, final: bool) -> None:  # noqa: ANN001
     click.echo("\n".join(timeline_lines(" ".join(question), months=months, final=final or None)))
 
 
+@chief.command("final-action")
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--month", default="", help="Only if the page doesn't say it, e.g. 'January 2027'.")
+def final_action_cmd(path: str, month: str) -> None:
+    """Read Final Action Dates from a Visa Bulletin page you saved in Safari.
+
+    travel.state.gov turns away automated requests, so open the month's
+    bulletin in Safari, choose File > Save As (Page Source or Web Archive),
+    and pass the file here. It's read on this Mac; nothing is sent."""
+    from pathlib import Path
+
+    from shield.chief import bulletin
+    from shield.chief.kb import get_kb
+    from shield.chief.memory import get_memory
+
+    file = Path(path)
+    if file.stat().st_size > 5_000_000:
+        raise click.ClickException("That file is too large to be a bulletin page.")
+    try:
+        result = bulletin.import_final(get_memory(), get_kb(), file.read_bytes(), month, file.name)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    rows = sum(1 for r in result["table"] if bulletin.category_of(r))
+    click.echo(f"Final Action Dates for {result['month']}: {rows} employment-based categories read "
+               f"({result['added']} new or changed). Where you stand: shield chief i485")
+
+
 @chief.command("facts")
 @click.option("--changes", is_flag=True, help="Only facts a later reading of the source corrected.")
 @click.argument("subject", required=False, default="")

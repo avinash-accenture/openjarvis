@@ -104,7 +104,7 @@ def test_bulletin_history_timeline_alerts_and_answers(home, monkeypatch):
     assert sorted(set(asked) - set(uscis)) == [bulletin.dos_url("December 2026"), bulletin.dos_url("January 2027")]  # Final Action Dates
     asked.clear()
     check_bulletin(kb, get)
-    assert len(asked) == 1 + 2 + 2  # history is read once: nothing older is fetched on later runs
+    assert len(asked) == 1 + 2  # history is read once; a State Department page that refused is retried once a day
     assert any(c["subject"] == "EB-2 India" and c["month"] == "January 2027" for c in changes)
     steps = bulletin.timeline(mem, "EB-2 India", 12)
     assert [s.month for s in steps][-3:] == ["August 2026", "December 2026", "January 2027"]  # fixture history: Jan-Aug 2026
@@ -268,5 +268,30 @@ def test_final_action_dates_from_the_state_department(home, monkeypatch):
     assert len([p for p in pushes if "Final Action Dates" in p["body"]]) == 1  # once per month
     asked = []
     check_bulletin(kb, lambda url: asked.append(url) or ((200, pages[url].encode()) if url in pages else (403, b"")))
-    assert bulletin.dos_url("January 2027") not in asked and bulletin.dos_url("December 2026") in asked  # read months reused
+    assert not [u for u in asked if "travel.state.gov" in u]  # January reused; December refused today: retried tomorrow
     assert bulletin.load(kb)["months"][-1]["final_action"]["2nd"]["INDIA"] == "2013-01-01"
+    monkeypatch.setattr(bulletin, "read", lambda get, **kw: real_read(get, today=date(2026, 12, 28), **kw))
+    asked.clear()
+    check_bulletin(kb, lambda url: asked.append(url) or ((200, pages[url].encode()) if url in pages else (403, b"")))
+    assert [u for u in asked if "travel.state.gov" in u] == [bulletin.dos_url("December 2026")]
+
+    # travel.state.gov turns SHIELD away: you save the page in Safari and import it. Nothing is fetched.
+    import plistlib
+
+    december = DOS_JANUARY.replace("January 2027", "December 2026").replace("01JAN13", "01DEC12")
+    with pytest.raises(ValueError, match="Final Action Dates table for January 2027"):
+        bulletin.import_final(mem, kb, december.encode(), month="January 2027")
+    with pytest.raises(ValueError, match="doesn't look like"):
+        bulletin.import_final(mem, kb, b"<html>hello</html>")
+    archive = plistlib.dumps({"WebMainResource": {"WebResourceData": december.encode(), "WebResourceTextEncodingName": "UTF-8",
+                                                  "WebResourceURL": bulletin.dos_url("December 2026")}}, fmt=plistlib.FMT_BINARY)
+    result = bulletin.import_final(mem, kb, archive, name="Visa Bulletin.webarchive")
+    assert result["month"] == "December 2026" and result["table"]["2nd"]["INDIA"] == "2012-12-01" and result["added"]
+    dec = next(m for m in bulletin.load(kb)["months"] if m["month"] == "December 2026")
+    assert dec["final_status"] == "read" and dec["final_imported"] == "Visa Bulletin.webarchive"
+    assert next(s for s in bulletin.timeline(mem, "EB-2 India", 24, final=True) if s.month == "December 2026").cutoff == "2012-12-01"
+    monkeypatch.setattr(bulletin, "read", lambda get, **kw: real_read(get, today=date(2026, 12, 29), **kw))
+    asked.clear()
+    check_bulletin(kb, lambda url: asked.append(url) or ((200, pages[url].encode()) if url in pages else (403, b"")))
+    assert not [u for u in asked if "travel.state.gov" in u]  # imported months are kept, not asked again
+    assert "shield chief final-action" in i485.final_line(bulletin.Standing("March 2027", "Dates for Filing", "", None, "", final_status="not reachable (HTTP 403)"))

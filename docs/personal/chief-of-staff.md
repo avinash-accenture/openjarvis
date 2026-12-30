@@ -223,12 +223,30 @@ SHIELD keeps both, as separate dated facts:
 
 - in months when USCIS designates the Final Action chart, USCIS's own page
   carries it;
-- otherwise it reads the State Department's Visa Bulletin for that month on
-  travel.state.gov (the Final Action table for employment-based cases), once
-  per month; a month already read isn't asked again;
+- otherwise it tries the State Department's Visa Bulletin for that month on
+  travel.state.gov (the Final Action table for employment-based cases); a
+  month already read isn't asked again, and a page that refused is retried
+  once a day at most;
 - if that page can't be read (blocked, changed, or not posted yet), the month
-  shows "not reachable" or "unreadable" with the link: nothing is guessed;
-- history already on your Mac from Final Action months is reused, so the
+  shows "not reachable" or "unreadable" with the link: nothing is guessed.
+
+**travel.state.gov turns away automated requests** (a Cloudflare bot check
+answers HTTP 403, from a Mac as well as from a server). SHIELD doesn't
+disguise itself as a browser to get past it. Instead, once a month:
+
+1. Open the month's bulletin in Safari (the link is in `shield chief i485`).
+2. File > Save As, format **Page Source** or **Web Archive**.
+3. Import it; it's read on this Mac and nothing is sent:
+
+```
+shield chief final-action ~/Downloads/visa-bulletin-for-january-2027.html
+```
+
+The file must be that month's bulletin with the employment-based Final
+Action Dates table, or it's refused with the reason. An imported month is
+kept: the 6-hourly check won't ask the site for it again.
+
+History already on your Mac from Final Action months is reused, so the
   Final Action timeline starts with months of data on the first run.
 
 The first time the Final Action Dates allow an approval for your date, one

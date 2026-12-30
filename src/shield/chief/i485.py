@@ -124,8 +124,8 @@ def final_line(s: Any) -> str:
     """Final Action Dates for one month, in words: when an approval can happen."""
     if not s.final_cutoff:
         why = s.final_status or "not read yet"
-        return (f"Final Action Dates (when approval can happen): {why} on travel.state.gov; "
-                f"see {bulletin_mod.dos_url(s.month)}")
+        return (f"Final Action Dates (when approval can happen): {why} on travel.state.gov. Open "
+                f"{bulletin_mod.dos_url(s.month)} in Safari, File > Save As, then: shield chief final-action <saved file>")
     if s.final_cutoff == "C":
         verdict = "current: a visa number can be given, so approval can happen"
     elif s.final_cutoff == "U":

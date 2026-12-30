@@ -191,7 +191,7 @@ flowchart TB
 |---|---|---|
 | Narrow model calls for the router's misses | Planned | Faster answers for "summarise this email" without the full agent |
 | Masked cloud exit | Planned | One SHIELD route (mask, call, unmask) instead of Life IOS doing it itself |
-| Verify on the Mac: travel.state.gov answers SHIELD's Final Action Dates check | Check | From the cloud test machine the site returned a bot block (HTTP 403), so the State Department page was tested with a layout fixture; on a block the page says "not reachable" |
+| Final Action Dates for Dates-for-Filing months: import the saved bulletin once a month (`shield chief final-action`) | Your step | travel.state.gov answers SHIELD with a bot block (HTTP 403) on the Mac too; SHIELD doesn't get around it. The reader was tested with a layout fixture; the first real saved page confirms it |
 | Verify on the Mac: the Chief of Staff with qwen3.5:4b, and `nomic-embed-text` embeddings | Check | Built and tested here with placeholders; not yet run on your Mac with the real model |
 | Verify on the Mac: Visa Bulletin alerts reach the phone | Check | The push path is tested; the first real alert comes with the next bulletin |
 | External drive backup: encrypted Time Machine, `shield backup` + `--verify`, weekly reminder, optional offsite drive | Your step | When the drive arrives |
