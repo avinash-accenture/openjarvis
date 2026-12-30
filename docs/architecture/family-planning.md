@@ -1,6 +1,8 @@
 # Family planning: school breaks become trip ideas (design)
 
-*Status: design, not built yet. Code built and tested by avinash once built.*
+*Status: steps 1 and 3, and flight-price watching with booking advice, are
+built ([how to use them](../personal/planning.md)); the rest is design.
+Code built and tested by avinash.*
 
 SHIELD already knows the family's calendar: who goes to which school, the
 school's own calendar (no-school days, half days, breaks), work calendars,

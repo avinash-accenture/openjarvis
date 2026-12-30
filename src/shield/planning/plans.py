@@ -1,0 +1,150 @@
+# ruff: noqa: E501
+"""The Chief of Staff's plans: for each upcoming break, which wishlist
+places suit it, the trip dates, the flight-price advice, and a document
+check for trips abroad."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any, Callable, Dict, List, Optional
+
+from shield.planning import breaks as breaks_mod
+from shield.planning import fares, prefs
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class Idea:
+    wish: prefs.Wish
+    depart: date
+    ret: date
+    advice: Optional[fares.Advice] = None
+    link: str = ""
+    issues: List[str] = field(default_factory=list)
+
+    @property
+    def days(self) -> int:
+        return (self.ret - self.depart).days + 1
+
+
+@dataclass
+class Plan:
+    brk: breaks_mod.Break
+    ideas: List[Idea]
+    weeks_away: int
+
+
+def _store() -> Any:
+    from shield.ontology.store import get_store
+
+    return get_store()
+
+
+def _trip_issues(wish: prefs.Wish, depart: date, ret: date, today: date) -> List[str]:
+    if not wish.abroad:
+        return []
+    try:
+        from shield.records.rules import trip_check
+        from shield.records.store import exists, get_records
+
+        if not exists():
+            return ["Trip abroad: add passports and visas to records for a document check (shield records add)."]
+        return [f"{i.whose}: {i.text}" for i in trip_check(get_records(), depart, ret, wish.country, today=today)
+                if i.level in ("blocker", "warning")]
+    except Exception:  # noqa: BLE001 - the plan is still useful without it
+        logger.debug("trip check failed", exc_info=True)
+        return []
+
+
+def build(today: Optional[date] = None, store: Any = None, about_text: Optional[str] = None,
+          fare_store: Optional[fares.FareStore] = None, horizon: int = 400, events: Optional[List[Any]] = None) -> Dict[str, Any]:
+    """Everything the planner knows: breaks, ideas per break, preferences."""
+    today = today or date.today()
+    store = store if store is not None else _store()
+    fare_store = fare_store or fares.FareStore()
+    wishes = prefs.wishes(about_text)
+    origins = prefs.home_airports(store)
+    found = breaks_mod.find(store, today, horizon=horizon, events=events)
+    watch_by = {(w.brk.key, w.wish.place): w for w in fares.watches(found, wishes, origins)}
+    plans = []
+    for brk in found:
+        ideas = []
+        for wish in [w for w in wishes if w.suits(brk.kind, brk.days)]:
+            watch = watch_by.get((brk.key, wish.place))
+            depart, ret = fares.trip_dates(brk, wish)
+            idea = Idea(wish, depart, ret, issues=_trip_issues(wish, depart, ret, today))
+            if watch is not None:
+                idea.advice = fares.advise(watch, fare_store.history(watch.id), today)
+                idea.link = fares._search_link(watch)
+            ideas.append(idea)
+        plans.append(Plan(brk, ideas, max(0, (brk.start - today).days // 7)))
+    return {"today": today, "plans": plans, "wishes": wishes, "airports": origins, "airlines": prefs.airlines(store),
+            "travellers": prefs.travellers(store, today), "children": [c.name for c in breaks_mod.school_children(store)],
+            "key": bool(fares.get_key()), "budget": fare_store.budget(), "used": fare_store.used_this_month(today)}
+
+
+def lines(data: Dict[str, Any], limit: int = 0) -> List[str]:
+    """The plans, in words (for `shield plan` and Sam)."""
+    out: List[str] = []
+    if not data["children"]:
+        return ["No school calendar found: on the school in about-me, add calendar = \"<its name in the Calendar app>\"."]
+    plans = data["plans"][:limit] if limit else data["plans"]
+    if not plans:
+        return ["No breaks of 3 days or more found on the school calendar in the next 13 months."]
+    for plan in plans:
+        brk = plan.brk
+        away = "now" if brk.start <= data["today"] else (f"in {plan.weeks_away} weeks" if plan.weeks_away else "this week")
+        out.append(f"{brk.text()}, {away}.")
+        if not plan.ideas:
+            out.append("  No wishlist place suits this break yet (shield plan wish add ...).")
+        for idea in plan.ideas:
+            how = f"fly {'/'.join(data['airports']) or '?'} to {'/'.join(idea.wish.airports)}" if idea.wish.flies else "drive"
+            out.append(f"  {idea.wish.place}: {idea.days} days, {fares._on(idea.depart)} to {fares._on(idea.ret)}, {how}.")
+            if idea.advice:
+                out.append(f"    {idea.advice.headline}")
+                out.extend(f"    {d}." for d in idea.advice.details)
+                out.append(f"    {idea.advice.window}.")
+            elif idea.wish.flies and not data["airports"]:
+                out.append("    Add your home airport to check prices: shield plan airports EWR")
+            out.extend(f"    Documents: {i}" for i in idea.issues)
+    return out
+
+
+def tick(today: Optional[date] = None, get: Optional[fares.Fetcher] = None, push: Optional[Callable[[str, str, str], None]] = None) -> int:
+    """From SHIELD's background loop: check due prices (within budget), notify once per good price."""
+    today = today or date.today()
+    fare_store = fares.FareStore()
+    if not fares.get_key() or not fares.tick_due(fare_store):
+        return 0
+    store = _store()
+    found = breaks_mod.find(store, today)
+    watch_list = fares.watches(found, prefs.wishes(), prefs.home_airports(store))
+    fares.check(watch_list, prefs.travellers(store, today), prefs.airlines(store), fare_store, today)
+    push = push or _push
+    sent = 0
+    for watch, advice in fares.alerts(watch_list, fare_store, today):
+        title = "Flight price for a school break" if advice.status == "good" else "Time to book for a school break"
+        push(title, "A trip you're watching has news. Open SHIELD to see it.", f"fare:{watch.id}")
+        sent += 1
+    return sent
+
+
+def _push(title: str, body: str, tag: str) -> None:
+    try:
+        from shield.push import devices
+        from shield.push.notify import send_all
+
+        if devices.devices():
+            send_all({"title": title, "body": body, "url": "/", "tag": tag}, topic="reminders", urgency="normal")
+    except Exception:  # noqa: BLE001
+        logger.debug("plan push failed", exc_info=True)
+
+
+def next_break_answer(today: Optional[date] = None) -> str:
+    data = build(today)
+    return " ".join(lines(data, limit=1))
+
+

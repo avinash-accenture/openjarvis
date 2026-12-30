@@ -1,0 +1,47 @@
+# When to book flights for each kind of school break.
+#
+# These are SHIELD's rules of thumb, not official figures: holiday-week
+# fares tend to rise as the dates get close, and peak weeks (Thanksgiving,
+# Christmas, summer) sell out earlier. Edit them to taste.
+#
+#   watch_from  days before departure that SHIELD starts checking prices
+#   book_from   days before departure the suggested booking window opens
+#   book_by     days before departure it closes: after this, book soon
+#
+# Your own price history wins over these: a price below the typical range,
+# or the lowest SHIELD has seen, is called out whenever it happens.
+
+[thanksgiving]
+watch_from = 150
+book_from = 90
+book_by = 45
+
+[winter]
+watch_from = 180
+book_from = 120
+book_by = 60
+
+[february]
+watch_from = 120
+book_from = 75
+book_by = 30
+
+[spring]
+watch_from = 150
+book_from = 90
+book_by = 30
+
+[summer]
+watch_from = 200
+book_from = 120
+book_by = 45
+
+["long weekend"]
+watch_from = 90
+book_from = 60
+book_by = 21
+
+[break]
+watch_from = 120
+book_from = 75
+book_by = 30

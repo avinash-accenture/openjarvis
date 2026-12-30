@@ -1,0 +1,143 @@
+# Planning trips around school breaks
+
+*Code built and tested by avinash.*
+
+SHIELD reads the school calendar you already have in the Calendar app,
+finds every break of three days or more, matches places on your travel
+wishlist to each break, and (with a flight-price key) watches fares and
+tells you when it's a good time to book: Spring break, Summer break,
+Thanksgiving, Christmas and every long weekend.
+
+Everything is kept on your Mac, in your about-me file and
+`~/.shield/planning/`. See [Privacy](#privacy) for the one thing that
+leaves it.
+
+## 1. Your airports and airlines
+
+```
+shield plan airports EWR JFK          # preferred first
+shield plan airlines United JetBlue
+```
+
+These are saved on you in about-me (`home_airport`, `preferred_airline`);
+you can also edit them there. Who travels is read from about-me as well:
+you, your partner and your children, counted as adults, children (2 to 11)
+and infants by their birthdays.
+
+## 2. The wishlist
+
+```
+shield plan wish add "Orlando" --airport MCO --days 4-7 --season spring --season winter
+shield plan wish add "Lake cabin" --days 3-4 --season "long weekend"    # no airport: a drive
+shield plan wish add "Cancun" --airport CUN --country Mexico --days 5-7 --season spring
+shield plan wish                      # the list
+shield plan wish remove "Lake cabin"
+```
+
+Each place is a `[[wish]]` entry in about-me:
+
+```toml
+[[wish]]
+place = "Orlando"
+airport = "MCO"
+days = "4-7"
+season = ["spring", "winter"]   # thanksgiving, winter, february, spring, summer, long weekend, any
+notes = "Theme parks"
+```
+
+## 3. Breaks from the school calendar
+
+The school entry in about-me names its calendar (`calendar = "..."`, the
+same setting the bus reminders use). Then:
+
+```
+shield plan breaks
+```
+
+- A break is the days off for every school child joined to the weekends
+  around them: a Monday holiday is a 3-day weekend, spring break with both
+  weekends is 9 or 10 days.
+- Summer is from the day after "Last Day of School" to the day before the
+  next "First Day of School".
+- Half days don't count; other calendars' holidays don't count (only the
+  school's own calendar and your `[[special_day]]` entries).
+
+## 4. The plan for each break
+
+```
+shield plan
+```
+
+For each break: which wishlist places suit it (season and length), the
+trip dates (the longest the place wants that fits the break, from its
+first day), how you'd get there, the flight-price advice, and for a trip
+abroad, a check of everyone's documents from records (for example, a
+pending I-485 without advance parole).
+
+## 5. Flight prices and when to book
+
+Prices are off until you add a key from [SerpApi](https://serpapi.com)
+(its Google Flights search; the free plan has a monthly search allowance):
+
+```
+shield plan key            # typed, not shown; kept in the macOS Keychain
+shield plan check --dry-run   # exactly what would be sent, nothing sent
+shield plan check          # check what's due now
+shield plan budget 100     # most searches a month
+```
+
+Then SHIELD checks in the background, never above the monthly budget:
+
+| When | How often |
+|---|---|
+| From the break's watch start until the booking window | weekly |
+| In the booking window | every 3 days |
+| After the window closes, until departure | daily |
+
+Each answer is kept as a dated observation: the cheapest round trip for
+everyone, its airline and stops, the cheapest on your preferred airlines,
+and Google's price insight (low, typical, high, with the typical range).
+
+**Advice for each trip:**
+
+- **Good time to book**: below the typical range, rated low, or the lowest
+  SHIELD has seen.
+- **Early**: before the booking window; SHIELD keeps watching.
+- **Typical** or **High**: keep watching, book by the window's end.
+- **Book soon**: the window has closed and prices for school-break dates
+  usually rise from here.
+
+**Booking windows** (SHIELD's rules of thumb, not official figures; copy
+`src/shield/planning/booking.toml` to `~/.shield/planning/booking.toml` to
+change them):
+
+| Break | Start watching | Book between |
+|---|---|---|
+| Thanksgiving | 150 days before | 90 and 45 days before |
+| Christmas / winter | 180 days | 120 and 60 days |
+| February | 120 days | 75 and 30 days |
+| Spring | 150 days | 90 and 30 days |
+| Summer | 200 days | 120 and 45 days |
+| Long weekend | 90 days | 60 and 21 days |
+
+You get one notification when a watched trip becomes a good price or
+reaches "book soon", and again only if the price drops another 5%. The
+notification says only that a watched trip has news.
+
+## Privacy
+
+- Breaks, the wishlist, travellers, document checks, price history and
+  advice: all on the Mac.
+- With a key, each price check sends to serpapi.com, through SHIELD's
+  network gate (logged in `shield egress log`): the airport codes, the two
+  dates, the number of adults, children and infants, and the key. No names,
+  no school, no notes. `shield plan check --dry-run` shows each request.
+- Nothing is booked. The plan shows a Google Flights link you open
+  yourself.
+
+## Not built yet
+
+Sam answering "when is the next break?" and "any flight deals for spring
+break?", a Plans page in the app, the morning briefing line, approved
+actions (hold dates, booking reminder, packing list), and days off needed
+from work calendars. See [the design](../architecture/family-planning.md).

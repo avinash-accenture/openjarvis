@@ -145,7 +145,14 @@ def _load(store: OntologyStore, data: Dict[str, Any], result: ImportResult, loc:
         for i, entry in enumerate(data.get(type_, []) or [], 1):
             if isinstance(entry, dict):
                 add(type_, entry, f"[[{type_}]] #{i}", spot=(type_, i))
-    unknown = set(data) - set(vocab.types) - {"me", "fact", "responsibility", "special_day"}
+    unknown = set(data) - set(vocab.types) - {"me", "fact", "responsibility", "special_day", "wish"}
+    from shield.planning.prefs import (
+        check_wish,  # the travel wishlist is read by shield.planning
+    )
+
+    for i, entry in enumerate(data.get("wish", []) or [], 1):
+        for problem in check_wish(entry) if isinstance(entry, dict) else ["should be a [[wish]] entry"]:
+            result.errors.append(f"[[wish]] #{i}: {problem}")
     for key in sorted(unknown):
         result.errors.append(f"[{key}]: not a type in the vocabulary ({', '.join(sorted(vocab.types))}).")
 

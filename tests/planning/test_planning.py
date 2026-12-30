@@ -1,0 +1,248 @@
+# ruff: noqa: E501
+"""Family planning: breaks from the school calendar, the wishlist, flight-price
+watches and booking advice. Placeholder family and made-up prices."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+
+from shield.ontology import school_days
+from shield.ontology.importer import import_file
+from shield.ontology.store import OntologyStore
+from shield.planning import breaks, fares, plans, prefs
+
+TODAY = date(2027, 1, 4)  # a Monday
+SCHOOL = "Lincoln Elementary"
+
+ABOUT = f'''
+[me]
+name = "Alex Example"
+home_airport = ["EWR", "JFK"]
+preferred_airline = ["United"]
+
+[[person]]
+name = "Jordan Example"
+relation = "spouse_of me"
+
+[[person]]
+name = "Maya"
+relation = "child_of me, child_of Jordan Example"
+birthday = "2018-09-21"
+
+[[school]]
+name = "{SCHOOL}"
+relation = "Maya attends this"
+calendar = "{SCHOOL}"
+
+[[wish]]
+place = "Orlando"
+airport = "MCO"
+days = "4-7"
+season = ["spring", "winter"]
+
+[[wish]]
+place = "Lake cabin"
+days = "3-4"
+season = ["long weekend", "summer"]
+
+[[wish]]
+place = "Cancun"
+airport = "CUN"
+country = "Mexico"
+days = "5-7"
+season = "spring"
+'''
+
+
+def _event(title: str, start: str, end: str = "", calendar: str = SCHOOL) -> SimpleNamespace:
+    return SimpleNamespace(title=title, doc_id=f"{calendar}:{title}:{start}",
+                           metadata={"start": start, "end": end or start, "all_day": True, "calendar": calendar})
+
+
+EVENTS = [
+    _event("MLK Day - No School", "2027-01-18", "2027-01-19"),
+    _event("Half Day", "2027-02-03", "2027-02-04"),
+    _event("Presidents' Day", "2027-02-15", "2027-02-16", calendar="US Holidays"),  # not the school's calendar
+    _event("Spring Break", "2027-04-12", "2027-04-17"),
+    _event("Last Day of School", "2027-06-18", "2027-06-19"),
+    _event("First Day of School", "2027-09-08", "2027-09-09"),
+    _event("Thanksgiving Recess", "2027-11-25", "2027-11-27"),
+    _event("Winter Break", "2027-12-24", "2028-01-01"),
+]
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    path = tmp_path / "about-me.toml"
+    path.write_text(ABOUT)
+    store = OntologyStore(tmp_path / "ontology.db")
+    result = import_file(path, store)
+    assert not result.errors, result.errors
+    monkeypatch.setattr(school_days, "_read_calendar", lambda s, e: EVENTS)
+    school_days.clear_cache()
+    monkeypatch.setenv("SHIELD_PLANNING_DIR", str(tmp_path / "planning"))
+    monkeypatch.setenv("SHIELD_RECORDS_DIR", str(tmp_path / "records"))
+    monkeypatch.delenv("SHIELD_FLIGHT_KEY", raising=False)
+    monkeypatch.setattr(fares.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1, stdout=""))
+    return SimpleNamespace(store=store, path=path, fares=fares.FareStore())
+
+
+def test_breaks_from_the_school_calendar(env) -> None:
+    found = breaks.find(env.store, TODAY, events=EVENTS)
+    got = [(b.kind, b.start.isoformat(), b.days) for b in found]
+    assert got == [
+        ("long weekend", "2027-01-16", 3),   # Sat-Mon holiday; the half day and another calendar's holiday don't count
+        ("spring", "2027-04-10", 9),         # joined to both weekends
+        ("summer", "2027-06-19", 81),        # last day of school to the first day
+        ("thanksgiving", "2027-11-25", 4),
+        ("winter", "2027-12-24", 10),
+    ]
+    assert found[1].name == "Spring Break" and "Sat Apr 10 to Sun Apr 18 (9 days)" in found[1].text()
+
+
+def test_preferences_and_travellers(env) -> None:
+    assert prefs.home_airports(env.store) == ["EWR", "JFK"] and prefs.airlines(env.store) == ["United"]
+    t = prefs.travellers(env.store, TODAY)
+    assert (t.adults, t.children, t.infants) == (2, 1, 0) and t.text() == "2 adults, 1 child"
+    w = prefs.wishes(ABOUT)
+    assert [x.place for x in w] == ["Orlando", "Lake cabin", "Cancun"]
+    assert w[0].min_days == 4 and w[0].max_days == 7 and w[2].abroad and not w[1].flies
+    assert w[0].line > 0
+
+
+def test_about_me_edits_and_checks(env, tmp_path) -> None:
+    text = prefs.set_me_key(ABOUT, "home_airport", ["LGA"])
+    assert 'home_airport = ["LGA"]' in text and text.count("home_airport") == 1
+    assert "home_airport" not in prefs.set_me_key(text, "home_airport", [])
+    text = prefs.add_wish(ABOUT, {"place": "Denver", "airport": ["DEN"], "days": "5", "season": ["summer"], "notes": ""})
+    assert prefs.wishes(text)[-1].place == "Denver" and prefs.wishes(text)[-1].min_days == 5
+    with pytest.raises(ValueError, match="already"):
+        prefs.add_wish(text, {"place": "denver"})
+    with pytest.raises(ValueError, match="3-letter"):
+        prefs.add_wish(ABOUT, {"place": "Somewhere", "airport": ["Orlando"]})
+    text = prefs.remove_wish(text, "Lake cabin")
+    assert [w.place for w in prefs.wishes(text)] == ["Orlando", "Cancun", "Denver"]
+    with pytest.raises(ValueError, match="isn't on"):
+        prefs.remove_wish(text, "Paris")
+    bad = tmp_path / "bad.toml"
+    bad.write_text(ABOUT + '\n[[wish]]\nplace = "X"\nairport = "Orlando"\nseason = "autumn"\n')
+    errors = import_file(bad, OntologyStore(tmp_path / "o2.db")).errors
+    assert any("3-letter" in e for e in errors) and any("season 'autumn'" in e for e in errors)
+
+
+PAGE = {  # the shape of the service's answer, with made-up prices
+    "best_flights": [
+        {"flights": [{"airline": "Spirit", "departure_airport": {"id": "EWR"}}], "price": 612, "total_duration": 160},
+        {"flights": [{"airline": "United", "departure_airport": {"id": "EWR"}}], "price": 689, "total_duration": 155},
+    ],
+    "other_flights": [
+        {"flights": [{"airline": "Delta"}, {"airline": "Delta"}], "price": 655},
+        {"flights": [{"airline": "JetBlue"}], "price": None},
+    ],
+    "price_insights": {"lowest_price": 612, "price_level": "typical", "typical_price_range": [580, 820]},
+}
+
+
+def _answer(price: int, level: str) -> bytes:
+    page = json.loads(json.dumps(PAGE))
+    page["best_flights"][0]["price"] = price
+    page["price_insights"]["price_level"] = level
+    return json.dumps(page).encode()
+
+
+def test_watches_requests_and_parsing(env) -> None:
+    found = breaks.find(env.store, TODAY, events=EVENTS)
+    watch_list = fares.watches(found, prefs.wishes(ABOUT), ["EWR", "JFK"])
+    assert [(w.brk.kind, w.wish.place, w.depart.isoformat(), w.ret.isoformat()) for w in watch_list] == [
+        ("spring", "Orlando", "2027-04-10", "2027-04-16"), ("spring", "Cancun", "2027-04-10", "2027-04-16"),
+        ("winter", "Orlando", "2027-12-24", "2027-12-30")]  # the lake cabin is a drive: no prices
+    assert fares.watches(found, prefs.wishes(ABOUT), []) == []  # no home airport, nothing to price
+    url = fares.request_url(watch_list[0], prefs.travellers(env.store, TODAY), key="secret-key-123")
+    assert "departure_id=EWR%2CJFK" in url and "arrival_id=MCO" in url and "outbound_date=2027-04-10" in url
+    assert "return_date=2027-04-16" in url and "adults=2" in url and "children=1" in url and "api_key=secret" in url
+    assert "secret" not in fares.shown_url(url) and "Maya" not in url and "Example" not in url
+    o = fares.parse(_answer(612, "typical"), watch_list[0], ["United"], "2027-01-04T09:00:00")
+    assert (o.price, o.airline, o.stops, o.level, o.typical_low, o.typical_high) == (612, "Spirit", 0, "typical", 580, 820)
+    assert (o.preferred_price, o.preferred_airline) == (689, "United")
+    assert fares.parse(b'{"error": "Invalid API key."}', watch_list[0], [], "t").error == "Invalid API key."
+    assert fares.parse(b"<html>", watch_list[0], [], "t").error == "the answer wasn't JSON"
+    # only spring is within its watch window today; winter starts being watched in late June
+    assert [w.brk.kind for w in fares.due(watch_list, env.fares, TODAY)] == ["spring", "spring"]
+
+
+def test_checks_budget_advice_and_alerts(env, monkeypatch) -> None:
+    from datetime import datetime
+
+    found = breaks.find(env.store, TODAY, events=EVENTS)
+    watch_list = fares.watches(found, prefs.wishes(ABOUT), ["EWR", "JFK"])
+    t = prefs.travellers(env.store, TODAY)
+    sent = []
+
+    def get(url: str):
+        sent.append(url)
+        return 200, _answer(612, "typical")
+
+    assert fares.check(watch_list, t, ["United"], env.fares, TODAY, get=get, key="") == [] and not sent  # no key, nothing sent
+    env.fares.set_meta("budget", "1")
+    done = fares.check(watch_list, t, ["United"], env.fares, TODAY, get=get, key="k" * 32)
+    assert len(done) == 1 and len(sent) == 1  # the budget holds
+    env.fares.set_meta("budget", "100")
+    fares.check(watch_list, t, ["United"], env.fares, TODAY, get=get, key="k" * 32)
+    assert len(sent) == 2  # the other spring watch; the first was checked today
+    fares.check(watch_list, t, ["United"], env.fares, TODAY, get=get, key="k" * 32)
+    assert len(sent) == 2  # weekly while it's early
+
+    orlando = watch_list[0]
+    advice = fares.advise(orlando, env.fares.history(orlando.id), TODAY)
+    assert advice.status == "early" and "$612" in advice.headline
+    assert "Best time to book (rule of thumb for spring): Jan 10 to Mar 11" == advice.window
+    assert "$689 on United (your preferred airline)" in advice.details and "Typical for these dates: $580 to $820" in advice.details
+    assert fares.alerts(watch_list, env.fares, TODAY) == []
+
+    def observe(day: date, price: int, level: str) -> fares.Advice:
+        env.fares.add(fares.parse(_answer(price, level), orlando, ["United"], datetime.combine(day, datetime.min.time()).isoformat()))
+        return fares.advise(orlando, env.fares.history(orlando.id), day)
+
+    assert observe(date(2027, 2, 20), 900, "high").status == "high"
+    good = observe(date(2027, 2, 22), 560, "low")
+    assert good.status == "good" and "below the typical range" in good.headline
+    assert [w.wish.place for w, _ in fares.alerts(watch_list, env.fares, date(2027, 2, 22))] == ["Orlando"]
+    assert fares.alerts(watch_list, env.fares, date(2027, 2, 23)) == []  # said once
+    observe(date(2027, 2, 24), 520, "low")
+    assert len(fares.alerts(watch_list, env.fares, date(2027, 2, 24))) == 1  # a further 5% drop is news
+    assert observe(date(2027, 3, 25), 640, "typical").status == "book now"
+
+
+def test_plan_in_words_and_background_tick(env, monkeypatch) -> None:
+    monkeypatch.setenv("SHIELD_FLIGHT_KEY", "k" * 32)
+    data = plans.build(TODAY, store=env.store, about_text=ABOUT, fare_store=env.fares, events=EVENTS)
+    text = "\n".join(plans.lines(data))
+    assert "Spring Break: Sat Apr 10 to Sun Apr 18 (9 days), in 13 weeks." in text
+    assert "Orlando: 7 days, Apr 10 to Apr 16, fly EWR/JFK to MCO." in text
+    assert "Lake cabin: 3 days, Jan 16 to Jan 18, drive." in text
+    assert "Prices will be checked at the next check." in text and "Prices will be checked from Jun 27." in text
+    assert "Documents: Trip abroad: add passports and visas to records" in text  # Cancun is abroad
+    assert data["key"] and data["travellers"].text() == "2 adults, 1 child"
+
+    monkeypatch.setattr(plans, "_store", lambda: env.store)
+    real_wishes = prefs.wishes
+    monkeypatch.setattr(plans.prefs, "wishes", lambda text=None: real_wishes(ABOUT))
+    real_find = breaks.find
+    monkeypatch.setattr(plans.breaks_mod, "find", lambda store, today, **kw: real_find(store, today, events=EVENTS))
+    pushes = []
+    calls = []
+    monkeypatch.setattr(fares, "fetch", lambda url: calls.append(url) or (200, _answer(540, "low")))
+    assert plans.tick(TODAY, push=lambda *a: pushes.append(a)) == 2 and len(calls) == 2
+    assert pushes[0][0] == "Flight price for a school break" and "Orlando" not in pushes[0][1]  # nothing on the lock screen
+    assert plans.tick(TODAY, push=lambda *a: pushes.append(a)) == 0  # every 6 hours at most
+
+
+def test_flight_prices_host_is_named_in_the_gate() -> None:
+    from shield.security import egress
+
+    d = egress.decide("serpapi.com")
+    assert d.allowed and d.destination == "flight prices"

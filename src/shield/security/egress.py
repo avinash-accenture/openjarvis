@@ -73,6 +73,11 @@ DESTINATIONS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
             "travel.state.gov",
         ),
     ),
+    "flight prices": (
+        "Prices for trips you watch (shield plan): airport codes, dates and the number "
+        "of travellers are sent, no names; only after you add a key",
+        ("serpapi.com",),
+    ),
     "notifications": (
         "iPhone and browser notifications, encrypted end to end",
         (

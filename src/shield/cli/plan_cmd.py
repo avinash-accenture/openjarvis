@@ -1,0 +1,195 @@
+# ruff: noqa: E501
+"""``shield plan``: school breaks, your travel wishlist, flight-price watches."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Tuple
+
+import click
+
+
+def _edit_about(change) -> None:  # noqa: ANN001
+    from shield.ontology import aboutfile
+
+    text = aboutfile.read()
+    try:
+        new = change(text)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    aboutfile.write(new)
+    try:
+        from shield.ontology.importer import import_file
+
+        result = import_file()
+        if result.errors:
+            click.echo("Saved, but about-me has problems: " + "; ".join(result.errors[:3]), err=True)
+    except Exception:  # noqa: BLE001 - the running server picks the save up anyway
+        pass
+
+
+@click.group(invoke_without_command=True)
+@click.pass_context
+def plan(ctx: click.Context) -> None:
+    """Upcoming school breaks, trip ideas from your wishlist, and when to book."""
+    if ctx.invoked_subcommand is None:
+        from shield.planning.plans import build, lines
+
+        data = build()
+        t = data["travellers"]
+        click.echo(f"Flying from {', '.join(data['airports']) or '(no home airport: shield plan airports EWR)'}"
+                   f"; airlines: {', '.join(data['airlines']) or 'any'}; travellers: {t.text()}.")
+        if not data["key"]:
+            click.echo("Flight prices: off (no key). Add one with: shield plan key")
+        else:
+            click.echo(f"Flight prices: on; {data['used']} of {data['budget']} searches used this month.")
+        click.echo("")
+        for line in lines(data):
+            click.echo(line)
+
+
+@plan.command("breaks")
+def breaks_cmd() -> None:
+    """School breaks of 3 days or more, from the school calendar."""
+    from shield.ontology.store import get_store
+    from shield.planning import breaks
+
+    store = get_store()
+    found = breaks.find(store)
+    if not breaks.school_children(store):
+        raise click.ClickException('No school calendar: on the school in about-me, add calendar = "<its name in the Calendar app>".')
+    for b in found:
+        click.echo(f"{b.text()} [{b.kind}]")
+    if not found:
+        click.echo("No breaks of 3 days or more in the next 13 months.")
+
+
+@plan.command("airports")
+@click.argument("codes", nargs=-1)
+def airports_cmd(codes: Tuple[str, ...]) -> None:
+    """Your home airports, preferred first: shield plan airports EWR JFK (none: clear)."""
+    import re
+
+    from shield.planning.prefs import set_me_key
+
+    values = [c.strip().upper() for c in codes]
+    bad = [c for c in values if not re.match(r"^[A-Z]{3}$", c)]
+    if bad:
+        raise click.ClickException(f"Use 3-letter airport codes (like EWR): {', '.join(bad)}")
+    _edit_about(lambda text: set_me_key(text, "home_airport", values))
+    click.echo(f"Home airports: {', '.join(values) or 'cleared'} (saved in about-me).")
+
+
+@plan.command("airlines")
+@click.argument("names", nargs=-1)
+def airlines_cmd(names: Tuple[str, ...]) -> None:
+    """Airlines you prefer: shield plan airlines United JetBlue (none: clear)."""
+    from shield.planning.prefs import set_me_key
+
+    values = [n.strip() for n in names if n.strip()]
+    _edit_about(lambda text: set_me_key(text, "preferred_airline", values))
+    click.echo(f"Preferred airlines: {', '.join(values) or 'cleared'} (saved in about-me).")
+
+
+@plan.group("wish", invoke_without_command=True)
+@click.pass_context
+def wish(ctx: click.Context) -> None:
+    """Your travel wishlist (shown when run alone)."""
+    if ctx.invoked_subcommand is None:
+        from shield.planning.prefs import wishes
+
+        items = wishes()
+        if not items:
+            click.echo('Your wishlist is empty: shield plan wish add "Orlando" --airport MCO --days 4-7 --season spring')
+        for w in items:
+            where = f"fly to {'/'.join(w.airports)}" if w.flies else "drive"
+            seasons = ", ".join(w.seasons) or "any break"
+            length = f"{w.min_days}" if w.min_days == w.max_days else f"{w.min_days}-{w.max_days}"
+            click.echo(f"{w.place}: {length} days, {where}, {seasons}"
+                       + (f", {w.country}" if w.abroad else "") + (f". {w.notes}" if w.notes else ""))
+
+
+@wish.command("add")
+@click.argument("place")
+@click.option("--airport", multiple=True, help="Airport code(s) there, e.g. MCO. Leave out for a drive.")
+@click.option("--days", default="", help='Trip length that suits it: "4-7" or "5".')
+@click.option("--season", multiple=True, help="thanksgiving, winter, february, spring, summer, long weekend, any.")
+@click.option("--country", default="", help="Leave out for the US.")
+@click.option("--notes", default="")
+def wish_add(place: str, airport: Tuple[str, ...], days: str, season: Tuple[str, ...], country: str, notes: str) -> None:
+    """Add a place: shield plan wish add "Orlando" --airport MCO --days 4-7 --season spring."""
+    from shield.planning.prefs import add_wish
+
+    entry = {"place": place.strip(), "airport": [a.upper() for a in airport], "days": days, "season": list(season),
+             "country": country, "notes": notes}
+    _edit_about(lambda text: add_wish(text, entry))
+    click.echo(f"Added {place} to your wishlist (in about-me).")
+
+
+@wish.command("remove")
+@click.argument("place")
+def wish_remove(place: str) -> None:
+    """Remove a place from the wishlist."""
+    from shield.planning.prefs import remove_wish
+
+    _edit_about(lambda text: remove_wish(text, place))
+    click.echo(f"Removed {place}.")
+
+
+@plan.command("key")
+@click.option("--remove", is_flag=True, help="Remove the key: flight prices stop.")
+def key_cmd(remove: bool) -> None:
+    """Add your flight-price key (SerpApi). Typed, not shown; kept in the Keychain."""
+    from shield.planning import fares
+
+    if remove:
+        fares.remove_key()
+        click.echo("Flight-price key removed: no more price checks.")
+        return
+    key = click.prompt("SerpApi key (from serpapi.com, Account, API key)", hide_input=True).strip()
+    if len(key) < 20:
+        raise click.ClickException("That doesn't look like a key.")
+    click.echo(f"Saved in {fares.set_key(key)}. Prices are checked in the background; try now: shield plan check --dry-run")
+
+
+@plan.command("budget")
+@click.argument("searches", type=int, required=False)
+def budget_cmd(searches: int) -> None:
+    """Most flight searches a month (default 100)."""
+    from shield.planning import fares
+
+    store = fares.FareStore()
+    if searches is not None:
+        if searches < 0:
+            raise click.ClickException("Use 0 or more.")
+        store.set_meta("budget", str(searches))
+    click.echo(f"Budget: {store.budget()} searches a month; {store.used_this_month(date.today())} used this month.")
+
+
+@plan.command("check")
+@click.option("--dry-run", is_flag=True, help="Show what would be sent, and send nothing.")
+def check_cmd(dry_run: bool) -> None:
+    """Check due flight prices now (within the budget)."""
+    from shield.ontology.store import get_store
+    from shield.planning import breaks, fares, prefs
+
+    store, today = get_store(), date.today()
+    fare_store = fares.FareStore()
+    found = breaks.find(store, today)
+    watch_list = fares.watches(found, prefs.wishes(), prefs.home_airports(store))
+    travellers = prefs.travellers(store, today)
+    due = fares.due(watch_list, fare_store, today)
+    if not watch_list:
+        click.echo("Nothing to watch: needs a home airport, a wishlist place with an airport, and a break it suits.")
+        return
+    if dry_run or not fares.get_key():
+        if not fares.get_key():
+            click.echo("No key yet (shield plan key): this is what would be sent.")
+        for w in due:
+            click.echo(fares.shown_url(fares.request_url(w, travellers)))
+        click.echo(f"{len(due)} of {len(watch_list)} watches due; nothing sent.")
+        return
+    for watch, obs in fares.check(watch_list, travellers, prefs.airlines(store), fare_store, today):
+        result = obs.error or f"${obs.price:,} on {obs.airline}"
+        click.echo(f"{watch.wish.place}, {watch.brk.name}: {result}")
+    click.echo("See the advice: shield plan")

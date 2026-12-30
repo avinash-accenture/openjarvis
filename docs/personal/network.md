@@ -18,6 +18,7 @@ On the internet, only these:
 | Destination | Why | What is sent |
 |---|---|---|
 | Open-Meteo | Weather | A town name, or its coordinates; never the event |
+| SerpApi (Google Flights search) | Flight prices for trips you watch (`shield plan`), only after you add a key | Airport codes, two dates, the number of adults, children and infants; no names |
 | Apple / Google / Mozilla / Microsoft push services | Notifications | Encrypted end to end; the service sees only size and timing |
 
 Nothing else, including any cloud AI service. (Models run in Ollama on this

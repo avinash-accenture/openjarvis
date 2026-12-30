@@ -32,6 +32,9 @@ role = ["Job title at Example Corp", "Primary contact for school", "Decision mak
 birthday = "1988-03-14"
 work_hours = { time = "09:00", days = "Mon-Fri", value = "9 to 6, hybrid" }
 phone = "555-0101"
+# Travel: the airports you fly from (preferred first) and airlines you like.
+home_airport = ["EWR", "JFK"]
+preferred_airline = ["United", "JetBlue"]
 
 [[person]]
 name = "Partner Name"
@@ -302,3 +305,24 @@ time = "19:00"
 # to = "2027-04-09"
 # name = "Spring break"
 # no_school = true
+
+
+# ============================================================================
+# 5. TRAVEL WISHLIST: places to go during school breaks
+# ============================================================================
+# The Chief of Staff matches these to breaks on the school calendar and, with
+# a flight-price key (shield plan key), watches prices and says when to book.
+# airport = 3-letter code(s), or leave out for a drive. days = trip length.
+# season = thanksgiving, winter, february, spring, summer, long weekend, any.
+
+[[wish]]
+place = "Orlando"
+airport = "MCO"
+days = "4-7"
+season = ["spring", "winter"]
+notes = "Theme parks"
+
+[[wish]]
+place = "Lake cabin"
+days = "3-4"
+season = ["long weekend", "summer"]

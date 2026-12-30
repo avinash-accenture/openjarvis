@@ -258,6 +258,12 @@ class ReminderService:
                 bulletin_tick()  # the Visa Bulletin every 6 hours, when an I-140 is on file (own thread)
             except Exception:  # noqa: BLE001
                 logger.exception("Visa Bulletin check failed")
+            try:
+                from shield.planning.plans import tick as plan_tick
+
+                plan_tick()  # flight prices for school breaks, within the monthly budget (only with a key)
+            except Exception:  # noqa: BLE001
+                logger.exception("Flight price check failed")
             if tidied != date.today():  # once a day: old special days Sam added
                 tidied = date.today()
                 try:
