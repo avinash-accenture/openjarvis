@@ -368,7 +368,8 @@ def _norm_title(title: str) -> str:
 
 
 def possible_duplicates(events: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Same title on the same day more than once. Reported, never merged."""
+    """Same title on the same day at different times. Reported, not merged
+    (copies at the same time were already merged: shield.tools.calendar_merge)."""
     groups: Dict[tuple, List[Dict[str, Any]]] = {}
     for event in events:
         day = _event_day(event)

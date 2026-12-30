@@ -837,7 +837,10 @@ def _briefing_payload(
         if doc.doc_id in summaries:
             entry["summary"] = summaries[doc.doc_id]
         entries.append(entry)
-    events = [_event_entry(doc) for doc in calendar_docs if not is_special_event(doc)]
+    from shield.tools.calendar_merge import merge_same
+
+    events = [_event_entry(doc) for doc in merge_same(calendar_docs) if not is_special_event(doc)]
+    special_events = merge_same(special_events)
     if weather:
         _add_event_weather(events)
     return {

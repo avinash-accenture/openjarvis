@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import sys
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -437,3 +438,67 @@ def test_read_latest_email_none_found(mailbox) -> None:
     assert result.success
     assert "No email from 'walgreens' in the last 180 days." == result.content
     assert not ReadLatestEmailTool().execute().success
+
+
+def test_same_entry_from_several_calendars_is_said_once(calendar, monkeypatch) -> None:
+    """One holiday on five calendars is one entry; another time is another."""
+    copies = [
+        _event("New Year's Eve", "2026-11-26", "2026-11-27", all_day=True, calendar=c)
+        for c in ("US Holidays", "Home", "Family", "Work", "Maya")
+    ] + [
+        _event(
+            "New Year’s eve", "2026-11-26", "2026-11-27", all_day=True, calendar="Home"
+        ),
+        _event(
+            "Jordan Example's Birthday",
+            "2026-11-26",
+            "2026-11-27",
+            all_day=True,
+            calendar="Birthdays",
+        ),
+        _event(
+            "Jordan Example’s birthday",
+            "2026-11-26",
+            "2026-11-27",
+            all_day=True,
+            calendar="Family",
+        ),
+        _event("Sync", "2026-11-26T09:00:00-05:00", location="Room 1", calendar="Work"),
+        _event("Sync", "2026-11-26T09:00:00-05:00", calendar="Home"),
+        _event("Sync", "2026-11-26T16:00:00-05:00", calendar="Work"),
+    ]
+    monkeypatch.setattr(sys.modules[__name__], "EVENTS", EVENTS + copies)
+    docs = personal_data.events_between(
+        TODAY + timedelta(days=1), TODAY + timedelta(days=1)
+    )
+    titles = [d.title for d in docs]
+    assert titles.count("New Year's Eve") + titles.count("New Year’s eve") == 1
+    assert sum("Jordan Example" in t for t in titles) == 1
+    assert titles.count("Sync") == 2  # 9 AM (two calendars) and 4 PM
+    eve = next(d for d in docs if d.title.startswith("New Year"))
+    assert eve.metadata["merged"] == 6 and eve.metadata["calendars"] == [
+        "US Holidays",
+        "Home",
+        "Family",
+        "Work",
+        "Maya",
+    ]
+    nine = next(d for d in docs if d.title == "Sync" and "T09" in d.metadata["start"])
+    assert nine.metadata["location"] == "Room 1"  # the most detailed copy is kept
+
+
+def test_briefing_payload_merges_copies() -> None:
+    from shield.tools.digest_collect import _briefing_payload
+
+    copies = [
+        _event("New Year's Day", "2027-01-01", "2027-01-02", all_day=True, calendar=c)
+        for c in ("A", "B", "C")
+    ]
+    birthdays = [
+        _event("Maya's Birthday", "2027-01-03", "2027-01-04", all_day=True, calendar=c)
+        for c in ("Birthdays", "Family")
+    ]
+    payload = _briefing_payload(
+        {"apple_calendar": copies}, {}, {}, birthdays, weather=False
+    )
+    assert len(payload["calendar"]) == 1 and len(payload["special_events"]) == 1

@@ -25,8 +25,11 @@ report you can check.
    calendar events, and its email. The mail and calendar parts then cover
    only the rest, so nothing is said twice. Each important email is read individually: sender,
    time, subject, then a *Summary*, a *Preview*, or the classification note.
-   Lower-priority mail is named compactly by sender. Possible duplicate calendar
-   entries are pointed out, never merged.
+   Lower-priority mail is named compactly by sender. The same entry arriving
+   from several calendars (a holiday or birthday on a holidays subscription,
+   Contacts birthdays and a shared calendar) is said once: same title, same
+   day, same time or both all day. Sam's calendar answers do the same. The
+   same title at different times stays separate and is pointed out.
 6. **Fit** the listening budget (5 minutes ≈ 630 words at speed 0.72): shorten
    previews, then trim low-priority detail, then move the lowest-ranked emails to
    the written report, saying how many.

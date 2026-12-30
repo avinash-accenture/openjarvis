@@ -137,6 +137,9 @@ def _events_between(start: date, end: date) -> List[Any]:
         if when is not None and start <= when.date() <= end:
             docs.append(doc)
     docs.sort(key=lambda d: str((d.metadata or {}).get("start", "")))
+    from shield.tools.calendar_merge import merge_same
+
+    docs = merge_same(docs)  # a holiday from five calendars is said once
     try:  # what about-me knows: the responsibility, people, place's address
         from shield.ontology.links import enrich_event
 
