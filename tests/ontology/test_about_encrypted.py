@@ -29,7 +29,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("SHIELD_HOME", str(h))
     monkeypatch.setenv("SHIELD_KEYFILE", str(tmp_path / "device" / "master.key"))
     master_key._cache.clear()
-    from shield.ontology import live, store as store_mod
+    from shield.ontology import live
+    from shield.ontology import store as store_mod
 
     monkeypatch.setattr(store_mod, "_store", None)
     monkeypatch.setattr(live, "_last_stat", None)
@@ -104,3 +105,17 @@ def test_edit_command(home, monkeypatch, tmp_path):
     assert list(aboutfile.private_dir().iterdir()) == []  # the plain copy is gone
     out = runner.invoke(about, ["decrypt", str(tmp_path / "plain.toml")])
     assert out.exit_code == 0 and "Green" in (tmp_path / "plain.toml").read_text()
+
+
+def test_a_new_process_sees_the_encrypted_about_me(home, monkeypatch):
+    """`shield plan breaks` and other commands run in their own process: the
+    in-memory store must be filled from the encrypted file, not start empty."""
+    from shield.ontology import aboutfile
+    from shield.ontology import store as store_mod
+
+    aboutfile.encrypt_now()
+    monkeypatch.setattr(store_mod, "_store", None)  # as in a fresh `shield ...` command
+    store = store_mod.get_store()
+    assert str(store.db_path) == ":memory:"
+    assert store.resolve("Maya").name == "Maya Q Example"
+    assert store_mod.get_store() is store  # loaded once

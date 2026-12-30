@@ -57,7 +57,16 @@ def breaks_cmd() -> None:
     store = get_store()
     found = breaks.find(store)
     if not breaks.school_children(store):
-        raise click.ClickException('No school calendar: on the school in about-me, add calendar = "<its name in the Calendar app>".')
+        schools = store.entities("school")
+        if not schools:
+            raise click.ClickException('No [[school]] in about-me: add one with relation = "<child> attends this" and calendar = "<its name in the Calendar app>".')
+        lines = []
+        for school in schools:
+            calendars = [f.value for f in store.facts(school, "calendar")]
+            pupils = [p.name for p in store.entities("person") if any(s.id == school.id for s in store.related(p, "attends"))]
+            who = ', '.join(pupils) or '(nobody: add relation = "<child> attends this")'
+            lines.append(f"{school.name}: calendar = {', '.join(calendars) or '(none)'}; attended by {who}")
+        raise click.ClickException("No school with both a calendar and a child who attends it.\n  " + "\n  ".join(lines))
     for b in found:
         click.echo(f"{b.text()} [{b.kind}]")
     if not found:

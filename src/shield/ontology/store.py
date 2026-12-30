@@ -10,6 +10,7 @@ it accepts (types, relations, attributes, areas) are defined in
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import sqlite3
@@ -621,6 +622,18 @@ def get_store() -> OntologyStore:
         # Encrypted about-me: keep its database in memory only (rebuilt from
         # the encrypted file on start), so the same details aren't on disk.
         path = Path(":memory:") if aboutfile.encrypted() else _config_dir() / "ontology.db"
-        if _store is None or _store.db_path != path:
+        fresh = _store is None or _store.db_path != path
+        if fresh:
             _store = OntologyStore(path)
-        return _store
+        store = _store
+    if fresh and str(path) == ":memory:":
+        # An encrypted about-me lives only in memory: a new process (a
+        # `shield ...` command, not just the server) loads it here, or it
+        # would see no people, schools or calendars at all.
+        try:
+            from shield.ontology.importer import import_file
+
+            import_file(store=store)
+        except Exception:  # noqa: BLE001 - the caller still gets a store; `shield about status` explains
+            logging.getLogger(__name__).debug("Loading the encrypted about-me failed", exc_info=True)
+    return store
