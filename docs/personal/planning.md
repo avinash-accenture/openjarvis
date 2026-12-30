@@ -127,6 +127,25 @@ You get one notification when a watched trip becomes a good price or
 reaches "book soon", and again only if the price drops another 5%. The
 notification says only that a watched trip has news.
 
+## Ask Sam
+
+Instant answers, no model and nothing sent: breaks from the school
+calendar, ideas from your wishlist, prices from the checks already stored.
+
+| Ask | Sam says |
+|---|---|
+| "When is the next school break?" | the next break, and the one after |
+| "When is spring break?" / "How long is summer break?" | its dates and length |
+| "Any long weekends coming up?" / "List the school breaks" | the upcoming ones |
+| "Plan something for spring break" | the break, then each wishlist place that suits it, with dates and the price verdict |
+| "Any flight deals for spring break?" / "How much are flights to Orlando?" | the latest price, the verdict and the typical range |
+| "When should I book for Thanksgiving?" | the booking window; Thanksgiving and Christmas are estimated if next year's calendar isn't out |
+| "What's on my travel wishlist?" | the list |
+
+Single-day questions ("is there school on Monday?", "when does school
+reopen?") still go to the about-me answers, and trip document checks
+("can I travel to Mexico in March?") to records.
+
 ## Privacy
 
 - Breaks, the wishlist, travellers, document checks, price history and
@@ -140,7 +159,6 @@ notification says only that a watched trip has news.
 
 ## Not built yet
 
-Sam answering "when is the next break?" and "any flight deals for spring
-break?", a Plans page in the app, the morning briefing line, approved
+A Plans page in the app, the morning briefing line, approved
 actions (hold dates, booking reminder, packing list), and days off needed
 from work calendars. See [the design](../architecture/family-planning.md).

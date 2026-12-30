@@ -263,3 +263,59 @@ def test_break_names_and_summer_before_next_years_calendar(env) -> None:
     assert summer.text().endswith("to Mon Sep 6, estimated (80 days)")
     presidents = next(b for b in found if b.start == date(2027, 2, 13))
     assert presidents.name == "Presidents' Day" and not presidents.estimated
+
+
+
+def test_sam_answers_about_breaks_trips_and_prices(env, monkeypatch) -> None:
+    from shield.planning.answers import answer
+
+    def ask(q: str, today: date = TODAY):
+        return answer(q, today, store=env.store, about_text=ABOUT, fare_store=env.fares, events=EVENTS)
+
+    assert ask("When is the next school break?") == (
+        "The next school break is MLK Day: Sat Jan 16 to Mon Jan 18, 3 days, in 12 days. "
+        "After that, Spring Break: Sat Apr 10 to Sun Apr 18.")
+    assert ask("When is spring break?") == "Spring Break: Sat Apr 10 to Sun Apr 18, 9 days, in 13 weeks."
+    assert ask("how long is summer break") == "Summer break: Sat Jun 19 to Tue Sep 7, 81 days, in 23 weeks."
+    longs = ask("any long weekends coming up?")
+    assert longs.startswith("Upcoming long weekends:") and "MLK Day" in longs and "Thanksgiving" in longs
+    assert "Spring" not in longs
+    listed = ask("list the school breaks this year")
+    assert listed.count("\n- ") == 5
+    ideas = ask("plan something for spring break")
+    assert "Ideas from your wishlist:" in ideas and "- Orlando: 7 days, Apr 10 to Apr 16, fly to MCO." in ideas
+    assert "- Cancun:" in ideas and "Lake cabin" not in ideas
+    assert "Nothing on your wishlist suits it yet" in ask("what should we do for thanksgiving?")
+
+    # prices come from checks already stored: nothing is fetched while answering
+    found = breaks.find(env.store, TODAY, events=EVENTS)
+    watch = fares.watches(found, prefs.wishes(ABOUT), ["EWR", "JFK"])[0]
+    env.fares.add(fares.parse(_answer(560, "low"), watch, ["United"], "2027-01-03T09:00:00"))
+    deals = ask("any flight deals for spring break?")
+    assert "Orlando: 7 days, Apr 10 to Apr 16, fly to MCO. Good time to book: $560 is below the typical range." in deals
+    assert "Typical for those dates: $580 to $820." in deals and "Cancun" in deals and "Price checks are off" in deals
+    one = ask("how much are flights to Orlando?")
+    assert "Orlando" in one and "Cancun" not in one
+    when = ask("When should I book flights for Thanksgiving?")
+    assert when.startswith("Thanksgiving Recess is Thu Nov 25 to Sun Nov 28, 4 days")
+    assert "Best time to book, by SHIELD's rule of thumb for thanksgiving: Aug 27 to Oct 11." in when
+    # next year's calendar isn't out: Thanksgiving and Christmas are estimated
+    late = ask("when should we book for thanksgiving", date(2027, 12, 1))
+    assert late.startswith("Thanksgiving is Wed Nov 22 to Sun Nov 26 (estimated)") and "estimated: next year's" in late
+    assert ask("what's on my travel wishlist?").startswith("Your travel wishlist has 3 places:")
+    assert "I don't see memorial day" in ask("when is memorial day weekend break?")
+
+    # not planning questions: other answers handle them
+    for q in ("is there school on Monday?", "what's on my calendar tomorrow?", "when is Maya's bus?",
+              "can I travel to Mexico in March?", "what's the weather this weekend?",
+              "when does Maya's school reopen after the break?", "add school holiday party on the 23rd all day"):
+        assert ask(q) is None, q
+
+
+def test_fast_path_routes_planning_questions(env, monkeypatch) -> None:
+    from shield.agents import fast_path
+    from shield.planning import answers
+
+    monkeypatch.setattr(answers, "answer", lambda q, today: "PLANS" if "spring break" in q else None)
+    got = fast_path.answer("when is spring break?", today=TODAY)
+    assert got is not None and got.text == "PLANS" and got.intent == "plans"

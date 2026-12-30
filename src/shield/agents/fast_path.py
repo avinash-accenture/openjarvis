@@ -1238,6 +1238,14 @@ def answer(
     records = _records_answer(q, today)
     if records is not None:
         return records
+    try:
+        from shield.planning.answers import answer as plans
+
+        planned = plans(q, today)
+    except Exception:  # noqa: BLE001 - never break answering
+        planned = None
+    if planned is not None:
+        return FastAnswer(planned, "plans")
     area = _area_answer(q, today)
     if area is not None:
         return area

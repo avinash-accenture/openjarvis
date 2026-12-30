@@ -1,0 +1,215 @@
+# ruff: noqa: E501
+"""Sam's answers about school breaks, trip ideas and flight prices.
+
+No model and no network: breaks come from the school calendar, ideas from
+your wishlist, prices from the checks already stored on this Mac.
+
+  "When is the next school break?"          "When is spring break?"
+  "Any long weekends coming up?"            "How long is summer break?"
+  "Any flight deals for spring break?"      "How much are flights to Puerto Rico?"
+  "When should I book for Thanksgiving?"    "Plan something for Memorial Day"
+  "What's on my travel wishlist?"
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date, timedelta
+from typing import Any, List, Optional
+
+from shield.planning import breaks as breaks_mod
+from shield.planning import fares, prefs
+
+_BREAK = re.compile(r"\b(?:breaks?|long weekends?|vacations?|getaways?|recess|school holidays?|days? off (?:from )?school|no school days|time off school)\b", re.I)
+_FLIGHT = re.compile(r"\b(?:flights?|fares?|airfare|plane tickets?|tickets?|deals?)\b", re.I)
+_BOOK = re.compile(r"\b(?:when should (?:i|we) book|best time to book|good time to book|book (?:the )?(?:flights?|tickets?)|should (?:i|we) book)\b", re.I)
+_IDEAS = re.compile(r"\b(?:plan(?:ning)?|ideas?|what (?:should|can|could) we do|where (?:should|can|could) we go|suggest|trip)\b", re.I)
+_WISHLIST = re.compile(r"\b(?:wish ?list|places? (?:i|we) want to (?:go|visit)|bucket list)\b", re.I)
+_LIST_ALL = re.compile(r"\b(?:all|list|every|upcoming|coming up|this year|rest of the year|school year)\b", re.I)
+_HOW_LONG = re.compile(r"\bhow (?:long|many days)\b", re.I)
+_PRICE = re.compile(r"\b(?:how much|price|prices|cost|costs|cheap|cheapest)\b", re.I)
+# Questions about a single school day are the about-me answers' ("is there school on Monday?").
+_ONE_DAY = re.compile(r"\bschool (?:on|tomorrow|today)\b|\bbus\b|\breopen|\bback to school\b|\bschool (?:start|resume)s? again\b", re.I)
+# Commands ("add school holiday party on the 23rd") go to the agent, which proposes them.
+_COMMAND = re.compile(r"^\s*(?:please\s+)?(?:add|schedule|create|put|remind|set|move|cancel|delete|remove|email|send|text)\b", re.I)
+
+KINDS = [
+    ("thanksgiving", re.compile(r"\bthanksgiving\b", re.I)),
+    ("winter", re.compile(r"\b(?:christmas|winter|holiday) (?:break|vacation|holidays?)\b|\bchristmas\b|\bwinter break\b|\bnew year'?s?\b", re.I)),
+    ("february", re.compile(r"\b(?:february|mid-?winter|presidents'? ?day)\b", re.I)),
+    ("spring", re.compile(r"\b(?:spring|easter)\b", re.I)),
+    ("summer", re.compile(r"\bsummer\b", re.I)),
+    ("long weekend", re.compile(r"\blong weekends?\b", re.I)),
+]
+NAMED = re.compile(r"\b(memorial day|labor day|mlk|martin luther king|columbus day|indigenous peoples'? day|veterans'? day|juneteenth|independence day|presidents'? day|good friday|rosh hashanah|yom kippur|diwali|lunar new year|eid)\b", re.I)
+
+
+def _kind(q: str) -> str:
+    return next((k for k, rx in KINDS if rx.search(q)), "")
+
+
+def _d(day: date) -> str:
+    return f"{day.strftime('%a %b')} {day.day}"
+
+
+def _span(b: breaks_mod.Break) -> str:
+    end = f"{_d(b.end)} (estimated)" if b.estimated else _d(b.end)
+    return f"{_d(b.start)} to {end}, {b.days} days"
+
+
+def _away(start: date, today: date) -> str:
+    days = (start - today).days
+    if days <= 0:
+        return "now"
+    if days == 1:
+        return "tomorrow"
+    if days < 14:
+        return f"in {days} days"
+    return f"in {days // 7} weeks"
+
+
+def _matches(b: breaks_mod.Break, kind: str, named: str) -> bool:
+    if named:
+        word = named.casefold().replace("mlk", "martin luther king")
+        return word.split("'")[0] in b.name.casefold()
+    if kind == "long weekend":
+        return b.days <= 4
+    return not kind or b.kind == kind
+
+
+def _thanksgiving(year: int) -> date:
+    first = date(year, 11, 1)
+    return first + timedelta(days=(3 - first.weekday()) % 7 + 21)
+
+
+def _estimated(kind: str, today: date) -> Optional[breaks_mod.Break]:
+    """Thanksgiving and Christmas when the school's calendar for that year isn't out yet."""
+    for year in (today.year, today.year + 1):
+        if kind == "thanksgiving":
+            thu = _thanksgiving(year)
+            b = breaks_mod.Break(thu - timedelta(days=1), thu + timedelta(days=3), "Thanksgiving", "thanksgiving", estimated=True)
+        elif kind == "winter":
+            start = date(year, 12, 24)
+            b = breaks_mod.Break(start, date(year + 1, 1, 1), "Winter break", "winter", estimated=True)
+        else:
+            return None
+        if b.start > today:
+            return b
+    return None
+
+
+def _wishlist_lines(wishes: List[prefs.Wish]) -> List[str]:
+    if not wishes:
+        return ['Your travel wishlist is empty. Add a place on the Mac: shield plan wish add "Orlando" --airport MCO --days 4-7 --season spring.']
+    out = [f"Your travel wishlist has {len(wishes)} place{'s' * (len(wishes) != 1)}:"]
+    for w in wishes:
+        how = f"fly to {'/'.join(w.airports)}" if w.flies else "a drive"
+        length = f"{w.min_days}" if w.min_days == w.max_days else f"{w.min_days} to {w.max_days}"
+        out.append(f"- {w.place}: {length} days, {how}, for {', '.join(w.seasons) or 'any break'}.")
+    return out
+
+
+def _idea_lines(b: breaks_mod.Break, wishes: List[prefs.Wish], origins: List[str], store: fares.FareStore,
+                today: date, prices_only: bool = False, place: str = "") -> List[str]:
+    out = []
+    fitting = [w for w in wishes if w.suits(b.kind, b.days) and (not place or w.place.casefold() == place)]
+    watch_by = {w.wish.place: w for w in fares.watches([b], fitting, origins)}
+    for wish in fitting:
+        if prices_only and not wish.flies:
+            continue
+        depart, ret = fares.trip_dates(b, wish)
+        days = (ret - depart).days + 1
+        how = f"fly to {'/'.join(wish.airports)}" if wish.flies else "drive"
+        line = f"{wish.place}: {days} days, {fares._on(depart)} to {fares._on(ret)}, {how}."
+        watch = watch_by.get(wish.place)
+        if watch is not None:
+            advice = fares.advise(watch, store.history(watch.id), today)
+            line += f" {advice.headline}"
+            if advice.latest is not None and advice.latest.typical_low and advice.latest.typical_high:
+                line += f" Typical for those dates: ${advice.latest.typical_low:,} to ${advice.latest.typical_high:,}."
+        elif wish.flies and not origins:
+            line += " Add your home airport on the Mac to watch prices: shield plan airports EWR."
+        out.append(line)
+    return out
+
+
+def answer(question: str, today: Optional[date] = None, *, store: Any = None, about_text: Optional[str] = None,
+           fare_store: Optional[fares.FareStore] = None, events: Optional[List[Any]] = None) -> Optional[str]:
+    q = (question or "").strip()
+    if not q or len(q) > 250 or _ONE_DAY.search(q) or _COMMAND.search(q):
+        return None
+    wishlist, flight, book = bool(_WISHLIST.search(q)), bool(_FLIGHT.search(q)), bool(_BOOK.search(q))
+    kind, named = _kind(q), (NAMED.search(q).group(1) if NAMED.search(q) else "")
+    wishes = prefs.wishes(about_text)
+    place = next((w.place.casefold() for w in wishes if re.search(rf"\b{re.escape(w.place)}\b", q, re.I)), "")
+    about_breaks = bool(_BREAK.search(q)) or ((kind or named) and (flight or book or _IDEAS.search(q) or _HOW_LONG.search(q)
+                                                                   or re.search(r"\bwhen\b", q, re.I)))
+    if not (wishlist or about_breaks or (flight and (place or kind or named)) or (book and (kind or named or place))):
+        return None
+    if wishlist and not about_breaks:
+        return "\n".join(_wishlist_lines(wishes))
+
+    if store is None:
+        from shield.ontology.store import get_store
+
+        store = get_store()
+    fare_store = fare_store or fares.FareStore()
+    if not breaks_mod.school_children(store):
+        return ("I don't know the school calendar yet. On the Mac, add the school's calendar to about-me "
+                '(calendar = "<its name in the Calendar app>" on the school).')
+    today = today or date.today()
+    found = breaks_mod.find(store, today, events=events)
+    origins = prefs.home_airports(store)
+    chosen = [b for b in found if _matches(b, kind, named)]
+    if place and not (kind or named):  # "flights to Orlando": the next break Orlando suits
+        wish = next(w for w in wishes if w.place.casefold() == place)
+        chosen = [b for b in chosen if wish.suits(b.kind, b.days)] or chosen
+    if not chosen and kind in ("thanksgiving", "winter"):
+        guess = _estimated(kind, today)
+        chosen = [guess] if guess else []
+    if not chosen:
+        what = named or kind or "school break"
+        return f"I don't see {what} on the school calendar in the next 13 months."
+
+    if flight or book or place:
+        b = chosen[0]
+        rule = fares.rule_for(b.kind)
+        lines = [f"{b.name} is {_span(b)}, {_away(b.start, today)}."]
+        ideas = _idea_lines(b, wishes, origins, fare_store, today, prices_only=True, place=place)
+        lines += ideas
+        if not ideas:
+            lines.append("No wishlist place with an airport suits this break, so there are no prices to watch. Add one on the Mac with shield plan wish add.")
+        opens, closes = b.start - timedelta(days=rule["book_from"]), b.start - timedelta(days=rule["book_by"])
+        if book or not ideas:
+            if closes >= today:
+                lines.append(f"Best time to book, by SHIELD's rule of thumb for {b.kind}: {fares._on(opens)} to {fares._on(closes)}.")
+            else:
+                lines.append(f"The usual booking window closed on {fares._on(closes)}: book soon.")
+        if b.estimated and b.kind in ("thanksgiving", "winter"):
+            lines.append("Those dates are estimated: next year's school calendar isn't out yet.")
+        if ideas and not fares.get_key():
+            lines.append("Price checks are off: add a flight-price key on the Mac with shield plan key.")
+        return "\n".join(lines)
+
+    if _IDEAS.search(q) and not _HOW_LONG.search(q):
+        b = chosen[0]
+        lines = [f"{b.name} is {_span(b)}, {_away(b.start, today)}."]
+        ideas = _idea_lines(b, wishes, origins, fare_store, today)
+        lines += ["Ideas from your wishlist:", *[f"- {i}" for i in ideas]] if ideas else [
+            "Nothing on your wishlist suits it yet. Add a place on the Mac: shield plan wish add \"<place>\" --days 3-4 --season \"long weekend\"."]
+        return "\n".join(lines)
+
+    if (_LIST_ALL.search(q) and not kind and not named) or kind == "long weekend":
+        shown = chosen[:6]
+        noun = "long weekends" if kind == "long weekend" else "school breaks of 3 days or more"
+        lines = [f"Upcoming {noun}:"] + [f"- {b.name}: {_span(b)}, {_away(b.start, today)}." for b in shown]
+        return "\n".join(lines)
+    b = chosen[0]
+    head = "The next school break is " if not (kind or named) else ""
+    text = f"{head}{b.name}: {_span(b)}, {_away(b.start, today)}."
+    if not (kind or named) and len(chosen) > 1:
+        nxt = chosen[1]
+        text += f" After that, {nxt.name}: {_d(nxt.start)} to {_d(nxt.end)}."
+    return text
+
+

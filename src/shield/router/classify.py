@@ -250,6 +250,12 @@ def _records(q: str, today: date) -> Optional[Route]:
     return Route(intents()[found.kind]) if found is not None else None
 
 
+def _plans(q: str, today: date) -> bool:
+    from shield.planning.answers import answer
+
+    return answer(q, today) is not None  # reads the school calendar and stored prices only
+
+
 def _about(q: str, today: date) -> Optional[Route]:
     from shield.ontology.answers import answer
 
@@ -308,6 +314,7 @@ def classify(
         lambda: Route("chief.i485") if _safe(_i485_ask, q, today) else None,
         lambda: Route("chief.news") if _safe(_news_ask, q) else None,
         lambda: _safe(_records, q, today),
+        lambda: Route("plans.ask") if _safe(_plans, q, today) else None,
         lambda: _safe(_about_area, q, today),
         lambda: _safe(_about, q, today),
         lambda: _reminder(q, now),
