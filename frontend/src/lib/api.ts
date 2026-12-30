@@ -1516,6 +1516,15 @@ export interface PlanAdvice {
   preferred_price: number | null;
   preferred_airline: string;
   checked_at: string;
+  /** Best price first, then one per preferred airline; nonstop first. */
+  picks: FarePick[];
+  seats: number | null;
+}
+export interface FareOption { price: number; airline: string; stops: number | null }
+export interface FarePick {
+  who: string; price: number | null; airline: string; stops: number | null;
+  /** A connection, shown only when cheaper than the nonstop. */
+  cheaper: FareOption | null;
 }
 export interface PlanIdea {
   place: string; airports: string[]; flies: boolean; abroad: boolean; country: string;

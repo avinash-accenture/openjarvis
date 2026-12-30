@@ -97,8 +97,26 @@ Then SHIELD checks in the background, never above the monthly budget:
 | In the booking window | every 3 days |
 | After the window closes, until departure | daily |
 
-Each answer is kept as a dated observation: the cheapest round trip for
-everyone, its airline and stops, the cheapest on your preferred airlines,
+### Which prices you see
+
+Every price is the **round trip for everyone travelling** (the search asks
+for your adults and children; infants ride on a lap), with the price per
+seat beside it. From one search SHIELD picks:
+
+- **Best price**: the cheapest **nonstop**, on any airline. A flight with
+  stops is shown only when it is cheaper than the nonstop ("or $890 with
+  1 stop"), or when there is no nonstop at all.
+- **One line per preferred airline** (`preferred_airline` in about-me, for
+  example United and American), with the same nonstop-first rule. A trip
+  counts as "on United" only when every flight is United.
+- **When to book**: the booking window for that break.
+
+The best price can be on an airline you didn't list (JetBlue, say): that's
+the cheapest nonstop anyone sells. Your airlines' prices sit right under it.
+To check everything again now: `shield plan check --now`.
+
+Each answer is kept as a dated observation: the best price for
+everyone, its airline and stops, the price on each preferred airline,
 and Google's price insight (low, typical, high, with the typical range).
 
 **Advice for each trip:**

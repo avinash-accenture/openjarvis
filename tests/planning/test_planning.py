@@ -13,7 +13,7 @@ import pytest
 from shield.ontology import school_days
 from shield.ontology.importer import import_file
 from shield.ontology.store import OntologyStore
-from shield.planning import breaks, fares, plans, prefs
+from shield.planning import answers, breaks, fares, plans, prefs
 
 TODAY = date(2027, 1, 4)  # a Monday
 SCHOOL = "Lincoln Elementary"
@@ -200,7 +200,7 @@ def test_checks_budget_advice_and_alerts(env, monkeypatch) -> None:
     advice = fares.advise(orlando, env.fares.history(orlando.id), TODAY)
     assert advice.status == "early" and "$612" in advice.headline
     assert "Best time to book (rule of thumb for spring): Jan 10 to Mar 11" == advice.window
-    assert "$689 on United (your preferred airline)" in advice.details and "Typical for these dates: $580 to $820" in advice.details
+    assert "United: $689, nonstop" in advice.details and "Typical for these dates: $580 to $820" in advice.details
     assert fares.alerts(watch_list, env.fares, TODAY) == []
 
     def observe(day: date, price: int, level: str) -> fares.Advice:
@@ -358,3 +358,58 @@ def test_plans_page_data_and_wishlist_api(env, monkeypatch) -> None:
     assert client.post("/api/plans/wishlist", json={"place": "X", "season": ["autumn"]}).status_code == 422
     assert client.delete("/api/plans/wishlist", params={"place": "Lake cabin"}).json()["wishlist"] == ["Orlando", "Cancun", "Denver"]
     assert client.delete("/api/plans/wishlist", params={"place": "Paris"}).status_code == 422
+
+
+def test_nonstop_first_and_each_preferred_airline(env, tmp_path) -> None:
+    found = breaks.find(env.store, TODAY, events=EVENTS)
+    watch = fares.watches(found, prefs.wishes(ABOUT), ["EWR"])[0]
+    page = {"best_flights": [
+        {"flights": [{"airline": "JetBlue"}], "price": 1135},                                  # cheapest nonstop
+        {"flights": [{"airline": "Spirit"}, {"airline": "Spirit"}], "price": 890},             # cheaper, 1 stop
+        {"flights": [{"airline": "United"}], "price": 1290},                                   # United nonstop
+        {"flights": [{"airline": "United"}, {"airline": "United"}], "price": 1400},            # dearer: not shown
+        {"flights": [{"airline": "American Airlines"}, {"airline": "American Airlines"}], "price": 1180},  # only connecting
+        {"flights": [{"airline": "Delta"}, {"airline": "United"}], "price": 900},              # mixed: not "on United"
+    ], "price_insights": {"price_level": "typical", "typical_price_range": [630, 1300]}}
+    o = fares.parse(json.dumps(page).encode(), watch, ["United", "American", "Alaska"], "2027-01-04T09:00:00", seats=3)
+    assert (o.price, o.airline, o.stops) == (1135, "JetBlue", 0)  # nonstop leads, even though a connection is cheaper
+    best, united, american, alaska = o.picks
+    assert best["cheaper"] == {"price": 890, "airline": "Spirit", "stops": 1}
+    assert (united["price"], united["stops"], united["cheaper"]) == (1290, 0, None)
+    assert (american["price"], american["stops"]) == (1180, 1) and alaska["price"] is None
+    lines = fares.fare_lines(o)
+    assert lines == [
+        "Best price: $1,135 round trip for everyone (about $378 each for 3), nonstop on JetBlue;"
+        " $890 with 1 stop on Spirit, if you don't mind connecting",
+        "United: $1,290, nonstop",
+        "American: $1,180, 1 stop (no nonstop on these dates)",
+        "Alaska: no flights on these dates",
+    ]
+    # kept across a restart, and an older fares.db gains the new columns
+    store = fares.FareStore(tmp_path / "f.db")
+    store.add(o)
+    assert fares.FareStore(tmp_path / "f.db").history(watch.id)[0].picks == o.picks
+    import sqlite3
+    old = tmp_path / "old.db"
+    con = sqlite3.connect(old)
+    con.executescript(fares._SCHEMA.replace("  error TEXT DEFAULT '',\n  picks TEXT DEFAULT '',\n  seats INTEGER\n", "  error TEXT DEFAULT ''\n"))
+    con.close()
+    fares.FareStore(old).add(o)
+    # Sam says the prices and when to book
+    env.fares.add(o)
+    got = answers.answer("any flight deals for spring break?", TODAY, store=env.store, about_text=ABOUT,
+                         fare_store=env.fares, events=EVENTS)
+    assert "nonstop on JetBlue" in got and "United: $1,290, nonstop" in got and "American: $1,180, 1 stop" in got
+    assert "Best time to book: Jan 10 to Mar 11." in got
+
+
+def test_check_now_rechecks_recent_trips(env) -> None:
+    from datetime import datetime
+
+    found = breaks.find(env.store, TODAY, events=EVENTS)
+    watch_list = fares.watches(found, prefs.wishes(ABOUT), ["EWR"])
+    now = datetime(2027, 1, 4, 10, 0)
+    for w in fares.due(watch_list, env.fares, TODAY, now=now):
+        env.fares.add(fares.parse(_answer(612, "typical"), w, [], now.isoformat()))
+    assert fares.due(watch_list, env.fares, TODAY, now=now) == []  # just checked
+    assert [w.wish.place for w in fares.due(watch_list, env.fares, TODAY, now=now, every=True)] == ["Orlando", "Cancun"]

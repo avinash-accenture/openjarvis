@@ -177,7 +177,8 @@ def budget_cmd(searches: int) -> None:
 
 @plan.command("check")
 @click.option("--dry-run", is_flag=True, help="Show what would be sent, and send nothing.")
-def check_cmd(dry_run: bool) -> None:
+@click.option("--now", "every", is_flag=True, help="Check every trip being watched, even if checked recently (uses the budget).")
+def check_cmd(dry_run: bool, every: bool) -> None:
     """Check due flight prices now (within the budget)."""
     from shield.ontology.store import get_store
     from shield.planning import breaks, fares, prefs
@@ -187,7 +188,7 @@ def check_cmd(dry_run: bool) -> None:
     found = breaks.find(store, today)
     watch_list = fares.watches(found, prefs.wishes(), prefs.home_airports(store))
     travellers = prefs.travellers(store, today)
-    due = fares.due(watch_list, fare_store, today)
+    due = fares.due(watch_list, fare_store, today, every=every)
     if not watch_list:
         click.echo("Nothing to watch: needs a home airport, a wishlist place with an airport, and a break it suits.")
         return
@@ -198,7 +199,8 @@ def check_cmd(dry_run: bool) -> None:
             click.echo(fares.shown_url(fares.request_url(w, travellers)))
         click.echo(f"{len(due)} of {len(watch_list)} watches due; nothing sent.")
         return
-    for watch, obs in fares.check(watch_list, travellers, prefs.airlines(store), fare_store, today):
-        result = obs.error or f"${obs.price:,} on {obs.airline}"
-        click.echo(f"{watch.wish.place}, {watch.brk.name}: {result}")
+    for watch, obs in fares.check(watch_list, travellers, prefs.airlines(store), fare_store, today, every=every):
+        click.echo(f"{watch.wish.place}, {watch.brk.name}:")
+        for line in [obs.error] if obs.error else fares.fare_lines(obs):
+            click.echo(f"  {line}")
     click.echo("See the advice: shield plan")

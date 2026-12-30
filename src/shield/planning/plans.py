@@ -165,7 +165,18 @@ def _advice_dict(a: Optional[fares.Advice]) -> Optional[Dict[str, Any]]:
         "typical_low": o.typical_low if o else None, "typical_high": o.typical_high if o else None,
         "preferred_price": o.preferred_price if o else None, "preferred_airline": o.preferred_airline if o else "",
         "checked_at": o.checked_at if o else "",
+        "picks": (o.picks or _old_picks(o)) if o else [], "seats": o.seats if o else None,
     }
+
+
+def _old_picks(o: fares.Observation) -> List[Dict[str, Any]]:
+    """Checks stored before picks were kept: the best price and the preferred airline's."""
+    if o.price is None:
+        return []
+    out = [{"who": "Best price", "price": o.price, "airline": o.airline, "stops": o.stops, "cheaper": None}]
+    if o.preferred_price is not None and o.preferred_airline:
+        out.append({"who": o.preferred_airline, "price": o.preferred_price, "airline": o.preferred_airline, "stops": None, "cheaper": None})
+    return out
 
 
 def overview(today: Optional[date] = None, **kwargs: Any) -> Dict[str, Any]:

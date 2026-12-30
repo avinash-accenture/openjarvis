@@ -67,3 +67,13 @@ export const SEASON_LABELS: Record<string, string> = {
   thanksgiving: 'Thanksgiving', winter: 'Winter', february: 'February', spring: 'Spring',
   summer: 'Summer', 'long weekend': 'Long weekends', any: 'Any break',
 };
+
+export function stopsText(n: number | null | undefined): string {
+  if (n === null || n === undefined) return '';
+  return n === 0 ? 'nonstop' : `${n} stop${n > 1 ? 's' : ''}`;
+}
+
+/** "$1,135 for 3 · about $378 each" */
+export function eachText(price: number, seats: number | null): string {
+  return seats && seats > 1 ? `about ${money(Math.round(price / seats))} each for ${seats}` : '';
+}

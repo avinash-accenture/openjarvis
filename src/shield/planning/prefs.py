@@ -63,6 +63,11 @@ class Travellers:
     children: int = 0  # 2 to 11
     infants: int = 0  # under 2, on a lap
 
+    @property
+    def seats(self) -> int:
+        """Seats bought (infants ride on a lap)."""
+        return max(1, self.adults) + self.children
+
     def text(self) -> str:
         parts = [f"{self.adults} adult{'s' * (self.adults != 1)}"]
         if self.children:

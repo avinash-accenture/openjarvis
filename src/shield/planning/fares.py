@@ -145,7 +145,9 @@ CREATE TABLE IF NOT EXISTS checks (
   typical_high INTEGER,
   preferred_price INTEGER,
   preferred_airline TEXT DEFAULT '',
-  error TEXT DEFAULT ''
+  error TEXT DEFAULT '',
+  picks TEXT DEFAULT '',
+  seats INTEGER
 );
 CREATE INDEX IF NOT EXISTS checks_watch ON checks(watch, checked_at);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -171,6 +173,19 @@ class Observation:
     preferred_price: Optional[int] = None
     preferred_airline: str = ""
     error: str = ""
+    # Best price, then one per preferred airline: {"who", "price", "airline", "stops",
+    # "cheaper": {"price", "airline", "stops"} or None}. Nonstop first; a connection
+    # only when no nonstop exists or it is cheaper than the nonstop.
+    picks: List[Dict[str, Any]] = field(default_factory=list)
+    seats: Optional[int] = None
+
+
+def _load_picks(text: Optional[str]) -> List[Dict[str, Any]]:
+    try:
+        got = json.loads(text) if text else []
+    except ValueError:
+        return []
+    return [g for g in got if isinstance(g, dict)] if isinstance(got, list) else []
 
 
 class FareStore:
@@ -179,21 +194,27 @@ class FareStore:
         self._conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(_SCHEMA)
+        have = {r[1] for r in self._conn.execute("PRAGMA table_info(checks)")}
+        for col, kind in (("picks", "TEXT DEFAULT ''"), ("seats", "INTEGER")):
+            if col not in have:  # a fares.db from before these columns
+                self._conn.execute(f"ALTER TABLE checks ADD COLUMN {col} {kind}")
         os.chmod(self.path, 0o600)
 
     def add(self, o: Observation) -> None:
         with _lock, self._conn:
             self._conn.execute(
                 "INSERT INTO checks (watch, checked_at, depart, return, origin, destination, price, airline, stops, level,"
-                " typical_low, typical_high, preferred_price, preferred_airline, error) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " typical_low, typical_high, preferred_price, preferred_airline, error, picks, seats)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (o.watch, o.checked_at, o.depart, o.ret, o.origin, o.destination, o.price, o.airline, o.stops, o.level,
-                 o.typical_low, o.typical_high, o.preferred_price, o.preferred_airline, o.error))
+                 o.typical_low, o.typical_high, o.preferred_price, o.preferred_airline, o.error,
+                 json.dumps(o.picks) if o.picks else "", o.seats))
 
     def history(self, watch: str) -> List[Observation]:
         rows = self._conn.execute("SELECT * FROM checks WHERE watch = ? ORDER BY checked_at", (watch,)).fetchall()
         return [Observation(r["watch"], r["checked_at"], r["depart"], r["return"], r["origin"], r["destination"], r["price"],
                             r["airline"], r["stops"], r["level"], r["typical_low"], r["typical_high"], r["preferred_price"],
-                            r["preferred_airline"], r["error"]) for r in rows]
+                            r["preferred_airline"], r["error"], _load_picks(r["picks"]), r["seats"]) for r in rows]
 
     def used_this_month(self, today: date) -> int:
         row = self._conn.execute("SELECT COUNT(*) FROM checks WHERE substr(checked_at, 1, 7) = ?", (today.isoformat()[:7],)).fetchone()
@@ -262,8 +283,9 @@ def interval_days(watch: Watch, today: date) -> float:
     return 1
 
 
-def due(watch_list: List[Watch], store: FareStore, today: date, now: Optional[datetime] = None) -> List[Watch]:
-    """Watches to check now, keeping within the month's budget."""
+def due(watch_list: List[Watch], store: FareStore, today: date, now: Optional[datetime] = None,
+        every: bool = False) -> List[Watch]:
+    """Watches to check now, keeping within the month's budget (every: all being watched, however recent)."""
     now = now or datetime.now()
     active = [w for w in watch_list if 0 < (w.depart - today).days <= rule_for(w.brk.kind)["watch_from"]]
     if not active:
@@ -274,7 +296,7 @@ def due(watch_list: List[Watch], store: FareStore, today: date, now: Optional[da
     out = []
     for w in sorted(active, key=lambda w: w.depart):
         last = next((o for o in reversed(store.history(w.id))), None)
-        if last is not None:
+        if last is not None and not every:
             age = (now - datetime.fromisoformat(last.checked_at)).total_seconds() / 86400
             if age < interval_days(w, today) * stretch:
                 continue
@@ -337,10 +359,46 @@ def _int(value: Any) -> Optional[int]:
         return None
 
 
-def parse(body: bytes, watch: Watch, preferred: List[str], checked_at: str) -> Observation:
-    """One observation from the service's answer (cheapest option, cheapest on a preferred airline, the price insight)."""
+def _flight(option: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """{"price", "airlines", "stops"} for one option of the answer (stops on the way out)."""
+    price = _int(option.get("price"))
+    legs = [leg for leg in option.get("flights") or [] if isinstance(leg, dict)]
+    if price is None or not legs:
+        return None
+    names: List[str] = []
+    for leg in legs:
+        name = str(leg.get("airline", "")).strip()
+        if name and name not in names:
+            names.append(name)
+    return {"price": price, "airlines": names, "stops": len(legs) - 1}
+
+
+def _all_on(flight: Dict[str, Any], airline: str) -> bool:
+    """Every leg is flown by this airline ("United" matches "United Airlines")."""
+    want = airline.casefold().strip()
+    return bool(flight["airlines"]) and all(want in a.casefold() or a.casefold() in want for a in flight["airlines"])
+
+
+def _pick(who: str, flights: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Nonstop first; a connection only if there is no nonstop or it costs less."""
+    def show(f: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        return None if f is None else {"price": f["price"], "airline": " + ".join(f["airlines"]), "stops": f["stops"]}
+
+    nonstop = min((f for f in flights if f["stops"] == 0), key=lambda f: f["price"], default=None)
+    connecting = min((f for f in flights if f["stops"] > 0), key=lambda f: f["price"], default=None)
+    main = nonstop or connecting
+    cheaper = connecting if nonstop and connecting and connecting["price"] < nonstop["price"] else None
+    out = {"who": who, "price": None, "airline": "", "stops": None, "cheaper": show(cheaper)}
+    if main:
+        out.update(show(main) or {})
+    return out
+
+
+def parse(body: bytes, watch: Watch, preferred: List[str], checked_at: str, seats: Optional[int] = None) -> Observation:
+    """One observation from the service's answer: the best price and one per preferred
+    airline (nonstop first), and the price insight. Prices are for all the seats asked for."""
     o = Observation(watch.id, checked_at, watch.depart.isoformat(), watch.ret.isoformat(),
-                    ",".join(watch.origins), ",".join(watch.wish.airports))
+                    ",".join(watch.origins), ",".join(watch.wish.airports), seats=seats)
     try:
         data = json.loads(body.decode("utf-8", "replace"))
     except ValueError:
@@ -353,24 +411,15 @@ def parse(body: bytes, watch: Watch, preferred: List[str], checked_at: str) -> O
         o.error = str(data["error"])[:200]
         return o
     options = [x for x in (data.get("best_flights") or []) + (data.get("other_flights") or []) if isinstance(x, dict)]
-    priced = [(p, x) for x in options if (p := _int(x.get("price"))) is not None]
-    wanted = [a.casefold() for a in preferred]
-    if priced:
-        price, best = min(priced, key=lambda t: t[0])
-        legs = [leg for leg in best.get("flights") or [] if isinstance(leg, dict)]
-        names = []
-        for leg in legs:
-            name = str(leg.get("airline", "")).strip()
-            if name and name not in names:
-                names.append(name)
-        o.price, o.airline, o.stops = price, " + ".join(names), max(0, len(legs) - 1)
-        on_preferred = [(p, x) for p, x in priced
-                        if any(str(leg.get("airline", "")).casefold() in wanted for leg in x.get("flights") or [] if isinstance(leg, dict))]
+    flights = [f for x in options if (f := _flight(x)) is not None]
+    if flights:
+        best = _pick("Best price", flights)
+        o.picks = [best] + [_pick(name, [f for f in flights if _all_on(f, name)]) for name in preferred]
+        o.price, o.airline, o.stops = best["price"], best["airline"], best["stops"]
+        on_preferred = [p for p in o.picks[1:] if p["price"] is not None]
         if on_preferred:
-            pp, px = min(on_preferred, key=lambda t: t[0])
-            o.preferred_price = pp
-            o.preferred_airline = next((str(leg.get("airline")) for leg in px.get("flights") or []
-                                        if isinstance(leg, dict) and str(leg.get("airline", "")).casefold() in wanted), "")
+            top = min(on_preferred, key=lambda p: p["price"])
+            o.preferred_price, o.preferred_airline = top["price"], top["who"]
     insight = data.get("price_insights") or {}
     if isinstance(insight, dict):
         o.level = str(insight.get("price_level") or "").casefold()
@@ -407,6 +456,18 @@ def _on(day: date) -> str:
     return f"{day.strftime('%b')} {day.day}"
 
 
+def book_when(watch: Watch, today: date) -> str:
+    """One short sentence: the best time to book this trip."""
+    rule = rule_for(watch.brk.kind)
+    opens = watch.depart - timedelta(days=rule["book_from"])
+    closes = watch.depart - timedelta(days=rule["book_by"])
+    if closes < today:
+        return f"The usual time to book has passed ({_on(closes)}): book soon."
+    if opens <= today:
+        return f"Now is the best time to book, until {_on(closes)}."
+    return f"Best time to book: {_on(opens)} to {_on(closes)}."
+
+
 def advise(watch: Watch, history: List[Observation], today: date) -> Advice:
     rule = rule_for(watch.brk.kind)
     opens = watch.depart - timedelta(days=rule["book_from"])
@@ -423,10 +484,7 @@ def advise(watch: Watch, history: List[Observation], today: date) -> Advice:
         return Advice("not checked", f"Prices will be checked {when}.", window)
     latest, lowest = good[-1], min(o.price for o in good)  # type: ignore[type-var]
     days_to = (watch.depart - today).days
-    details = [f"{_money(latest.price)} round trip for everyone on {latest.airline or 'the cheapest airline'}"
-               + (f", {latest.stops} stop{'s' * (latest.stops != 1)}" if latest.stops else ", nonstop" if latest.stops == 0 else "")]
-    if latest.preferred_price is not None and latest.preferred_airline and latest.preferred_airline.casefold() not in latest.airline.casefold():
-        details.append(f"{_money(latest.preferred_price)} on {latest.preferred_airline} (your preferred airline)")
+    details = fare_lines(latest)
     if latest.typical_low and latest.typical_high:
         details.append(f"Typical for these dates: {_money(latest.typical_low)} to {_money(latest.typical_high)}")
     if len(good) > 1:
@@ -447,6 +505,46 @@ def advise(watch: Watch, history: List[Observation], today: date) -> Advice:
     return Advice(status, head, window, latest, lowest, details)
 
 
+def _stops(n: Optional[int]) -> str:
+    if n is None:
+        return ""
+    return "nonstop" if n == 0 else f"{n} stop{'s' * (n != 1)}"
+
+
+def _each(price: int, seats: Optional[int]) -> str:
+    return f" (about {_money(round(price / seats))} each for {seats})" if seats and seats > 1 else ""
+
+
+def fare_lines(o: Observation) -> List[str]:
+    """The best price, then each preferred airline: round trip, all seats, nonstop first."""
+    if not o.picks:  # a check from before picks were kept
+        if o.price is None:
+            return []
+        out = [f"Best price: {_money(o.price)} round trip for everyone on {o.airline or 'the cheapest airline'}"
+               + (f", {_stops(o.stops)}" if o.stops is not None else "")]
+        if o.preferred_price is not None and o.preferred_airline:
+            out.append(f"{o.preferred_airline}: {_money(o.preferred_price)}")
+        return out
+    out = []
+    for i, p in enumerate(o.picks):
+        if p.get("price") is None:
+            out.append(f"{p['who']}: no flights on these dates")
+            continue
+        if i == 0:
+            line = (f"Best price: {_money(p['price'])} round trip for everyone{_each(p['price'], o.seats)}, "
+                    f"{_stops(p['stops'])} on {p['airline']}")
+        else:
+            line = f"{p['who']}: {_money(p['price'])}, {_stops(p['stops'])}"
+        if p["stops"]:
+            line += " (no nonstop on these dates)"
+        c = p.get("cheaper")
+        if c:
+            line += (f"; {_money(c['price'])} with {_stops(c['stops'])}"
+                     + (f" on {c['airline']}" if i == 0 else "") + ", if you don't mind connecting")
+        out.append(line)
+    return out
+
+
 def _search_link(watch: Watch) -> str:
     """A Google Flights search you open yourself (SHIELD doesn't send it)."""
     q = f"Flights from {'/'.join(watch.origins)} to {'/'.join(watch.wish.airports)} on {watch.depart.isoformat()} through {watch.ret.isoformat()}"
@@ -459,13 +557,14 @@ def _search_link(watch: Watch) -> str:
 
 
 def check(watch_list: List[Watch], travellers: Travellers, preferred: List[str], store: FareStore, today: date,
-          get: Optional[Fetcher] = None, key: Optional[str] = None, log: Optional[Callable[[str], None]] = None) -> List[Tuple[Watch, Observation]]:
+          get: Optional[Fetcher] = None, key: Optional[str] = None, log: Optional[Callable[[str], None]] = None,
+          every: bool = False) -> List[Tuple[Watch, Observation]]:
     key = get_key() if key is None else key
     if not key:
         return []
     get = get or fetch
     out = []
-    for watch in due(watch_list, store, today):
+    for watch in due(watch_list, store, today, every=every):
         url = request_url(watch, travellers, key)
         if log:
             log(shown_url(url))
@@ -475,7 +574,7 @@ def check(watch_list: List[Watch], travellers: Travellers, preferred: List[str],
             status, body = 0, json.dumps({"error": f"couldn't reach the service ({type(exc).__name__})"}).encode()
         if status not in (200, 0) and not body:
             body = json.dumps({"error": f"HTTP {status}"}).encode()
-        obs = parse(body, watch, preferred, datetime.now().isoformat(timespec="seconds"))
+        obs = parse(body, watch, preferred, datetime.now().isoformat(timespec="seconds"), seats=travellers.seats)
         store.add(obs)
         out.append((watch, obs))
     return out

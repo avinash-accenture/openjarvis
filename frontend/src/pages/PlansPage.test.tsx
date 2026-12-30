@@ -7,7 +7,13 @@ import type { PlanAdvice, PlanBreak, PlanIdea } from '../lib/api';
 const advice: PlanAdvice = {
   status: 'watch', headline: 'Typical price ($1,135): keep watching; book by Feb 25.', window: 'Best time to book: Dec 27 to Feb 25',
   details: [], lowest: 1090, price: 1135, airline: 'JetBlue', stops: 1, typical_low: 630, typical_high: 1300,
-  preferred_price: 1210, preferred_airline: 'United', checked_at: '2027-01-02T09:00:00',
+  preferred_price: 1210, preferred_airline: 'United', checked_at: '2027-01-02T09:00:00', seats: 3,
+  picks: [
+    { who: 'Best price', price: 1135, airline: 'JetBlue', stops: 0, cheaper: { price: 890, airline: 'Spirit', stops: 1 } },
+    { who: 'United', price: 1290, airline: 'United', stops: 0, cheaper: null },
+    { who: 'American', price: 1180, airline: 'American Airlines', stops: 1, cheaper: null },
+    { who: 'Alaska', price: null, airline: '', stops: null, cheaper: null },
+  ],
 };
 const flyIdea: PlanIdea = {
   place: 'Orlando', airports: ['MCO'], flies: true, abroad: false, country: 'US', depart: '2027-03-27', return: '2027-04-02',
@@ -41,17 +47,28 @@ describe('Plans page', () => {
     expect(priceVerdict(null, true, true).label).toBe('No home airport');
   });
 
-  it('shows a trip with its price, typical range and preferred airline', () => {
+  it('shows the best price and each preferred airline, nonstop first', () => {
     const html = renderToStaticMarkup(<ul><IdeaRow idea={flyIdea} pricesOn /></ul>);
     expect(html).toContain('Orlando');
     expect(html).toContain('7 days · Mar 27 – Apr 2 · fly to MCO');
     expect(html).toContain('Keep watching');
     expect(html).toContain('$1,135');
-    expect(html).toContain('JetBlue · 1 stop');
-    expect(html).toContain('Usually $630 – $1,300 for these dates');
-    expect(html).toContain('$1,210 on United');
-    expect(html).toContain('Lowest seen: $1,090');
+    expect(html).toContain('nonstop · JetBlue');
+    expect(html).toContain('round trip for everyone · about $378 each for 3');
+    expect(html).toContain('or $890 with 1 stop on Spirit');
+    expect(html).toMatch(/United<\/span><span[^>]*>\$1,290<\/span><span[^>]*>nonstop</);
+    expect(html).toContain('1 stop · no nonstop');
+    expect(html).toContain('Alaska: no flights on these dates');
+    expect(html).not.toContain('$1,400');
+    expect(html).toContain('Usually $630 – $1,300 for everyone on these dates');
     expect(html).toContain('See flights');
+  });
+
+  it('copes with a reply from an older server (no airline prices)', () => {
+    const old = { ...advice } as Partial<PlanAdvice>;
+    delete old.picks;
+    const html = renderToStaticMarkup(<ul><IdeaRow idea={{ ...flyIdea, advice: old as PlanAdvice }} pricesOn /></ul>);
+    expect(html).toContain('Keep watching');
   });
 
   it('shows a break with its booking window and ideas', () => {

@@ -125,8 +125,11 @@ def _idea_lines(b: breaks_mod.Break, wishes: List[prefs.Wish], origins: List[str
         if watch is not None:
             advice = fares.advise(watch, store.history(watch.id), today)
             line += f" {advice.headline}"
-            if advice.latest is not None and advice.latest.typical_low and advice.latest.typical_high:
-                line += f" Typical for those dates: ${advice.latest.typical_low:,} to ${advice.latest.typical_high:,}."
+            if advice.latest is not None:
+                line += "".join(f" {d}." for d in fares.fare_lines(advice.latest))
+                if advice.latest.typical_low and advice.latest.typical_high:
+                    line += f" Typical for those dates: ${advice.latest.typical_low:,} to ${advice.latest.typical_high:,}."
+            line += f" {fares.book_when(watch, today)}"
         elif wish.flies and not origins:
             line += " Add your home airport on the Mac to watch prices: shield plan airports EWR."
         out.append(line)

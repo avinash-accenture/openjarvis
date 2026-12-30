@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Car, ExternalLink, Plane, Plus, RefreshCw, X } from 'lucide-react';
 import { addWish, fetchPlans, removeWish } from '../lib/api';
-import type { NewWish, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
-import { away, day, money, priceVerdict, SEASON_LABELS, span, windowProgress } from '../lib/plans';
+import type { FarePick, NewWish, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
+import { away, day, eachText, money, priceVerdict, SEASON_LABELS, span, stopsText, windowProgress } from '../lib/plans';
 import type { Tone } from '../lib/plans';
 
 const TONE: Record<Tone, { color: string; background: string }> = {
@@ -32,9 +32,33 @@ function Pill({ label, tone, title }: { label: string; tone: Tone; title?: strin
   );
 }
 
+function PickRow({ pick, best, seats }: { pick: FarePick; best: boolean; seats: number | null }) {
+  if (pick.price == null) {
+    return <div className="text-xs" style={muted}>{pick.who}: no flights on these dates</div>;
+  }
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-baseline gap-2 flex-wrap">
+        <span className={best ? 'text-xs font-medium w-20 shrink-0' : 'text-xs w-20 shrink-0'} style={best ? text : muted}>{pick.who}</span>
+        <span className={best ? 'text-lg font-semibold' : 'text-sm font-medium'} style={text}>{money(pick.price)}</span>
+        <span className="text-xs" style={muted}>
+          {[stopsText(pick.stops), best ? pick.airline : '', pick.stops ? 'no nonstop' : ''].filter(Boolean).join(' · ')}
+        </span>
+      </div>
+      {best && <span className="text-xs pl-[5.5rem]" style={muted}>round trip for everyone{eachText(pick.price, seats) ? ` · ${eachText(pick.price, seats)}` : ''}</span>}
+      {pick.cheaper && (
+        <span className="text-xs pl-[5.5rem]" style={muted}>
+          or {money(pick.cheaper.price)} with {stopsText(pick.cheaper.stops)}{best ? ` on ${pick.cheaper.airline}` : ''}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function IdeaRow({ idea, pricesOn }: { idea: PlanIdea; pricesOn: boolean }) {
   const v = priceVerdict(idea.advice, idea.flies, pricesOn);
   const a = idea.advice;
+  const picks = a?.picks ?? []; // an older server sends none
   const Icon = idea.flies ? Plane : Car;
   return (
     <li className="flex flex-col gap-1 py-2.5" style={{ borderTop: '1px solid var(--color-border)' }}>
@@ -49,27 +73,18 @@ export function IdeaRow({ idea, pricesOn }: { idea: PlanIdea; pricesOn: boolean 
         </div>
         <Pill label={v.label} tone={v.tone} title={v.hint} />
       </div>
-      {a?.price != null && (
-        <div className="pl-6 flex flex-col gap-0.5">
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="text-lg font-semibold" style={text}>{money(a.price)}</span>
-            <span className="text-xs" style={muted}>
-              round trip for everyone{a.airline ? ` · ${a.airline}` : ''}
-              {a.stops === 0 ? ' · nonstop' : a.stops ? ` · ${a.stops} stop${a.stops > 1 ? 's' : ''}` : ''}
-            </span>
-          </div>
+      {a && picks.length > 0 && (
+        <div className="pl-6 flex flex-col gap-1.5" aria-label={`Prices for ${idea.place}`}>
+          {picks.map((p, n) => <PickRow key={p.who} pick={p} best={n === 0} seats={a.seats} />)}
           {a.typical_low != null && a.typical_high != null && (
-            <span className="text-xs" style={muted}>Usually {money(a.typical_low)} – {money(a.typical_high)} for these dates</span>
+            <span className="text-xs" style={muted}>Usually {money(a.typical_low)} – {money(a.typical_high)} for everyone on these dates</span>
           )}
-          {a.preferred_price != null && a.preferred_airline && !a.airline.toLowerCase().includes(a.preferred_airline.toLowerCase()) && (
-            <span className="text-xs" style={muted}>{money(a.preferred_price)} on {a.preferred_airline}</span>
-          )}
-          {a.lowest != null && a.lowest < a.price && (
+          {a.lowest != null && a.price != null && a.lowest < a.price && (
             <span className="text-xs" style={muted}>Lowest seen: {money(a.lowest)}</span>
           )}
         </div>
       )}
-      {a && a.price == null && <p className="pl-6 text-xs" style={muted}>{v.hint}</p>}
+      {a && picks.length === 0 && <p className="pl-6 text-xs" style={muted}>{v.hint}</p>}
       {idea.issues.map((issue) => (
         <p key={issue} className="pl-6 text-xs flex gap-1.5" style={{ color: 'var(--color-warning, #b8860b)' }}>
           <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden /> {issue}
