@@ -23,7 +23,7 @@ from shield.planning import fares, prefs
 _BREAK = re.compile(r"\b(?:breaks?|long weekends?|vacations?|getaways?|recess|school holidays?|days? off (?:from )?school|no school days|time off school)\b", re.I)
 _FLIGHT = re.compile(r"\b(?:flights?|fares?|airfare|plane tickets?|tickets?|deals?)\b", re.I)
 _BOOK = re.compile(r"\b(?:when should (?:i|we) book|best time to book|good time to book|book (?:the )?(?:flights?|tickets?)|should (?:i|we) book)\b", re.I)
-_IDEAS = re.compile(r"\b(?:plan(?:ning)?|ideas?|what (?:should|can|could) we do|where (?:should|can|could) we go|suggest|trip)\b", re.I)
+_IDEAS = re.compile(r"\b(?:plan(?:s|ned|ning)?|ideas?|options?|what (?:should|can|could|will) we do|where\b.*\b(?:go|going|travel|plans?|visit|trip)|suggest(?:ions?)?|trips?|destinations?)\b", re.I)
 _WISHLIST = re.compile(r"\b(?:wish ?list|places? (?:i|we) want to (?:go|visit)|bucket list)\b", re.I)
 _LIST_ALL = re.compile(r"\b(?:all|list|every|upcoming|coming up|this year|rest of the year|school year)\b", re.I)
 _HOW_LONG = re.compile(r"\bhow (?:long|many days)\b", re.I)
@@ -191,7 +191,7 @@ def answer(question: str, today: Optional[date] = None, *, store: Any = None, ab
             lines.append("Price checks are off: add a flight-price key on the Mac with shield plan key.")
         return "\n".join(lines)
 
-    if _IDEAS.search(q) and not _HOW_LONG.search(q):
+    if (_IDEAS.search(q) or wishlist) and not _HOW_LONG.search(q):
         b = chosen[0]
         lines = [f"{b.name} is {_span(b)}, {_away(b.start, today)}."]
         ideas = _idea_lines(b, wishes, origins, fare_store, today)

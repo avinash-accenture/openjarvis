@@ -286,6 +286,12 @@ def test_sam_answers_about_breaks_trips_and_prices(env, monkeypatch) -> None:
     assert "Ideas from your wishlist:" in ideas and "- Orlando: 7 days, Apr 10 to Apr 16, fly to MCO." in ideas
     assert "- Cancun:" in ideas and "Lake cabin" not in ideas
     assert "Nothing on your wishlist suits it yet" in ask("what should we do for thanksgiving?")
+    for q in ("Sam, can you check my wish list and tell me where I have plans for spring break?",
+              "what are my plans for spring break?", "where are we going for spring break?",
+              "any trip options for spring break?", "which places on my wishlist fit spring break?"):
+        got = ask(q)
+        assert "Ideas from your wishlist:" in got and "Orlando" in got and "Cancun" in got, q
+    assert ask("when is spring break?") == "Spring Break: Sat Apr 10 to Sun Apr 18, 9 days, in 13 weeks."  # dates only
 
     # prices come from checks already stored: nothing is fetched while answering
     found = breaks.find(env.store, TODAY, events=EVENTS)
