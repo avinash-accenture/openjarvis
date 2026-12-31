@@ -1520,8 +1520,13 @@ export interface PlanAdvice {
   picks: FarePick[];
   seats: number | null;
 }
-export interface FareOption { price: number; airline: string; stops: number | null }
-export interface FarePick {
+export interface FareOption {
+  price: number; airline: string; stops: number | null;
+  /** The outbound flight: departure airport and times, minutes in all, where it changes planes. */
+  from?: string; leave?: string; arrive?: string; minutes?: number | null;
+  via?: { id: string; minutes: number | null; overnight: boolean }[];
+}
+export interface FarePick extends Partial<Omit<FareOption, 'price' | 'airline' | 'stops'>> {
   who: string; price: number | null; airline: string; stops: number | null;
   /** A connection, shown only when cheaper than the nonstop. */
   cheaper: FareOption | null;

@@ -153,11 +153,21 @@ def _me_facts(store: Any, attribute: str) -> List[str]:
 
 
 def home_airports(store: Any) -> List[str]:
-    return [a.upper() for a in _me_facts(store, "home_airport")]
+    return [a.upper() for a in _split(_me_facts(store, "home_airport"))]
+
+
+def _split(values: List[str]) -> List[str]:
+    """"American, United" or "American and United" is two names."""
+    out: List[str] = []
+    for v in values:
+        for part in re.split(r"\s*(?:,|;|/|&|\band\b)\s*", v):
+            if part.strip() and part.strip() not in out:
+                out.append(part.strip())
+    return out
 
 
 def airlines(store: Any) -> List[str]:
-    return _me_facts(store, "preferred_airline")
+    return _split(_me_facts(store, "preferred_airline"))
 
 
 def _age(birthday: str, on: date) -> Optional[int]:

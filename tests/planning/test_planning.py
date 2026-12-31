@@ -200,7 +200,7 @@ def test_checks_budget_advice_and_alerts(env, monkeypatch) -> None:
     advice = fares.advise(orlando, env.fares.history(orlando.id), TODAY)
     assert advice.status == "early" and "$612" in advice.headline
     assert "Best time to book (rule of thumb for spring): Jan 10 to Mar 11" == advice.window
-    assert "United: $689, nonstop" in advice.details and "Typical for these dates: $580 to $820" in advice.details
+    assert "United nonstop: $689 for all 3 (about $230 each); 2h 35m" in advice.details and "Typical for these dates: $580 to $820" in advice.details
     assert fares.alerts(watch_list, env.fares, TODAY) == []
 
     def observe(day: date, price: int, level: str) -> fares.Advice:
@@ -360,31 +360,45 @@ def test_plans_page_data_and_wishlist_api(env, monkeypatch) -> None:
     assert client.delete("/api/plans/wishlist", params={"place": "Paris"}).status_code == 422
 
 
+def _leg(airline: str, dep: str, t1: str, arr: str, t2: str, minutes: int) -> dict:
+    return {"airline": airline, "duration": minutes, "departure_airport": {"id": dep, "time": f"2027-04-10 {t1}"},
+            "arrival_airport": {"id": arr, "time": f"2027-04-10 {t2}"}}
+
+
 def test_nonstop_first_and_each_preferred_airline(env, tmp_path) -> None:
     found = breaks.find(env.store, TODAY, events=EVENTS)
     watch = fares.watches(found, prefs.wishes(ABOUT), ["EWR"])[0]
     page = {"best_flights": [
-        {"flights": [{"airline": "JetBlue"}], "price": 1135},                                  # cheapest nonstop
-        {"flights": [{"airline": "Spirit"}, {"airline": "Spirit"}], "price": 890},             # cheaper, 1 stop
-        {"flights": [{"airline": "United"}], "price": 1290},                                   # United nonstop
-        {"flights": [{"airline": "United"}, {"airline": "United"}], "price": 1400},            # dearer: not shown
-        {"flights": [{"airline": "American Airlines"}, {"airline": "American Airlines"}], "price": 1180},  # only connecting
-        {"flights": [{"airline": "Delta"}, {"airline": "United"}], "price": 900},              # mixed: not "on United"
+        {"flights": [_leg("JetBlue", "EWR", "08:15", "SJU", "12:20", 245)], "price": 1446, "total_duration": 245},
+        {"flights": [_leg("JetBlue", "EWR", "06:00", "FLL", "09:05", 185), _leg("JetBlue", "FLL", "11:15", "SJU", "14:10", 175)],
+         "layovers": [{"duration": 130, "id": "FLL", "name": "Fort Lauderdale"}], "price": 1135, "total_duration": 490},
+        {"flights": [_leg("United", "EWR", "09:30", "SJU", "13:40", 250)], "price": 1597, "total_duration": 250},
+        {"flights": [_leg("United", "EWR", "07:00", "IAD", "08:20", 80), _leg("United", "IAD", "10:00", "SJU", "14:00", 240)],
+         "layovers": [{"duration": 100, "id": "IAD"}], "price": 1700},                         # dearer: not shown
+        {"flights": [_leg("American", "EWR", "06:10", "MIA", "09:20", 190), _leg("American", "MIA", "21:30", "SJU", "00:30", 180)],
+         "layovers": [{"duration": 730, "id": "MIA", "overnight": False}], "price": 1180, "total_duration": 1100},
+        {"flights": [_leg("Delta", "EWR", "07:00", "ATL", "09:00", 120), _leg("United", "ATL", "10:00", "SJU", "13:00", 180)],
+         "price": 1250},                                                                     # mixed: not "on United"
     ], "price_insights": {"price_level": "typical", "typical_price_range": [630, 1300]}}
     o = fares.parse(json.dumps(page).encode(), watch, ["United", "American", "Alaska"], "2027-01-04T09:00:00", seats=3)
-    assert (o.price, o.airline, o.stops) == (1135, "JetBlue", 0)  # nonstop leads, even though a connection is cheaper
+    assert (o.price, o.airline, o.stops) == (1446, "JetBlue", 0)  # nonstop leads, even though a connection is cheaper
     best, united, american, alaska = o.picks
-    assert best["cheaper"] == {"price": 890, "airline": "Spirit", "stops": 1}
-    assert (united["price"], united["stops"], united["cheaper"]) == (1290, 0, None)
+    assert (best["cheaper"]["price"], best["cheaper"]["via"]) == (1135, [{"id": "FLL", "minutes": 130, "overnight": False}])
+    assert (united["price"], united["stops"], united["cheaper"]) == (1597, 0, None)
     assert (american["price"], american["stops"]) == (1180, 1) and alaska["price"] is None
-    lines = fares.fare_lines(o)
-    assert lines == [
-        "Best price: $1,135 round trip for everyone (about $378 each for 3), nonstop on JetBlue;"
-        " $890 with 1 stop on Spirit, if you don't mind connecting",
-        "United: $1,290, nonstop",
-        "American: $1,180, 1 stop (no nonstop on these dates)",
+    assert fares.fare_lines(o) == [
+        "Nonstop on JetBlue: $1,446 for all 3 (about $482 each); leaves EWR 8:15 AM, lands 12:20 PM, 4h 05m",
+        "With 1 stop on JetBlue: $1,135 for all 3 (about $378 each), $311 less; leaves EWR 6:00 AM, lands 2:10 PM,"
+        " 8h 10m in all, change in FLL (2h 10m)",
+        "United nonstop: $1,597 for all 3 (about $532 each); leaves EWR 9:30 AM, lands 1:40 PM, 4h 10m",
+        "American, 1 stop (no nonstop): $1,180 for all 3 (about $393 each); leaves EWR 6:10 AM, lands 12:30 AM,"
+        " 18h 20m in all, change in MIA (12h 10m)",
         "Alaska: no flights on these dates",
     ]
+    # "American, United" in about-me is two airlines
+    assert prefs._split(["American, United"]) == ["American", "United"]
+    assert prefs._split(["Delta and JetBlue", "United/Alaska"]) == ["Delta", "JetBlue", "United", "Alaska"]
+    assert fares._all_on({"airlines": ["United Airlines"]}, "United") and not fares._all_on({"airlines": ["United"]}, "American, United")
     # kept across a restart, and an older fares.db gains the new columns
     store = fares.FareStore(tmp_path / "f.db")
     store.add(o)
@@ -395,11 +409,11 @@ def test_nonstop_first_and_each_preferred_airline(env, tmp_path) -> None:
     con.executescript(fares._SCHEMA.replace("  error TEXT DEFAULT '',\n  picks TEXT DEFAULT '',\n  seats INTEGER\n", "  error TEXT DEFAULT ''\n"))
     con.close()
     fares.FareStore(old).add(o)
-    # Sam says the prices and when to book
+    # Sam says the options and when to book
     env.fares.add(o)
     got = answers.answer("any flight deals for spring break?", TODAY, store=env.store, about_text=ABOUT,
                          fare_store=env.fares, events=EVENTS)
-    assert "nonstop on JetBlue" in got and "United: $1,290, nonstop" in got and "American: $1,180, 1 stop" in got
+    assert "Nonstop on JetBlue: $1,446 for all 3" in got and "With 1 stop on JetBlue: $1,135" in got and "United nonstop: $1,597" in got
     assert "Best time to book: Jan 10 to Mar 11." in got
 
 

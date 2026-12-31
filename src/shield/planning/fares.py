@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import threading
@@ -359,8 +360,18 @@ def _int(value: Any) -> Optional[int]:
         return None
 
 
+def _clock(stamp: Any) -> str:
+    """"2027-04-10 08:15" -> "8:15 AM"."""
+    m = re.search(r"(\d{1,2}):(\d{2})\s*$", str(stamp or ""))
+    if not m:
+        return ""
+    h, mi = int(m.group(1)), m.group(2)
+    return f"{(h % 12) or 12}:{mi} {'AM' if h < 12 else 'PM'}"
+
+
 def _flight(option: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """{"price", "airlines", "stops"} for one option of the answer (stops on the way out)."""
+    """One option of the answer: price (round trip, everyone), airlines, and the
+    outbound flight's times, length and layovers."""
     price = _int(option.get("price"))
     legs = [leg for leg in option.get("flights") or [] if isinstance(leg, dict)]
     if price is None or not legs:
@@ -370,25 +381,42 @@ def _flight(option: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         name = str(leg.get("airline", "")).strip()
         if name and name not in names:
             names.append(name)
-    return {"price": price, "airlines": names, "stops": len(legs) - 1}
+    via = []
+    for lay in option.get("layovers") or []:
+        if isinstance(lay, dict):
+            via.append({"id": str(lay.get("id") or lay.get("name") or "")[:40], "minutes": _int(lay.get("duration")),
+                        "overnight": bool(lay.get("overnight"))})
+    first = legs[0].get("departure_airport") or {}
+    last = legs[-1].get("arrival_airport") or {}
+    minutes = _int(option.get("total_duration"))
+    if minutes is None:
+        parts = [_int(leg.get("duration")) for leg in legs] + [v["minutes"] for v in via]
+        minutes = sum(parts) if all(x is not None for x in parts) else None  # type: ignore[misc]
+    return {"price": price, "airlines": names, "stops": len(legs) - 1, "via": via, "minutes": minutes,
+            "leave": _clock(first.get("time") if isinstance(first, dict) else ""),
+            "arrive": _clock(last.get("time") if isinstance(last, dict) else ""),
+            "from": str(first.get("id", "")) if isinstance(first, dict) else ""}
 
 
 def _all_on(flight: Dict[str, Any], airline: str) -> bool:
-    """Every leg is flown by this airline ("United" matches "United Airlines")."""
+    """Every leg is flown by this airline ("United" matches "United Airlines", not "American, United")."""
     want = airline.casefold().strip()
-    return bool(flight["airlines"]) and all(want in a.casefold() or a.casefold() in want for a in flight["airlines"])
+    return bool(want) and bool(flight["airlines"]) and all(re.search(rf"\b{re.escape(want)}\b", a.casefold()) for a in flight["airlines"])
 
 
 def _pick(who: str, flights: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Nonstop first; a connection only if there is no nonstop or it costs less."""
     def show(f: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-        return None if f is None else {"price": f["price"], "airline": " + ".join(f["airlines"]), "stops": f["stops"]}
+        if f is None:
+            return None
+        return {"price": f["price"], "airline": " + ".join(f["airlines"]), "stops": f["stops"], "via": f["via"],
+                "minutes": f["minutes"], "leave": f["leave"], "arrive": f["arrive"], "from": f["from"]}
 
     nonstop = min((f for f in flights if f["stops"] == 0), key=lambda f: f["price"], default=None)
     connecting = min((f for f in flights if f["stops"] > 0), key=lambda f: f["price"], default=None)
     main = nonstop or connecting
     cheaper = connecting if nonstop and connecting and connecting["price"] < nonstop["price"] else None
-    out = {"who": who, "price": None, "airline": "", "stops": None, "cheaper": show(cheaper)}
+    out: Dict[str, Any] = {"who": who, "price": None, "airline": "", "stops": None, "cheaper": show(cheaper)}
     if main:
         out.update(show(main) or {})
     return out
@@ -512,36 +540,72 @@ def _stops(n: Optional[int]) -> str:
 
 
 def _each(price: int, seats: Optional[int]) -> str:
-    return f" (about {_money(round(price / seats))} each for {seats})" if seats and seats > 1 else ""
+    return f" (about {_money(round(price / seats))} each)" if seats and seats > 1 else ""
+
+
+def _hm(minutes: Optional[int]) -> str:
+    if not minutes:
+        return ""
+    h, m = divmod(int(minutes), 60)
+    return f"{h}h {m:02d}m" if h else f"{m}m"
+
+
+def _trip(f: Dict[str, Any]) -> str:
+    """"leaves EWR 8:15 AM, lands 12:20 PM, 4h 05m" plus where it stops and for how long."""
+    bits = []
+    if f.get("leave"):
+        bits.append(f"leaves {f['from'] + ' ' if f.get('from') else ''}{f['leave']}"
+                    + (f", lands {f['arrive']}" if f.get("arrive") else ""))
+    if f.get("minutes"):
+        bits.append(f"{_hm(f['minutes'])} in all" if f.get("stops") else _hm(f["minutes"]))
+    for v in f.get("via") or []:
+        wait = f" ({_hm(v.get('minutes'))}{', overnight' if v.get('overnight') else ''})" if v.get("minutes") else ""
+        if v.get("id"):
+            bits.append(f"change in {v['id']}{wait}")
+    return ", ".join(bits)
+
+
+def _option(label: str, f: Dict[str, Any], seats: Optional[int], save: Optional[int] = None) -> str:
+    line = f"{label}: {_money(f['price'])} for {'all ' + str(seats) if seats and seats > 1 else 'everyone'}{_each(f['price'], seats)}"
+    if save:
+        line += f", {_money(save)} less"
+    trip = _trip(f)
+    return line + (f"; {trip}" if trip else "")
 
 
 def fare_lines(o: Observation) -> List[str]:
-    """The best price, then each preferred airline: round trip, all seats, nonstop first."""
+    """One line per option, round trip, prices for everyone: the cheapest nonstop,
+    a cheaper connection if there is one, then each preferred airline."""
     if not o.picks:  # a check from before picks were kept
         if o.price is None:
             return []
-        out = [f"Best price: {_money(o.price)} round trip for everyone on {o.airline or 'the cheapest airline'}"
+        out = [f"Cheapest: {_money(o.price)} round trip for everyone on {o.airline or 'the cheapest airline'}"
                + (f", {_stops(o.stops)}" if o.stops is not None else "")]
         if o.preferred_price is not None and o.preferred_airline:
             out.append(f"{o.preferred_airline}: {_money(o.preferred_price)}")
         return out
-    out = []
-    for i, p in enumerate(o.picks):
+    out: List[str] = []
+    best, rest = o.picks[0], o.picks[1:]
+    if best.get("price") is not None:
+        if best["stops"] == 0:
+            out.append(_option(f"Nonstop on {best['airline']}", best, o.seats))
+        else:
+            out.append(_option(f"No nonstop; cheapest is {_stops(best['stops'])} on {best['airline']}", best, o.seats))
+        c = best.get("cheaper")
+        if c:
+            out.append(_option(f"With {_stops(c['stops'])} on {c['airline']}", c, o.seats, save=best["price"] - c["price"]))
+    for p in rest:
         if p.get("price") is None:
             out.append(f"{p['who']}: no flights on these dates")
-            continue
-        if i == 0:
-            line = (f"Best price: {_money(p['price'])} round trip for everyone{_each(p['price'], o.seats)}, "
-                    f"{_stops(p['stops'])} on {p['airline']}")
+        elif best.get("price") is not None and p["price"] == best["price"] and p["stops"] == best["stops"] and \
+                re.search(rf"\b{re.escape(p['who'].casefold())}\b", best["airline"].casefold()):
+            out.append(f"{p['who']}: that's the nonstop above" if p["stops"] == 0 else f"{p['who']}: same as above")
         else:
-            line = f"{p['who']}: {_money(p['price'])}, {_stops(p['stops'])}"
-        if p["stops"]:
-            line += " (no nonstop on these dates)"
-        c = p.get("cheaper")
-        if c:
-            line += (f"; {_money(c['price'])} with {_stops(c['stops'])}"
-                     + (f" on {c['airline']}" if i == 0 else "") + ", if you don't mind connecting")
-        out.append(line)
+            label = f"{p['who']} nonstop" if p["stops"] == 0 else f"{p['who']}, {_stops(p['stops'])} (no nonstop)"
+            out.append(_option(label, p, o.seats))
+            c = p.get("cheaper")
+            if c:
+                out.append(_option(f"{p['who']} with {_stops(c['stops'])}", c, o.seats, save=p["price"] - c["price"]))
     return out
 
 

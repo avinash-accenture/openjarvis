@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Car, ExternalLink, Plane, Plus, RefreshCw, X } from 'lucide-react';
 import { addWish, fetchPlans, removeWish } from '../lib/api';
-import type { FarePick, NewWish, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
-import { away, day, eachText, money, priceVerdict, SEASON_LABELS, span, stopsText, windowProgress } from '../lib/plans';
+import type { FareOption, FarePick, NewWish, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
+import { away, day, eachText, money, priceVerdict, SEASON_LABELS, span, stopsText, tripText, windowProgress } from '../lib/plans';
 import type { Tone } from '../lib/plans';
 
 const TONE: Record<Tone, { color: string; background: string }> = {
@@ -32,27 +32,48 @@ function Pill({ label, tone, title }: { label: string; tone: Tone; title?: strin
   );
 }
 
-function PickRow({ pick, best, seats }: { pick: FarePick; best: boolean; seats: number | null }) {
-  if (pick.price == null) {
-    return <div className="text-xs" style={muted}>{pick.who}: no flights on these dates</div>;
-  }
+function OptionRow({ label, option, seats, lead, note }: {
+  label: string; option: FareOption; seats: number | null; lead?: boolean; note?: string;
+}) {
+  const each = eachText(option.price, seats);
+  const sub = [note, each, tripText(option)].filter(Boolean).join(' · ');
   return (
     <div className="flex flex-col">
-      <div className="flex items-baseline gap-2 flex-wrap">
-        <span className={best ? 'text-xs font-medium w-20 shrink-0' : 'text-xs w-20 shrink-0'} style={best ? text : muted}>{pick.who}</span>
-        <span className={best ? 'text-lg font-semibold' : 'text-sm font-medium'} style={text}>{money(pick.price)}</span>
-        <span className="text-xs" style={muted}>
-          {[stopsText(pick.stops), best ? pick.airline : '', pick.stops ? 'no nonstop' : ''].filter(Boolean).join(' · ')}
-        </span>
+      <div className="flex items-baseline gap-2">
+        <span className={`text-xs flex-1 min-w-0 ${lead ? 'font-medium' : ''}`} style={lead ? text : muted}>{label}</span>
+        <span className={lead ? 'text-lg font-semibold' : 'text-sm font-medium'} style={text}>{money(option.price)}</span>
       </div>
-      {best && <span className="text-xs pl-[5.5rem]" style={muted}>round trip for everyone{eachText(pick.price, seats) ? ` · ${eachText(pick.price, seats)}` : ''}</span>}
-      {pick.cheaper && (
-        <span className="text-xs pl-[5.5rem]" style={muted}>
-          or {money(pick.cheaper.price)} with {stopsText(pick.cheaper.stops)}{best ? ` on ${pick.cheaper.airline}` : ''}
-        </span>
-      )}
+      {sub && <span className="text-xs" style={muted}>{sub}</span>}
     </div>
   );
+}
+
+/** The best price first, then each preferred airline; one row per option, nonstop first. */
+export function PickRows({ picks, seats }: { picks: FarePick[]; seats: number | null }) {
+  const [best, ...rest] = picks;
+  const rows: React.ReactNode[] = [];
+  const asOption = (p: FarePick) => p as unknown as FareOption;
+  if (best?.price != null) {
+    rows.push(<OptionRow key="best" lead seats={seats} option={asOption(best)}
+      label={best.stops === 0 ? `Nonstop · ${best.airline}` : `No nonstop · ${stopsText(best.stops)} · ${best.airline}`} />);
+    if (best.cheaper) {
+      rows.push(<OptionRow key="best-cheaper" seats={seats} option={best.cheaper}
+        label={`${stopsText(best.cheaper.stops)} · ${best.cheaper.airline}`} note={`${money(best.price - best.cheaper.price)} less`} />);
+    }
+  }
+  for (const p of rest) {
+    if (p.price == null) {
+      rows.push(<div key={p.who} className="text-xs" style={muted}>{p.who}: no flights on these dates</div>);
+      continue;
+    }
+    rows.push(<OptionRow key={p.who} seats={seats} option={asOption(p)}
+      label={p.stops === 0 ? `${p.who} · nonstop` : `${p.who} · ${stopsText(p.stops)} · no nonstop`} />);
+    if (p.cheaper) {
+      rows.push(<OptionRow key={`${p.who}-cheaper`} seats={seats} option={p.cheaper}
+        label={`${p.who} · ${stopsText(p.cheaper.stops)}`} note={`${money(p.price - p.cheaper.price)} less`} />);
+    }
+  }
+  return <>{rows}</>;
 }
 
 export function IdeaRow({ idea, pricesOn }: { idea: PlanIdea; pricesOn: boolean }) {
@@ -74,8 +95,9 @@ export function IdeaRow({ idea, pricesOn }: { idea: PlanIdea; pricesOn: boolean 
         <Pill label={v.label} tone={v.tone} title={v.hint} />
       </div>
       {a && picks.length > 0 && (
-        <div className="pl-6 flex flex-col gap-1.5" aria-label={`Prices for ${idea.place}`}>
-          {picks.map((p, n) => <PickRow key={p.who} pick={p} best={n === 0} seats={a.seats} />)}
+        <div className="pl-6 flex flex-col gap-2" aria-label={`Prices for ${idea.place}`}>
+          <span className="text-xs" style={muted}>Round trip, price for everyone · times are the flight out</span>
+          <PickRows picks={picks} seats={a.seats} />
           {a.typical_low != null && a.typical_high != null && (
             <span className="text-xs" style={muted}>Usually {money(a.typical_low)} – {money(a.typical_high)} for everyone on these dates</span>
           )}

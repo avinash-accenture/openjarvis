@@ -1,4 +1,4 @@
-import type { PlanAdvice } from './api';
+import type { FareOption, PlanAdvice } from './api';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -75,5 +75,22 @@ export function stopsText(n: number | null | undefined): string {
 
 /** "$1,135 for 3 · about $378 each" */
 export function eachText(price: number, seats: number | null): string {
-  return seats && seats > 1 ? `about ${money(Math.round(price / seats))} each for ${seats}` : '';
+  return seats && seats > 1 ? `${money(Math.round(price / seats))} each × ${seats}` : '';
+}
+
+export function hm(minutes: number | null | undefined): string {
+  if (!minutes) return '';
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+}
+
+/** "EWR 8:15 AM → 12:20 PM · 4h 05m · change in FLL (2h 10m)" */
+export function tripText(f: FareOption): string {
+  const bits: string[] = [];
+  if (f.leave) bits.push(`${f.from ? `${f.from} ` : ''}${f.leave}${f.arrive ? ` → ${f.arrive}` : ''}`);
+  if (f.minutes) bits.push(f.stops ? `${hm(f.minutes)} in all` : hm(f.minutes));
+  for (const v of f.via ?? []) {
+    if (v.id) bits.push(`change in ${v.id}${v.minutes ? ` (${hm(v.minutes)}${v.overnight ? ', overnight' : ''})` : ''}`);
+  }
+  return bits.join(' · ');
 }

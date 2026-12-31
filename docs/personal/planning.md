@@ -104,10 +104,13 @@ for your adults and children; infants ride on a lap), with the price per
 seat beside it. From one search SHIELD picks:
 
 - **Best price**: the cheapest **nonstop**, on any airline. A flight with
-  stops is shown only when it is cheaper than the nonstop ("or $890 with
-  1 stop"), or when there is no nonstop at all.
+  stops is shown only when it is cheaper than the nonstop (on its own
+  line, with how much less it costs), or when there is no nonstop at all.
+- Each option shows the flight out: departure airport and time, landing
+  time, total length, and where and how long you change planes. Choosing
+  the return flight needs one more search, so it's left to "See flights".
 - **One line per preferred airline** (`preferred_airline` in about-me, for
-  example United and American), with the same nonstop-first rule. A trip
+  example United and American; "American, United" in one value counts as two), with the same nonstop-first rule. A trip
   counts as "on United" only when every flight is United.
 - **When to book**: the booking window for that break.
 

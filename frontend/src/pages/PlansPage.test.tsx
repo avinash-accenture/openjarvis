@@ -9,9 +9,11 @@ const advice: PlanAdvice = {
   details: [], lowest: 1090, price: 1135, airline: 'JetBlue', stops: 1, typical_low: 630, typical_high: 1300,
   preferred_price: 1210, preferred_airline: 'United', checked_at: '2027-01-02T09:00:00', seats: 3,
   picks: [
-    { who: 'Best price', price: 1135, airline: 'JetBlue', stops: 0, cheaper: { price: 890, airline: 'Spirit', stops: 1 } },
-    { who: 'United', price: 1290, airline: 'United', stops: 0, cheaper: null },
-    { who: 'American', price: 1180, airline: 'American Airlines', stops: 1, cheaper: null },
+    { who: 'Best price', price: 1446, airline: 'JetBlue', stops: 0, from: 'EWR', leave: '8:15 AM', arrive: '12:20 PM', minutes: 245, via: [],
+      cheaper: { price: 1135, airline: 'JetBlue', stops: 1, from: 'EWR', leave: '6:00 AM', arrive: '2:10 PM', minutes: 490,
+        via: [{ id: 'FLL', minutes: 130, overnight: false }] } },
+    { who: 'United', price: 1597, airline: 'United', stops: 0, leave: '9:30 AM', arrive: '1:40 PM', from: 'EWR', minutes: 250, via: [], cheaper: null },
+    { who: 'American', price: 1180, airline: 'American', stops: 1, cheaper: null },
     { who: 'Alaska', price: null, airline: '', stops: null, cheaper: null },
   ],
 };
@@ -52,14 +54,15 @@ describe('Plans page', () => {
     expect(html).toContain('Orlando');
     expect(html).toContain('7 days · Mar 27 – Apr 2 · fly to MCO');
     expect(html).toContain('Keep watching');
-    expect(html).toContain('$1,135');
-    expect(html).toContain('nonstop · JetBlue');
-    expect(html).toContain('round trip for everyone · about $378 each for 3');
-    expect(html).toContain('or $890 with 1 stop on Spirit');
-    expect(html).toMatch(/United<\/span><span[^>]*>\$1,290<\/span><span[^>]*>nonstop</);
-    expect(html).toContain('1 stop · no nonstop');
+    expect(html).toContain('Round trip, price for everyone · times are the flight out');
+    expect(html).toContain('Nonstop · JetBlue');
+    expect(html).toContain('$1,446');
+    expect(html).toContain('$482 each × 3 · EWR 8:15 AM → 12:20 PM · 4h 05m');
+    expect(html).toContain('1 stop · JetBlue');
+    expect(html).toContain('$311 less · $378 each × 3 · EWR 6:00 AM → 2:10 PM · 8h 10m in all · change in FLL (2h 10m)');
+    expect(html).toContain('United · nonstop');
+    expect(html).toContain('American · 1 stop · no nonstop');
     expect(html).toContain('Alaska: no flights on these dates');
-    expect(html).not.toContain('$1,400');
     expect(html).toContain('Usually $630 – $1,300 for everyone on these dates');
     expect(html).toContain('See flights');
   });
