@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import {
-  addItems, applyChange, changeItem, clearList, deleteList, fetchLists, followLists,
-  newList, openCount, putItem, quick, removeItem,
+  addItems, applyChange, changeItem, clearList, deleteList, fetchLists, followLists, isOffline, loadSaved,
+  newList, openCount, putItem, queueTick, queuedTicks, quick, removeItem, saveLists, savedWhen, sendQueued, withQueued,
 } from '../lib/lists';
 import type { ListItem, ListsState } from '../lib/lists';
 
@@ -15,6 +15,18 @@ function remembered(): string {
   } catch {
     return '';
   }
+}
+
+/** Shown while the Mac can't be reached and the saved copy is on screen. */
+export function OfflineNote({ savedAt, waiting }: { savedAt: string; waiting: number }) {
+  return (
+    <div className="text-sm rounded-lg px-3 py-2" role="status"
+      style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}>
+      Offline: showing your lists from {savedWhen(savedAt)}. You can tick items off;
+      {waiting ? ` ${waiting} ${waiting === 1 ? 'tick waits' : 'ticks wait'} to be sent when you're back online.` : ' they’re sent when you’re back online.'}
+      {' '}Adding and deleting need a connection.
+    </div>
+  );
 }
 
 function ItemRow({ item, onToggle, onDelete }: { item: ListItem; onToggle: () => void; onDelete: () => void }) {
@@ -48,28 +60,82 @@ export function ListsPage({ standalone = false }: { standalone?: boolean }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [listsOnly, setListsOnly] = useState(false);
+  // When the Mac can't be reached: the time of the saved copy on screen.
+  const [offlineSince, setOfflineSince] = useState('');
+  const [waiting, setWaiting] = useState(() => queuedTicks().length);
   const inputRef = useRef<HTMLInputElement>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     const abort = new AbortController();
+    // Back online after the stream dropped: send what was ticked meanwhile.
+    const flush = async () => {
+      if (!queuedTicks().length) return;
+      const sent = await sendQueued(stateRef.current);
+      sent.forEach((item) => setState((s) => putItem(s, item)));
+      setWaiting(queuedTicks().length);
+    };
+    const wentOffline = () => { const copy = loadSaved(); if (copy) setOfflineSince(copy.savedAt); };
+    window.addEventListener('offline', wentOffline);
+    const saved = loadSaved();
+    if (saved) {
+      // Show the last copy at once; the Mac's answer replaces it.
+      setState(withQueued(saved.state));
+      setListsOnly(saved.listsOnly);
+    }
+    let wake: () => void = () => undefined;
+    const online = () => wake();
+    window.addEventListener('online', online);
     (async () => {
-      try {
-        const first = await fetchLists();
-        setListsOnly(first.lists_only);
-        setState({ seq: first.seq, lists: first.lists, items: first.items });
-        setError('');
-        await followLists(
-          first.seq,
-          (event) => setState((s) => (event.type === 'snapshot' ? event.state : applyChange(s, event.change))),
-          setStatus,
-          abort.signal,
-        );
-      } catch (e) {
-        if (!abort.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+      let wait = 3000;
+      while (!abort.signal.aborted) {
+        try {
+          const first = await fetchLists();
+          const fresh: ListsState = { seq: first.seq, lists: first.lists, items: first.items };
+          setListsOnly(first.lists_only);
+          setState(withQueued(fresh));
+          setOfflineSince('');
+          setError('');
+          const sent = await sendQueued(fresh);
+          sent.forEach((item) => setState((s) => putItem(s, item)));
+          setWaiting(queuedTicks().length);
+          await followLists(
+            first.seq,
+            (event) => setState((s) => (event.type === 'snapshot' ? withQueued(event.state) : applyChange(s, event.change))),
+            (st) => {
+              setStatus(st);
+              if (st === 'live') { setOfflineSince(''); void flush(); }
+              else if (typeof navigator !== 'undefined' && navigator.onLine === false) wentOffline();
+            },
+            abort.signal,
+          );
+          return;
+        } catch (e) {
+          if (abort.signal.aborted) return;
+          const copy = loadSaved();
+          if (isOffline(e) && copy) {
+            setOfflineSince(copy.savedAt);
+            setStatus('reconnecting');
+          } else if (isOffline(e)) {
+            setError('Can’t reach SHIELD, and no lists are saved on this phone yet. Open Lists once while online.');
+            setStatus('reconnecting');
+          } else {
+            setError(e instanceof Error ? e.message : String(e));
+            return;
+          }
+        }
+        await new Promise<void>((r) => { const t = setTimeout(r, wait); wake = () => { clearTimeout(t); r(); }; });
+        wait = Math.min(wait * 2, 30000);
       }
     })();
-    return () => abort.abort();
+    return () => { abort.abort(); wake(); window.removeEventListener('online', online); window.removeEventListener('offline', wentOffline); };
   }, []);
+
+  // Keep the saved copy current while connected (never overwrite it with the offline view).
+  useEffect(() => {
+    if (status === 'live' && !offlineSince && state.seq > 0) saveLists(state, listsOnly);
+  }, [state, status, offlineSince, listsOnly]);
 
   const current = useMemo(() => {
     if (state.lists.some((l) => l.name === selected)) return selected;
@@ -113,9 +179,21 @@ export function ListsPage({ standalone = false }: { standalone?: boolean }) {
     run(async () => {
       // Show the tick at once; the server's answer (same version) confirms it.
       setState((s) => putItem(s, { ...item, done: !item.done, version: item.version + 1 }));
-      const fresh = await changeItem(item.id, { done: !item.done });
-      setState((s) => putItem(s, fresh));
+      const later = () => { queueTick(item.id, !item.done); setWaiting(queuedTicks().length); };
+      if (offlineSince) return later();
+      try {
+        const fresh = await changeItem(item.id, { done: !item.done });
+        setState((s) => putItem(s, fresh));
+      } catch (e) {
+        if (!isOffline(e)) throw e;
+        later();
+      }
     });
+
+  const needsConnection = (fn: () => Promise<unknown>) => () => {
+    if (offlineSince) { setMessage('Deleting needs a connection. It’ll work once you’re back online.'); return; }
+    return run(fn);
+  };
 
   const items = state.items.filter((i) => i.list === current);
   const open = items.filter((i) => !i.done).sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
@@ -138,7 +216,7 @@ export function ListsPage({ standalone = false }: { standalone?: boolean }) {
           </div>
           <span className="flex items-center gap-1.5 text-xs shrink-0 mt-1" style={{ color: 'var(--color-text-secondary)' }} aria-live="polite">
             <span className="w-2 h-2 rounded-full" style={{ background: dot }} />
-            {status === 'live' ? 'Live' : status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}
+            {offlineSince ? 'Offline' : status === 'live' ? 'Live' : status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}
           </span>
         </div>
 
@@ -160,6 +238,7 @@ export function ListsPage({ standalone = false }: { standalone?: boolean }) {
             );
           })}
           <button
+            disabled={!!offlineSince}
             onClick={() => {
               const name = window.prompt('Name of the new list (a shop, or anything)');
               if (name?.trim()) run(async () => { const made = await newList(name.trim()); choose(made.name); });
@@ -171,7 +250,9 @@ export function ListsPage({ standalone = false }: { standalone?: boolean }) {
           </button>
         </div>
 
-        {current && (
+        {offlineSince && <OfflineNote savedAt={offlineSince} waiting={waiting} />}
+
+        {current && !offlineSince && (
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
             <input
               ref={inputRef}
@@ -194,22 +275,22 @@ export function ListsPage({ standalone = false }: { standalone?: boolean }) {
             <div className="text-sm py-4" style={{ color: 'var(--color-text-secondary)' }}>Nothing on the {current} list.</div>
           )}
           {open.map((item) => (
-            <ItemRow key={item.id} item={item} onToggle={() => toggle(item)} onDelete={() => run(() => removeItem(item.id))} />
+            <ItemRow key={item.id} item={item} onToggle={() => toggle(item)} onDelete={needsConnection(() => removeItem(item.id))} />
           ))}
           {done.length > 0 && (
             <>
               <div className="flex items-center justify-between mt-5 mb-1">
                 <span className="text-xs font-medium uppercase tracking-wide" style={{ color: 'var(--color-text-secondary)' }}>In the cart · {done.length}</span>
-                <button onClick={() => run(() => clearList(current, true))} className="text-xs rounded-lg px-2.5 py-1 cursor-pointer" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>Clear ticked</button>
+                <button onClick={needsConnection(() => clearList(current, true))} className="text-xs rounded-lg px-2.5 py-1 cursor-pointer" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>Clear ticked</button>
               </div>
               {done.map((item) => (
-                <ItemRow key={item.id} item={item} onToggle={() => toggle(item)} onDelete={() => run(() => removeItem(item.id))} />
+                <ItemRow key={item.id} item={item} onToggle={() => toggle(item)} onDelete={needsConnection(() => removeItem(item.id))} />
               ))}
             </>
           )}
         </div>
 
-        {info && !info.is_store && !listsOnly && (
+        {info && !info.is_store && !listsOnly && !offlineSince && (
           <button
             onClick={() => { if (window.confirm(`Delete the ${current} list and everything on it?`)) run(() => deleteList(current)); }}
             className="self-start text-xs cursor-pointer mt-4"

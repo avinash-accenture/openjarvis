@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Outlet, useNavigate } from 'react-router';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import { ApprovalBell } from './ApprovalBell';
 import { Sidebar } from './Sidebar/Sidebar';
 import { SystemPulse } from './SystemPulse';
@@ -23,6 +23,8 @@ export function Layout() {
   }, []);
 
   const navigate = useNavigate();
+  // On Lists the saved copy is shown offline, so say so calmly instead of an error.
+  const onLists = useLocation().pathname.startsWith('/lists');
 
   return (
     <div className="flex flex-col h-full w-full overflow-hidden relative" style={{ paddingTop: '3px' }}>
@@ -31,7 +33,14 @@ export function Layout() {
       <ApprovalBell />
 
       {/* Health check banner */}
-      {apiReachable === false && (
+      {apiReachable === false && onLists && (
+        <div className="flex items-center gap-3 px-4 py-2 text-sm shrink-0" role="status"
+          style={{ borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}>
+          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: '#f59e0b' }} />
+          <span>Offline · your saved lists are shown</span>
+        </div>
+      )}
+      {apiReachable === false && !onLists && (
         <div
           className="flex items-center gap-3 px-4 py-2 text-sm shrink-0"
           style={{

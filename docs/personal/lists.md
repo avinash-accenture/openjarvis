@@ -150,6 +150,25 @@ opening the app:
 Saying "stop", "that's all", "no thanks" or "bye" ends the loop (SHIELD
 answers `"end": true`).
 
+## In the shop without internet
+
+The Lists page works with no signal, as long as it has been opened once
+on that phone while connected (it is saved each time it updates).
+
+- **Open SHIELD from the home screen as usual.** The app itself is stored
+  on the phone, and the Lists page shows the copy saved last time, with
+  "Offline: showing your lists from today 3:42 PM".
+- **Tick items off.** Ticks show at once and wait on the phone; when the
+  phone can reach your Mac again they are sent in the order you made them.
+  A tick for an item someone deleted meanwhile is dropped, and one already
+  ticked on another phone is skipped.
+- **Adding, deleting and clearing need a connection.** They're hidden or
+  explain why while offline.
+- **What is saved:** only the shared lists, only in this phone's storage,
+  and only for the key that opened them. A different key on the phone
+  doesn't see them, and the saved copy is removed. Nothing else (mail,
+  calendar, records, chat) is saved for offline use.
+
 ## How the sync works
 
 Each change gets a number in `lists.db`, with the item as it now is. The app

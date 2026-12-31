@@ -58,6 +58,11 @@ If you added an icon before, delete it first and add it again.
 - **Morning briefing:** with no conversation open, the chat screen shows
   **Today's briefing** with **Play**.
 
+**Without internet** (in a shop with no signal): the Lists page still
+opens and shows your lists as last saved, and you can tick items off; the
+ticks are sent when you're back online. See
+[Lists: in the shop without internet](lists.md#in-the-shop-without-internet).
+
 ## Siri (optional)
 
 The Shortcuts in [voice.md](voice.md) let you say "Hey Siri, Ask SHIELD",

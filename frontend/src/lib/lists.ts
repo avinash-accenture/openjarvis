@@ -195,3 +195,131 @@ export async function followLists(
     wait = Math.min(wait * 2, 15000);
   }
 }
+
+// ---- Offline: the last good copy of the lists, and ticks made without a connection.
+// Kept only in this phone's storage, and only for the key that fetched it: a
+// different key (or none) never sees it, and it's cleared when the key changes.
+
+const SAVED = 'shield-lists-saved';
+const QUEUE = 'shield-lists-queue';
+
+export interface SavedLists {
+  state: ListsState;
+  savedAt: string;
+  listsOnly: boolean;
+}
+
+export interface QueuedTick {
+  id: number;
+  done: boolean;
+  at: string;
+}
+
+/** A short tag for the key (not the key itself), so a saved copy belongs to one key. */
+export function keyTag(key: string = getApiKey()): string {
+  let h = 5381;
+  for (let i = 0; i < key.length; i++) h = ((h * 33) ^ key.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+export function saveLists(state: ListsState, listsOnly: boolean, now: Date = new Date()): void {
+  try {
+    localStorage.setItem(SAVED, JSON.stringify({ owner: keyTag(), state, listsOnly, savedAt: now.toISOString() }));
+  } catch {}
+}
+
+/** The saved copy for the current key, or null (another key's copy is removed). */
+export function loadSaved(): SavedLists | null {
+  try {
+    const raw = localStorage.getItem(SAVED);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed.owner !== keyTag()) {
+      forgetSaved();
+      return null;
+    }
+    return { state: parsed.state, savedAt: parsed.savedAt, listsOnly: !!parsed.listsOnly };
+  } catch {
+    return null;
+  }
+}
+
+export function forgetSaved(): void {
+  try {
+    localStorage.removeItem(SAVED);
+    localStorage.removeItem(QUEUE);
+  } catch {}
+}
+
+export function queuedTicks(): QueuedTick[] {
+  try {
+    const raw = localStorage.getItem(QUEUE);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && parsed.owner === keyTag() && Array.isArray(parsed.ticks) ? parsed.ticks : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeQueue(ticks: QueuedTick[]): void {
+  try {
+    if (ticks.length) localStorage.setItem(QUEUE, JSON.stringify({ owner: keyTag(), ticks }));
+    else localStorage.removeItem(QUEUE);
+  } catch {}
+}
+
+/** Remember a tick to send later. Ticking the same item again replaces it (the last one counts). */
+export function queueTick(id: number, done: boolean, now: Date = new Date()): void {
+  writeQueue([...queuedTicks().filter((t) => t.id !== id), { id, done, at: now.toISOString() }]);
+}
+
+/** Apply waiting ticks on top of a state (so a reload while offline still shows them). */
+export function withQueued(state: ListsState, ticks: QueuedTick[] = queuedTicks()): ListsState {
+  if (!ticks.length) return state;
+  const by = new Map(ticks.map((t) => [t.id, t]));
+  return { ...state, items: state.items.map((i) => (by.has(i.id) ? { ...i, done: by.get(i.id)!.done } : i)) };
+}
+
+/** A failure to reach the Mac at all (as opposed to the Mac answering with an error). */
+export function isOffline(e: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  return e instanceof TypeError;
+}
+
+/**
+ * Send waiting ticks in the order they were made. Items no longer on the
+ * lists are dropped, as are ticks the Mac refuses; if the Mac can't be
+ * reached, the rest wait for next time. Returns the items the Mac confirmed.
+ */
+export async function sendQueued(
+  state: ListsState,
+  send: (id: number, done: boolean) => Promise<ListItem> = (id, done) => changeItem(id, { done }),
+): Promise<ListItem[]> {
+  const ticks = queuedTicks();
+  const sent: ListItem[] = [];
+  for (let n = 0; n < ticks.length; n++) {
+    const tick = ticks[n];
+    const item = state.items.find((i) => i.id === tick.id);
+    if (!item) continue;
+    if (item.done === tick.done) continue;
+    try {
+      sent.push(await send(tick.id, tick.done));
+    } catch (e) {
+      if (isOffline(e)) {
+        writeQueue(ticks.slice(n));
+        return sent;
+      }
+    }
+  }
+  writeQueue([]);
+  return sent;
+}
+
+/** "3:42 PM" today, else "Mon 3:42 PM". */
+export function savedWhen(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'earlier';
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return `today ${time}`;
+  return `${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} ${time}`;
+}
