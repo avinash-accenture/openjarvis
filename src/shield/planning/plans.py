@@ -24,6 +24,9 @@ class Idea:
     advice: Optional[fares.Advice] = None
     link: str = ""
     issues: List[str] = field(default_factory=list)
+    watch: Optional[fares.Watch] = None
+    ready: Optional[Any] = None  # ready.Ready
+    booked: bool = False
 
     @property
     def days(self) -> int:
@@ -35,6 +38,7 @@ class Plan:
     brk: breaks_mod.Break
     ideas: List[Idea]
     weeks_away: int
+    booked: str = ""  # the place booked for this break
 
 
 def _store() -> Any:
@@ -69,6 +73,9 @@ def build(today: Optional[date] = None, store: Any = None, about_text: Optional[
     origins = prefs.home_airports(store)
     found = breaks_mod.find(store, today, horizon=horizon, events=events)
     watch_by = {(w.brk.key, w.wish.place): w for w in fares.watches(found, wishes, origins)}
+    travellers = prefs.travellers(store, today)
+    from shield.planning import ready as ready_mod
+
     plans = []
     for brk in found:
         ideas = []
@@ -77,12 +84,15 @@ def build(today: Optional[date] = None, store: Any = None, about_text: Optional[
             depart, ret = fares.trip_dates(brk, wish)
             idea = Idea(wish, depart, ret, issues=_trip_issues(wish, depart, ret, today))
             if watch is not None:
+                idea.watch = watch
                 idea.advice = fares.advise(watch, fare_store.history(watch.id), today)
                 idea.link = fares._search_link(watch)
+                idea.booked = ready_mod.decision(fare_store, watch.id) == "booked"
+                idea.ready = ready_mod.ready(watch, idea.advice, fare_store, travellers, today)
             ideas.append(idea)
-        plans.append(Plan(brk, ideas, max(0, (brk.start - today).days // 7)))
+        plans.append(Plan(brk, ideas, max(0, (brk.start - today).days // 7), ready_mod.booked_place(fare_store, brk.key)))
     return {"today": today, "plans": plans, "wishes": wishes, "airports": origins, "airlines": prefs.airlines(store),
-            "travellers": prefs.travellers(store, today), "children": [c.name for c in breaks_mod.school_children(store)],
+            "travellers": travellers, "children": [c.name for c in breaks_mod.school_children(store)],
             "key": bool(fares.get_key()), "budget": fare_store.budget(), "used": fare_store.used_this_month(today)}
 
 
@@ -124,21 +134,28 @@ def tick(today: Optional[date] = None, get: Optional[fares.Fetcher] = None, push
     watch_list = fares.watches(found, prefs.wishes(), prefs.home_airports(store))
     fares.check(watch_list, prefs.travellers(store, today), prefs.airlines(store), fare_store, today)
     push = push or _push
+    from shield.planning import ready as ready_mod
+
+    travellers = prefs.travellers(store, today)
     sent = 0
     for watch, advice in fares.alerts(watch_list, fare_store, today):
-        title = "Flight price for a school break" if advice.status == "good" else "Time to book for a school break"
-        push(title, "A trip you're watching has news. Open SHIELD to see it.", f"fare:{watch.id}")
+        card = ready_mod.ready(watch, advice, fare_store, travellers, today)
+        if card is None:  # booked or set aside
+            continue
+        # Nothing about the trip on the lock screen: where and when stay in the app.
+        push("Ready to book a school-break trip",
+             "A good time to book a trip on your wishlist. Open Plans in SHIELD to see it.", f"fare:{watch.id}")
         sent += 1
     return sent
 
 
-def _push(title: str, body: str, tag: str) -> None:
+def _push(title: str, body: str, tag: str, url: str = "/plans") -> None:
     try:
         from shield.push import devices
         from shield.push.notify import send_all
 
         if devices.devices():
-            send_all({"title": title, "body": body, "url": "/", "tag": tag}, topic="reminders", urgency="normal")
+            send_all({"title": title, "body": body, "url": url, "tag": tag}, topic="reminders", urgency="normal")
     except Exception:  # noqa: BLE001
         logger.debug("plan push failed", exc_info=True)
 
@@ -153,6 +170,22 @@ def next_break_answer(today: Optional[date] = None) -> str:
 # ---------------------------------------------------------------------------
 # The Plans page in the app
 # ---------------------------------------------------------------------------
+
+
+def ready_as_dict(card: Any) -> Dict[str, Any]:
+    from shield.planning.ready import as_dict
+
+    return as_dict(card)
+
+
+def find_watch(watch_id: str, today: Optional[date] = None, **kwargs: Any) -> Optional[fares.Watch]:
+    """The watched trip with this id, among the upcoming breaks."""
+    data = build(today, **kwargs)
+    for plan in data["plans"]:
+        for idea in plan.ideas:
+            if idea.watch is not None and idea.watch.id == watch_id:
+                return idea.watch
+    return None
 
 
 def _advice_dict(a: Optional[fares.Advice]) -> Optional[Dict[str, Any]]:
@@ -191,12 +224,14 @@ def overview(today: Optional[date] = None, **kwargs: Any) -> Dict[str, Any]:
         out_plans.append({
             "key": b.key, "name": b.name, "kind": b.kind, "start": b.start.isoformat(), "end": b.end.isoformat(),
             "days": b.days, "estimated": b.estimated, "days_away": (b.start - today).days, "now": b.start <= today <= b.end,
+            "booked": plan.booked,
             "book_from": (b.start - timedelta(days=rule["book_from"])).isoformat(),
             "book_by": (b.start - timedelta(days=rule["book_by"])).isoformat(),
             "ideas": [{
                 "place": i.wish.place, "airports": i.wish.airports, "flies": i.wish.flies, "abroad": i.wish.abroad,
                 "country": i.wish.country, "depart": i.depart.isoformat(), "return": i.ret.isoformat(), "days": i.days,
                 "advice": _advice_dict(i.advice), "link": i.link, "issues": i.issues, "notes": i.wish.notes,
+                "watch": i.watch.id if i.watch else "", "booked": i.booked,
             } for i in plan.ideas],
         })
     return {
@@ -206,6 +241,7 @@ def overview(today: Optional[date] = None, **kwargs: Any) -> Dict[str, Any]:
         "travellers": {"adults": t.adults, "children": t.children, "infants": t.infants, "text": t.text()},
         "prices_on": data["key"], "budget": data["budget"], "used": data["used"],
         "plans": out_plans,
+        "ready": [ready_as_dict(i.ready) for plan in data["plans"] for i in plan.ideas if i.ready is not None],
         "wishlist": [{"place": w.place, "airports": w.airports, "country": w.country, "min_days": w.min_days,
                       "max_days": w.max_days, "seasons": w.seasons, "notes": w.notes} for w in data["wishes"]],
         "seasons": [s for s in prefs.SEASONS],

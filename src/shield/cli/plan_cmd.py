@@ -204,3 +204,48 @@ def check_cmd(dry_run: bool, every: bool) -> None:
         for line in [obs.error] if obs.error else fares.fare_lines(obs):
             click.echo(f"  {line}")
     click.echo("See the advice: shield plan")
+
+
+@plan.command("ready")
+def ready_cmd() -> None:
+    """Trips that are ready to book now: what to book, why, links, checklist."""
+    from shield.planning import fares, plans
+
+    data = plans.build()
+    cards = [i.ready for p in data["plans"] for i in p.ideas if i.ready is not None]
+    if not cards:
+        click.echo("Nothing is ready to book yet. SHIELD tells you when a trip hits a good price or its booking window is closing.")
+        return
+    for c in cards:
+        click.echo(f"Ready to book: {c.place}, {c.brk_name}")
+        click.echo(f"  {c.summary()}")
+        click.echo(f"  Why now: {c.why} Book by {fares._on(c.book_by)}.")
+        for o in c.others:
+            click.echo(f"  Also: {o}")
+        for link in c.links:
+            click.echo(f"  {link['label']}: {link['url']}")
+        for item in c.checklist:
+            click.echo(f"  [ ] {item}")
+        click.echo(f'  Booked it? shield plan booked "{c.place}" --break "{c.brk_name}"')
+
+
+@plan.command("booked")
+@click.argument("place")
+@click.option("--break", "brk", default="", help="Which break (name or part of it); the next one the place suits if left out.")
+@click.option("--undo", is_flag=True, help="Not booked after all: resume checks.")
+def booked_cmd(place: str, brk: str, undo: bool) -> None:
+    """Mark a trip booked: SHIELD stops checking prices for that break."""
+    from shield.planning import fares, plans, ready
+
+    store = fares.FareStore()
+    data = plans.build(fare_store=store)
+    for p in data["plans"]:
+        if brk and brk.casefold() not in p.brk.name.casefold():
+            continue
+        for i in p.ideas:
+            if i.watch is not None and i.wish.place.casefold() == place.casefold():
+                ready.decide(store, i.watch, "undo" if undo else "booked")
+                click.echo(f"{'Checks resumed for' if undo else 'Booked:'} {i.wish.place}, {p.brk.name}."
+                           + ("" if undo else " No more price checks for this break."))
+                return
+    raise click.ClickException(f"No watched trip to {place}{' for ' + brk if brk else ''}. See: shield plan")

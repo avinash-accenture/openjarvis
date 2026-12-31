@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BreakCard, IdeaRow, WishForm } from './PlansPage';
+import { BreakCard, IdeaRow, ReadyBookCard, WishForm } from './PlansPage';
 import { away, day, money, priceVerdict, span, windowProgress } from '../lib/plans';
-import type { PlanAdvice, PlanBreak, PlanIdea } from '../lib/api';
+import type { PlanAdvice, PlanBreak, PlanIdea, ReadyCard } from '../lib/api';
 
 const advice: PlanAdvice = {
   status: 'watch', headline: 'Typical price ($1,135): keep watching; book by Feb 25.', window: 'Best time to book: Dec 27 to Feb 25',
@@ -97,5 +97,38 @@ describe('Plans page', () => {
     expect(html).toContain('About a week · 5–7 days');
     expect(html).toMatch(/aria-pressed="true"[^>]*>Spring</);
     expect(html).not.toContain('>Any break<');
+  });
+  it('shows a ready-to-book card: what to book, why, links, checklist', () => {
+    const ready: ReadyCard = {
+      watch: 'spring:2027-04-10:orlando', break_key: 'spring:2027-04-10', break_name: 'Spring Break', place: 'Orlando',
+      depart: '2027-04-10', return: '2027-04-16', why: 'Good price: $1,500 is below the typical range.', tone: 'good',
+      choice: { price: 1500, airline: 'United', stops: 0, from: 'EWR', leave: '9:30 AM', arrive: '12:15 PM', minutes: 165, via: [] },
+      label: 'Nonstop on United, your airline ($54 more than JetBlue)',
+      others: ['Cheapest nonstop: JetBlue, $1,446', 'With 1 stop on JetBlue: $1,135, $365 less'],
+      links: [{ label: 'Open in Google Flights', url: 'https://www.google.com/travel/flights?q=x' }, { label: 'Book on united.com', url: 'https://www.united.com' }],
+      checklist: ['Names exactly as on each ID.', 'Avoid Basic Economy if plans might change.'], book_by: '2027-03-11', seats: 3, summary: '',
+    };
+    const html = renderToStaticMarkup(<ReadyBookCard ready={ready} busy={false} onDecide={() => undefined} />);
+    expect(html).toContain('Ready to book');
+    expect(html).toContain('Orlando · Spring Break');
+    expect(html).toContain('Nonstop on United, your airline ($54 more than JetBlue)');
+    expect(html).toContain('$1,500');
+    expect(html).toContain('for everyone · $500 each × 3 · EWR 9:30 AM → 12:15 PM · 2h 45m');
+    expect(html).toContain('Book by Mar 11.');
+    expect(html).toContain('With 1 stop on JetBlue: $1,135, $365 less');
+    expect(html).toContain('Open in Google Flights');
+    expect(html).toContain('Book on united.com');
+    expect(html).toContain('Before you pay (2)');
+    expect(html).toContain('I booked it');
+    expect(html).toContain('Not now');
+  });
+
+  it('marks a booked trip and stops showing the booking window', () => {
+    const booked = { ...plan, booked: 'Orlando', ideas: [{ ...flyIdea, booked: true, watch: 'w1' }] };
+    const html = renderToStaticMarkup(<BreakCard plan={booked} today="2027-01-01" pricesOn onAddFor={() => undefined} onUndo={() => undefined} />);
+    expect(html).toContain('Booked: Orlando. No more price checks for this break.');
+    expect(html).toContain('>Booked<');
+    expect(html).toContain('Resume price checks');
+    expect(html).not.toContain('Best time to book');
   });
 });

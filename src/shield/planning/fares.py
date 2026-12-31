@@ -288,7 +288,8 @@ def due(watch_list: List[Watch], store: FareStore, today: date, now: Optional[da
         every: bool = False) -> List[Watch]:
     """Watches to check now, keeping within the month's budget (every: all being watched, however recent)."""
     now = now or datetime.now()
-    active = [w for w in watch_list if 0 < (w.depart - today).days <= rule_for(w.brk.kind)["watch_from"]]
+    active = [w for w in watch_list if 0 < (w.depart - today).days <= rule_for(w.brk.kind)["watch_from"]
+              and not store.meta(f"booked:{w.brk.key}")]  # booked: no more checks for that break
     if not active:
         return []
     budget, used = store.budget(), store.used_this_month(today)
@@ -518,7 +519,9 @@ def advise(watch: Watch, history: List[Observation], today: date) -> Advice:
     if len(good) > 1:
         details.append(f"Lowest SHIELD has seen: {_money(lowest)} ({len(good)} checks)")
     below = latest.typical_low is not None and latest.price is not None and latest.price < latest.typical_low
-    at_low = len(good) >= 3 and latest.price is not None and latest.price <= lowest * 1.02
+    highest = max(o.price for o in good)  # type: ignore[type-var]
+    # "lowest seen" only means something if prices have been clearly higher before
+    at_low = len(good) >= 3 and latest.price is not None and latest.price <= lowest * 1.02 and highest >= latest.price * 1.05
     if latest.level == "low" or below or at_low:
         why = "below the typical range" if below or latest.level == "low" else "the lowest seen so far"
         status, head = "good", f"Good time to book: {_money(latest.price)} is {why}."

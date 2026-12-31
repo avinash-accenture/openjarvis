@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Car, ExternalLink, Plane, Plus, RefreshCw, X } from 'lucide-react';
-import { addWish, fetchPlans, removeWish } from '../lib/api';
-import type { FareOption, FarePick, NewWish, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
+import { AlertTriangle, Car, Check, ExternalLink, Plane, Plus, RefreshCw, X } from 'lucide-react';
+import { addWish, decidePlan, fetchPlans, removeWish } from '../lib/api';
+import type { FareOption, FarePick, NewWish, ReadyCard, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
 import { away, day, eachText, money, priceVerdict, SEASON_LABELS, span, stopsText, tripText, windowProgress } from '../lib/plans';
 import type { Tone } from '../lib/plans';
 
@@ -76,8 +76,8 @@ export function PickRows({ picks, seats }: { picks: FarePick[]; seats: number | 
   return <>{rows}</>;
 }
 
-export function IdeaRow({ idea, pricesOn }: { idea: PlanIdea; pricesOn: boolean }) {
-  const v = priceVerdict(idea.advice, idea.flies, pricesOn);
+export function IdeaRow({ idea, pricesOn, onUndo }: { idea: PlanIdea; pricesOn: boolean; onUndo?: () => void }) {
+  const v = idea.booked ? { label: 'Booked', tone: 'good' as Tone, hint: 'You booked this trip' } : priceVerdict(idea.advice, idea.flies, pricesOn);
   const a = idea.advice;
   const picks = a?.picks ?? []; // an older server sends none
   const Icon = idea.flies ? Plane : Car;
@@ -112,6 +112,9 @@ export function IdeaRow({ idea, pricesOn }: { idea: PlanIdea; pricesOn: boolean 
           <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden /> {issue}
         </p>
       ))}
+      {idea.booked && onUndo && (
+        <button onClick={onUndo} className="pl-6 text-xs w-fit cursor-pointer" style={muted}>Not booked after all? Resume price checks</button>
+      )}
       {idea.link && (
         <a href={idea.link} target="_blank" rel="noreferrer" className="pl-6 text-xs inline-flex items-center gap-1 w-fit"
           style={{ color: 'var(--color-accent)' }}>
@@ -145,8 +148,75 @@ function BookingWindow({ plan, today }: { plan: PlanBreak; today: string }) {
   );
 }
 
-export function BreakCard({ plan, today, pricesOn, onAddFor }: {
-  plan: PlanBreak; today: string; pricesOn: boolean; onAddFor: (kind: string) => void;
+const READY_TONE: Record<ReadyCard['tone'], { label: string; tone: Tone }> = {
+  good: { label: 'Good price', tone: 'good' },
+  closing: { label: 'Book soon', tone: 'warn' },
+  window: { label: 'Good time to book', tone: 'good' },
+};
+
+export function ReadyBookCard({ ready, busy, onDecide }: {
+  ready: ReadyCard; busy: boolean; onDecide: (state: 'booked' | 'dismissed') => void;
+}) {
+  const t = READY_TONE[ready.tone] ?? READY_TONE.good;
+  const c = ready.choice;
+  const sub = [eachText(c.price, ready.seats), tripText(c)].filter(Boolean).join(' · ');
+  return (
+    <section aria-label={`Ready to book: ${ready.place}`} className="rounded-xl p-4 flex flex-col gap-3"
+      style={{ ...card, border: '2px solid var(--color-accent)' }}>
+      <div className="flex items-start gap-2">
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--color-accent)' }}>Ready to book</div>
+          <h2 className="text-base font-semibold" style={text}>{ready.place} · {ready.break_name}</h2>
+          <p className="text-xs" style={muted}>{span(ready.depart, ready.return)} · round trip</p>
+        </div>
+        <Pill label={t.label} tone={t.tone} />
+      </div>
+      <div className="flex flex-col">
+        <div className="flex items-baseline gap-2">
+          <span className="text-sm font-medium flex-1 min-w-0" style={text}>{ready.label}</span>
+          <span className="text-xl font-semibold" style={text}>{money(c.price)}</span>
+        </div>
+        <span className="text-xs" style={muted}>for everyone{sub ? ` · ${sub}` : ''}</span>
+      </div>
+      <p className="text-sm" style={text}>{ready.why} <span style={muted}>Book by {day(ready.book_by)}.</span></p>
+      {ready.others.length > 0 && (
+        <ul className="text-xs flex flex-col gap-0.5" style={muted} aria-label="Other options">
+          {ready.others.map((o) => <li key={o}>{o}</li>)}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {ready.links.map((l, n) => (
+          <a key={l.url} href={l.url} target="_blank" rel="noreferrer"
+            className="text-sm px-3 py-2 rounded-lg inline-flex items-center gap-1.5"
+            style={n === 0 ? { background: 'var(--color-accent)', color: '#fff' } : { border: '1px solid var(--color-accent)', color: 'var(--color-accent)' }}>
+            {l.label} <ExternalLink size={13} aria-hidden />
+          </a>
+        ))}
+      </div>
+      <details className="text-xs" style={muted}>
+        <summary className="cursor-pointer" style={text}>Before you pay ({ready.checklist.length})</summary>
+        <ul className="mt-2 flex flex-col gap-1.5">
+          {ready.checklist.map((item) => (
+            <li key={item} className="flex gap-1.5"><Check size={13} className="mt-px shrink-0" aria-hidden /> {item}</li>
+          ))}
+        </ul>
+      </details>
+      <div className="flex gap-2 pt-1" style={{ borderTop: '1px solid var(--color-border)' }}>
+        <button onClick={() => onDecide('booked')} disabled={busy} className="text-sm px-3 py-1.5 rounded-lg cursor-pointer font-medium disabled:opacity-50 mt-2"
+          style={{ background: 'var(--color-success, #1e7e34)', color: '#fff' }}>
+          I booked it
+        </button>
+        <button onClick={() => onDecide('dismissed')} disabled={busy} className="text-sm px-3 py-1.5 rounded-lg cursor-pointer disabled:opacity-50 mt-2" style={muted}>
+          Not now
+        </button>
+      </div>
+      <p className="text-xs -mt-1" style={muted}>SHIELD doesn't book or pay: you do, on the airline's site or Google Flights. "Not now" hides this until the price drops further.</p>
+    </section>
+  );
+}
+
+export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo }: {
+  plan: PlanBreak; today: string; pricesOn: boolean; onAddFor: (kind: string) => void; onUndo?: (watch: string) => void;
 }) {
   return (
     <section aria-label={plan.name} className="rounded-xl p-4 flex flex-col gap-2" style={card}>
@@ -159,10 +229,10 @@ export function BreakCard({ plan, today, pricesOn, onAddFor }: {
         </div>
         <Pill label={away(plan.days_away, plan.now)} tone={plan.now ? 'good' : 'muted'} />
       </div>
-      <BookingWindow plan={plan} today={today} />
+      {plan.booked ? <p className="text-xs" style={muted}>Booked: {plan.booked}. No more price checks for this break.</p> : <BookingWindow plan={plan} today={today} />}
       {plan.ideas.length > 0 ? (
         <ul aria-label={`Ideas for ${plan.name}`}>
-          {plan.ideas.map((idea) => <IdeaRow key={idea.place} idea={idea} pricesOn={pricesOn} />)}
+          {plan.ideas.map((idea) => <IdeaRow key={idea.place} idea={idea} pricesOn={pricesOn} onUndo={idea.watch && onUndo ? () => onUndo(idea.watch!) : undefined} />)}
         </ul>
       ) : (
         <div className="flex items-center gap-2 text-sm pt-1" style={muted}>
@@ -364,9 +434,14 @@ export function PlansPage() {
           </section>
         )}
 
+        {(data?.ready ?? []).map((r) => (
+          <ReadyBookCard key={r.watch} ready={r} busy={busy} onDecide={(state) => void change(() => decidePlan(r.watch, state))} />
+        ))}
+
         {shown.length > 0 && (
           <div className="grid gap-4 md:grid-cols-2">
-            {shown.map((p) => <BreakCard key={p.key} plan={p} today={data!.today} pricesOn={data!.prices_on} onAddFor={startAdding} />)}
+            {shown.map((p) => <BreakCard key={p.key} plan={p} today={data!.today} pricesOn={data!.prices_on} onAddFor={startAdding}
+              onUndo={(w) => void change(() => decidePlan(w, 'undo'))} />)}
           </div>
         )}
         {plans.length > SHOWN_BREAKS && (

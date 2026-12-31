@@ -22,7 +22,9 @@ from shield.planning import fares, prefs
 
 _BREAK = re.compile(r"\b(?:breaks?|long weekends?|vacations?|getaways?|recess|school holidays?|days? off (?:from )?school|no school days|time off school)\b", re.I)
 _FLIGHT = re.compile(r"\b(?:flights?|fares?|airfare|plane tickets?|tickets?|deals?)\b", re.I)
-_BOOK = re.compile(r"\b(?:when should (?:i|we) book|best time to book|good time to book|book (?:the )?(?:flights?|tickets?)|should (?:i|we) book)\b", re.I)
+_BOOK = re.compile(r"\b(?:when should (?:i|we) book|best time to book|(?:a )?good time to book|time to book|ready to book|book (?:the )?(?:flights?|tickets?)|should (?:i|we) book)\b", re.I)
+# "Anything ready to book?", "Is it time to book?" with no break named: every trip that's ready.
+_READY_ANY = re.compile(r"\b(?:anything|any trips?|anything on my wishlist)\b.*\b(?:ready|time) to book\b|^\s*(?:sam,?\s*)?(?:is it|is now a good) time to book\b|\bready to book\b", re.I)
 _IDEAS = re.compile(r"\b(?:plan(?:s|ned|ning)?|ideas?|options?|what (?:should|can|could|will) we do|where\b.*\b(?:go|going|travel|plans?|visit|trip)|suggest(?:ions?)?|trips?|destinations?)\b", re.I)
 _WISHLIST = re.compile(r"\b(?:wish ?list|places? (?:i|we) want to (?:go|visit)|bucket list)\b", re.I)
 _LIST_ALL = re.compile(r"\b(?:all|list|every|upcoming|coming up|this year|rest of the year|school year)\b", re.I)
@@ -136,6 +138,27 @@ def _idea_lines(b: breaks_mod.Break, wishes: List[prefs.Wish], origins: List[str
     return out
 
 
+def _cards(b: breaks_mod.Break, wishes: List[prefs.Wish], origins: List[str], store: Any, fare_store: fares.FareStore,
+           today: date, place: str = "") -> List[Any]:
+    from shield.planning import ready as ready_mod
+
+    fitting = [w for w in wishes if w.suits(b.kind, b.days) and (not place or w.place.casefold() == place)]
+    travellers = prefs.travellers(store, today)
+    out = []
+    for watch in fares.watches([b], fitting, origins):
+        card = ready_mod.ready(watch, fares.advise(watch, fare_store.history(watch.id), today), fare_store, travellers, today)
+        if card is not None:
+            out.append(card)
+    return out
+
+
+def _card_lines(card: Any) -> List[str]:
+    lines = [f"Yes, book {card.place} for {card.brk_name}: {card.summary()} {card.why} Book by {fares._on(card.book_by)}."]
+    lines += [f"Also: {o}." for o in card.others[:2]]
+    lines.append("Open Plans in the app for the links and a short checklist. SHIELD doesn't book: you do, on the airline or Google Flights.")
+    return lines
+
+
 def answer(question: str, today: Optional[date] = None, *, store: Any = None, about_text: Optional[str] = None,
            fare_store: Optional[fares.FareStore] = None, events: Optional[List[Any]] = None) -> Optional[str]:
     q = (question or "").strip()
@@ -147,7 +170,8 @@ def answer(question: str, today: Optional[date] = None, *, store: Any = None, ab
     place = next((w.place.casefold() for w in wishes if re.search(rf"\b{re.escape(w.place)}\b", q, re.I)), "")
     about_breaks = bool(_BREAK.search(q)) or ((kind or named) and (flight or book or _IDEAS.search(q) or _HOW_LONG.search(q)
                                                                    or re.search(r"\bwhen\b", q, re.I)))
-    if not (wishlist or about_breaks or (flight and (place or kind or named)) or (book and (kind or named or place))):
+    ready_any = bool(_READY_ANY.search(q)) and not (kind or named or place)
+    if not (wishlist or about_breaks or ready_any or (flight and (place or kind or named)) or (book and (kind or named or place))):
         return None
     if wishlist and not about_breaks:
         return "\n".join(_wishlist_lines(wishes))
@@ -163,6 +187,12 @@ def answer(question: str, today: Optional[date] = None, *, store: Any = None, ab
     today = today or date.today()
     found = breaks_mod.find(store, today, events=events)
     origins = prefs.home_airports(store)
+    if ready_any:
+        cards = [c for b in found for c in _cards(b, wishes, origins, store, fare_store, today)]
+        if not cards:
+            return ("Nothing is ready to book yet. SHIELD tells you when a trip on your wishlist hits a good price "
+                    "or its booking window is closing.")
+        return "\n".join(line for c in cards for line in _card_lines(c))
     chosen = [b for b in found if _matches(b, kind, named)]
     if place and not (kind or named):  # "flights to Orlando": the next break Orlando suits
         wish = next(w for w in wishes if w.place.casefold() == place)
@@ -178,6 +208,16 @@ def answer(question: str, today: Optional[date] = None, *, store: Any = None, ab
         b = chosen[0]
         rule = fares.rule_for(b.kind)
         lines = [f"{b.name} is {_span(b)}, {_away(b.start, today)}."]
+        if book:
+            from shield.planning import ready as ready_mod
+
+            done = ready_mod.booked_place(fare_store, b.key)
+            if done:
+                return f"You've booked {done} for {b.name} ({_span(b)}), so SHIELD has stopped checking prices for it."
+            cards = _cards(b, wishes, origins, store, fare_store, today, place)
+            if cards:
+                return "\n".join(lines + [line for c in cards for line in _card_lines(c)])
+            lines.append("Not yet: nothing for this break is at a good price or near its booking deadline.")
         ideas = _idea_lines(b, wishes, origins, fare_store, today, prices_only=True, place=place)
         lines += ideas
         if not ideas:

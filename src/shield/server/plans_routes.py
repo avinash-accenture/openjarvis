@@ -63,3 +63,33 @@ async def wishlist_remove(place: str = Query(..., min_length=1, max_length=80)) 
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     return await asyncio.to_thread(overview)
+
+
+class DecisionIn(BaseModel):
+    watch: str = Field(..., min_length=1, max_length=200)
+    state: str = Field(..., pattern="^(booked|dismissed|undo)$")
+
+
+def _decide(watch_id: str, state: str) -> None:
+    from shield.planning import fares, plans, ready
+
+    store = fares.FareStore()
+    watch = plans.find_watch(watch_id, fare_store=store)
+    if watch is None:
+        raise ValueError("That trip isn't being watched any more.")
+    history = store.history(watch.id)
+    price = next((o.price for o in reversed(history) if o.price is not None), None)
+    ready.decide(store, watch, state, price)
+
+
+@router.post("/decision")
+async def plans_decision(body: DecisionIn) -> dict:
+    """"I booked it" (stops checks for that break), "Not now" (hides the card
+    until the price drops further), or undo either."""
+    from shield.planning.plans import overview
+
+    try:
+        await asyncio.to_thread(_decide, body.watch, body.state)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return await asyncio.to_thread(overview)

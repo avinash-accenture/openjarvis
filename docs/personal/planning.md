@@ -148,6 +148,36 @@ You get one notification when a watched trip becomes a good price or
 reaches "book soon", and again only if the price drops another 5%. The
 notification says only that a watched trip has news.
 
+## Ready to book
+
+When a watched trip is worth booking now, SHIELD shows a **Ready to book**
+card at the top of Plans, and your phone gets a notification that says only
+"Ready to book a school-break trip" (where and when stay in the app, never
+on the lock screen). A trip is ready when:
+
+- the price is good (below the usual range, or clearly the lowest seen), or
+- the booking window is closing (prices for school-break dates usually rise), or
+- you're inside the best time to book and the price is on the low side of usual.
+
+The card says **what to book**: the cheapest nonstop, or your preferred
+airline's nonstop when it costs at most 10% more (it says how much more).
+Below it: the cheapest nonstop if that isn't the pick, a cheaper connection,
+and your other airlines. Then:
+
+- **Open in Google Flights**: the search with your dates, nonstop, the
+  airline and everyone travelling. Check the passenger count when it opens.
+- **Book on united.com** (or the airline's own site): booking direct makes
+  changes easier.
+- **Before you pay**: names as on ID, seats together, avoid Basic Economy
+  if plans might change, bag rules, one booking for connecting flights.
+- **I booked it**: SHIELD stops checking prices for that break (saving the
+  budget) and marks the trip booked. "Not booked after all?" undoes it.
+- **Not now**: hides the card until the price drops another 5%.
+
+SHIELD never books or pays. Ask Sam "should I book spring break?" or
+"anything ready to book?". On the Mac: `shield plan ready`, and
+`shield plan booked "Puerto Rico" --break spring` (`--undo` to reverse).
+
 ## In the app: the Plans page
 
 **Plans** in the menu shows the same thing on your phone:

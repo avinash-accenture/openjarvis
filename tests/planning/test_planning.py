@@ -237,7 +237,8 @@ def test_plan_in_words_and_background_tick(env, monkeypatch) -> None:
     calls = []
     monkeypatch.setattr(fares, "fetch", lambda url: calls.append(url) or (200, _answer(540, "low")))
     assert plans.tick(TODAY, push=lambda *a: pushes.append(a)) == 2 and len(calls) == 2
-    assert pushes[0][0] == "Flight price for a school break" and "Orlando" not in pushes[0][1]  # nothing on the lock screen
+    assert pushes[0][0] == "Ready to book a school-break trip"
+    assert not any(w in " ".join(pushes[0]) for w in ("Orlando", "Cancun", "MCO", "$", "Apr"))  # nothing on the lock screen
     assert plans.tick(TODAY, push=lambda *a: pushes.append(a)) == 0  # every 6 hours at most
 
 
@@ -427,3 +428,90 @@ def test_check_now_rechecks_recent_trips(env) -> None:
         env.fares.add(fares.parse(_answer(612, "typical"), w, [], now.isoformat()))
     assert fares.due(watch_list, env.fares, TODAY, now=now) == []  # just checked
     assert [w.wish.place for w in fares.due(watch_list, env.fares, TODAY, now=now, every=True)] == ["Orlando", "Cancun"]
+
+
+def _ready_page(united: int, level: str = "low", low: int = 1500, high: int = 2200) -> bytes:
+    return json.dumps({"best_flights": [
+        {"flights": [_leg("JetBlue", "EWR", "08:15", "MCO", "11:00", 165)], "price": 1446, "total_duration": 165},
+        {"flights": [_leg("JetBlue", "EWR", "06:00", "BOS", "07:20", 80), _leg("JetBlue", "BOS", "09:00", "MCO", "12:10", 190)],
+         "layovers": [{"duration": 100, "id": "BOS"}], "price": 1135, "total_duration": 370},
+        {"flights": [_leg("United", "EWR", "09:30", "MCO", "12:15", 165)], "price": united, "total_duration": 165},
+    ], "price_insights": {"price_level": level, "typical_price_range": [low, high]}}).encode()
+
+
+def test_ready_to_book_card(env, monkeypatch) -> None:
+    from shield.planning import ready
+
+    found = breaks.find(env.store, TODAY, events=EVENTS)
+    watch = fares.watches(found, prefs.wishes(ABOUT), ["EWR"])[0]  # Orlando, spring
+    t = prefs.travellers(env.store, TODAY)
+
+    def card(page: bytes, today=TODAY):
+        env.fares.add(fares.parse(page, watch, ["United", "American"], f"{today.isoformat()}T09:00:00", seats=3))
+        return ready.ready(watch, fares.advise(watch, env.fares.history(watch.id), today), env.fares, t, today)
+
+    c = card(_ready_page(1500))  # United nonstop within 10% of the cheapest nonstop: your airline
+    assert (c.tone, c.label) == ("good", "Nonstop on United, your airline ($54 more than JetBlue)")
+    assert c.summary() == "Nonstop on United, your airline ($54 more than JetBlue): $1,500 for all 3 (about $500 each), Apr 10 to Apr 16."
+    assert c.others == ["Cheapest nonstop: JetBlue, $1,446", "With 1 stop on JetBlue: $1,135, $365 less"]
+    google, site = c.links
+    assert site == {"label": "Book on united.com", "url": "https://www.united.com"}
+    assert "Nonstop%20flights%20on%20United%20from%20EWR%20to%20MCO%20on%202027-04-10%20returning%202027-04-16" in google["url"]
+    assert "for%202%20adults%20and%201%20child" in google["url"] and "Maya" not in google["url"]
+    assert any("REAL ID" in i for i in c.checklist) and any("seats together for all 3" in i for i in c.checklist)
+    assert c.book_by.isoformat() == "2027-03-11"
+
+    c = card(_ready_page(1700))  # more than 10% dearer: the cheapest nonstop
+    assert c.label == "Nonstop on JetBlue" and "United: $1,700, nonstop" in c.others
+
+    # not worth it yet: a typical price, before the booking window
+    assert card(_ready_page(1700, "typical", 1000, 1300)) is None
+    # inside the window and on the low side of usual
+    feb = date(2027, 2, 1)
+    c = card(_ready_page(1700, "typical", 1300, 1800), today=feb)
+    assert c.tone == "window" and c.why.startswith("In the best time to book, and $1,446 is on the low side")
+
+    # "Not now": hidden until the price is 5% lower
+    ready.decide(env.fares, watch, "dismissed", 1446)
+    assert card(_ready_page(1700, "typical", 1300, 1800), today=feb) is None
+    cheaper = json.loads(_ready_page(1700, "typical", 1300, 1800))
+    cheaper["best_flights"][0]["price"] = 1350
+    assert card(json.dumps(cheaper).encode(), today=feb).choice["price"] == 1350
+
+    # Sam
+    def ask(q: str, today=feb) -> str:
+        return answers.answer(q, today, store=env.store, about_text=ABOUT, fare_store=env.fares, events=EVENTS)
+
+    got = ask("should I book spring break?")
+    assert "Yes, book Orlando for Spring Break: Nonstop on JetBlue: $1,350 for all 3" in got and "Book by Mar 11." in got
+    assert "Yes, book Orlando" in ask("anything ready to book?")
+    assert ask("is it time to book flights for winter break?").count("Not yet") == 1
+
+    # "I booked it": no card, no more checks for that break, Sam knows; undo brings it back
+    ready.decide(env.fares, watch, "booked")
+    assert ready.booked_place(env.fares, watch.brk.key) == "Orlando"
+    assert card(json.dumps(cheaper).encode(), today=feb) is None
+    spring = fares.watches(found, prefs.wishes(ABOUT), ["EWR"])
+    assert [w.brk.kind for w in fares.due(spring, env.fares, feb, every=True)] == []
+    assert ask("should I book spring break?").startswith("You've booked Orlando for Spring Break")
+    ready.decide(env.fares, watch, "undo")
+    assert ready.booked_place(env.fares, watch.brk.key) == ""
+
+    # the page data and the API
+    data = plans.overview(feb, store=env.store, about_text=ABOUT, fare_store=env.fares, events=EVENTS)
+    assert [r["place"] for r in data["ready"]] == ["Orlando"] and data["ready"][0]["links"][0]["label"] == "Open in Google Flights"
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from shield.server import plans_routes
+
+    monkeypatch.setattr(fares, "FareStore", lambda *a, **k: env.fares)
+    monkeypatch.setattr(plans, "find_watch", lambda wid, **k: watch if wid == watch.id else None)
+    monkeypatch.setattr(plans, "overview", lambda: {"ok": True})
+    app = FastAPI()
+    app.include_router(plans_routes.router)
+    client = TestClient(app)
+    assert client.post("/api/plans/decision", json={"watch": watch.id, "state": "booked"}).json() == {"ok": True}
+    assert ready.booked_place(env.fares, watch.brk.key) == "Orlando"
+    assert client.post("/api/plans/decision", json={"watch": "nope", "state": "booked"}).status_code == 422
+    assert client.post("/api/plans/decision", json={"watch": watch.id, "state": "maybe"}).status_code == 422

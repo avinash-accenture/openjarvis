@@ -1534,10 +1534,13 @@ export interface FarePick extends Partial<Omit<FareOption, 'price' | 'airline' |
 export interface PlanIdea {
   place: string; airports: string[]; flies: boolean; abroad: boolean; country: string;
   depart: string; return: string; days: number; advice: PlanAdvice | null; link: string; issues: string[]; notes: string;
+  watch?: string; booked?: boolean;
 }
 export interface PlanBreak {
   key: string; name: string; kind: string; start: string; end: string; days: number; estimated: boolean;
   days_away: number; now: boolean; book_from: string; book_by: string; ideas: PlanIdea[];
+  /** The place booked for this break ('' if none). */
+  booked?: string;
 }
 export interface WishlistPlace {
   place: string; airports: string[]; country: string; min_days: number; max_days: number; seasons: string[]; notes: string;
@@ -1552,6 +1555,8 @@ export interface PlansResponse {
   budget: number;
   used: number;
   plans: PlanBreak[];
+  /** Trips worth booking now (an older server sends none). */
+  ready?: ReadyCard[];
   wishlist: WishlistPlace[];
   seasons: string[];
   note: string;
@@ -1576,6 +1581,24 @@ export async function addWish(wish: NewWish): Promise<PlansResponse> {
 
 export async function removeWish(place: string): Promise<PlansResponse> {
   const res = await apiFetch(`/api/plans/wishlist?place=${encodeURIComponent(place)}`, { method: 'DELETE' });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export interface ReadyCard {
+  watch: string; break_key: string; break_name: string; place: string; depart: string; return: string;
+  why: string; tone: 'good' | 'closing' | 'window'; choice: FareOption & { who?: string };
+  label: string; others: string[]; links: { label: string; url: string }[]; checklist: string[];
+  book_by: string; seats: number | null; summary: string;
+}
+
+/** "I booked it" (stops price checks for that break), "Not now" (until the price drops further), or undo. */
+export async function decidePlan(watch: string, state: 'booked' | 'dismissed' | 'undo'): Promise<PlansResponse> {
+  const res = await apiFetch('/api/plans/decision', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ watch, state }),
+  });
   if (!res.ok) throw await actionError(res);
   return res.json();
 }
