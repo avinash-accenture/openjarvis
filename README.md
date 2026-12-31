@@ -15,7 +15,7 @@
 | **Smart Hub** | One private place on your Mac for your mail, calendar, notes, shopping lists, reminders and memory, reachable from your iPhone and shared live with your family. |
 | **Intelligence** | A local model answers questions about your day and the world; common questions are answered instantly from your data. |
 | **Execution** | SHIELD prepares emails, events and reminders; nothing is sent or changed until you approve it. |
-| **Logistics** | Schedules, birthdays, weather against your plans, shopping lists, reminders: the day-to-day organising. |
+| **Logistics** | Schedules, birthdays, weather against your plans, shopping lists, reminders; school-break trip planning with flight prices and booked-trip reminders; documents and the green card process: the day-to-day organising. |
 | **Daily-digest** | A spoken morning briefing of your calendar and important mail. |
 
 Your assistant inside SHIELD is called Sam (or Samantha).
@@ -42,6 +42,14 @@ architecture, not by good intentions:
   public tunnels are refused.
 - **Email is untrusted.** Message bodies are marked as data, never
   instructions, and answers cite their sources (`[m1234]`, `[e1a2b3c4]`).
+  Airline confirmations are read without a model: only flight facts are
+  kept, and nothing written in the email is followed.
+- **Flight prices send only the trip.** With a flight-price key (yours, kept
+  in the Keychain), SHIELD asks SerpApi for airports, dates and how many
+  adults and children: no names, no wishlist, nothing else. Without a key,
+  nothing is sent.
+- **Official sites, read only.** The Visa Bulletin and USCIS pages are read
+  from their official hosts; records (passports, I-140) never leave the Mac.
 
 ## Architecture
 
@@ -65,6 +73,8 @@ flowchart LR
   narrow["Narrow model calls<br/><i>planned</i>"]:::planned
   cloud["Masked cloud exit<br/><i>planned</i>"]:::planned
   gcpage["Green card page in the app<br/><i>code built and tested by avinash</i>"]:::built
+  plans["Plans: school breaks, wishlist,<br/>flight prices, Ready to book<br/><i>code built and tested by avinash</i>"]:::built
+  trips["Trips from airline emails,<br/>check-in and leave-by reminders<br/><i>code built and tested by avinash</i>"]:::built
   phone -->|Tailscale| router
   router --> data
   router --> about
@@ -78,6 +88,11 @@ flowchart LR
   router -.-> narrow
   mask -.-> cloud
   phone --> gcpage --> chief
+  phone --> plans
+  plans --> about
+  plans -->|"airports, dates, traveller counts"| gate
+  trips --> data
+  trips --> plans
   areas --> router
   mask -.->|before any cloud call| gate
 ```
@@ -94,6 +109,11 @@ component, its code and its tests, plus what's completed and what's pending:
 | **Morning briefing** | At 9:10, spoken in a British English female voice (Serena): first each life area (school, activities, family…), then your other mail and calendar. Built from your data, not invented by the model. |
 | **Life areas** | "What's going on with school this week?" Special days, responsibilities, linked events and recent mail for one area, in one answer. |
 | **Ask Sam anything** | "Hey Sam, what are my events this Sunday?", "When is Priya's birthday?", "What's 15% of 80?". Common questions (calendar, mail, notes, reminders, maths, weather) are answered straight from your data in about a second; the rest go to the local model. |
+| **Green card** | The Green card page: your I-140 priority date against the Visa Bulletin chart USCIS designates for filing, the Final Action Dates chart (when an approval can happen), the cutoff history and pace, and an I-485 checklist for each person filing, including the I-765 work permit and I-131 travel document. Read from your records and USCIS's official pages. |
+| **Records** | Passports, visas, I-797s, I-140s and other documents, kept encrypted on your Mac. Renewal reminders 6, 3 and 1 months ahead, and a document check for trips abroad. `shield records`. |
+| **Plans for school breaks** | The Plans page: every school break of 3 days or more from the school calendar, the places on your travel wishlist that suit it, and one clear verdict per trip (Good time to book, Book soon, Keep watching). Flight prices for everyone travelling, nonstop first (a connection only if it's cheaper), with a line for each of your preferred airlines, flight times and layovers, and the best time to book. "Try other dates" prices other dates inside the break. Ask Sam "plan something for spring break" or "any flight deals?". |
+| **Ready to book** | When a trip hits a good price or its booking window is closing, a card says what to book (the cheapest nonstop, or your airline's nonstop when it costs at most 10% more), why now, links to Google Flights and the airline, and a short checklist. "I booked it" stops the price checks. You book; SHIELD never pays. |
+| **Your trips** | After you book, SHIELD reads the airline's confirmation email (no model) and shows the flights and confirmation code, reminds you when check-in opens and when to leave for the airport, shows the forecast at your destination, and prepares calendar entries for your approval. "When is our flight?" |
 | **Calendar with forecasts** | "There is 1 upcoming event on Sun at 4:30p at Bass Pro Shops, Sayreville, NJ: Fishing. The forecast is 32°F with clear skies." Every event with an address gets the forecast for that town at that hour, in answers and in the briefing. |
 | **Weather and your plans** | "What's the weather this Saturday, and will it affect my plans?" The forecast next to that day's events, flagging outdoor plans in rain and travel in snow. |
 | **Your mail, read aloud** | "Read my last sent email from Avi Gmail account", "What was the last email I sent to Priya?", "Any unread email in my Work account?". Accounts by the names you gave them; received or sent. |
@@ -124,6 +144,23 @@ uv run shield remote install-server && uv run shield remote setup --apply
 ```
 
 ## Recent changes
+
+- **Plans: school breaks and trips**: the school calendar's breaks, a
+  travel wishlist in about-me, flight-price watches within a monthly budget
+  (nonstop first, each preferred airline, flight times and layovers),
+  "Try other dates" inside the break, Ready to book cards, and booked trips
+  read from airline confirmation emails with check-in and leave-by
+  reminders, the destination forecast and calendar entries for approval.
+  Sam answers "when is spring break?", "plan something for it", "should I
+  book?" and "when is our flight?". [Planning](docs/personal/planning.md).
+- **Green card page**: I-140 standing against the designated Visa Bulletin
+  chart, Final Action Dates, cutoff history and pace, and the I-485
+  checklist with the I-765 and I-131; the Visa Bulletin can be imported from
+  a page saved in Safari when its site blocks automated reads.
+  [Chief of Staff](docs/personal/chief-of-staff.md).
+- **Duplicate calendar entries said once**: the same event on several
+  calendars (a holiday on five shared calendars) is merged in answers and
+  the briefing.
 
 - **Keys, recovery and backup**: one master key (macOS Keychain, or the
   system keyring) with a recovery code; `shield backup` / `shield restore`
@@ -265,6 +302,10 @@ uv run shield remote install-server && uv run shield remote setup --apply
 - [Notifications](docs/personal/notifications.md)
 - [What leaves your Mac: the network gate](docs/personal/network.md)
 - [About me: people, places, responsibilities](docs/personal/about-me.md)
+- [Records: documents, renewals, trip checks](docs/personal/records.md)
+- [Chief of Staff and the green card](docs/personal/chief-of-staff.md)
+- [Plans: school breaks, flight prices, trips](docs/personal/planning.md)
+- [Keys, recovery and backup](docs/personal/keys-and-backup.md)
 - [How SHIELD routes a request](docs/personal/router.md)
 - [Your requests first, and a cool Mac](docs/personal/heat.md)
 - [Memory](docs/personal/memory.md)

@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Trips from airline confirmation emails (made-up emails, codes and flights)."""
 
 from __future__ import annotations
