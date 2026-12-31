@@ -466,6 +466,14 @@ def test_ready_to_book_card(env, monkeypatch) -> None:
 
     # not worth it yet: a typical price, before the booking window
     assert card(_ready_page(1700, "typical", 1000, 1300)) is None
+    adv = fares.advise(watch, env.fares.history(watch.id), TODAY)
+    assert ready.waiting(watch, adv, env.fares, TODAY) == (
+        "Orlando, Spring Break: nonstop $1,446 now. A Ready to book card appears if it drops to about $1,000"
+        " (below the usual $1,000 to $1,300), or from Mar 11, when the booking window starts to close.")
+    adv = fares.advise(watch, env.fares.history(watch.id), date(2027, 2, 1))
+    assert "if it drops to about $1,150 (the middle of the usual $1,000 to $1,300)" in ready.waiting(watch, adv, env.fares, date(2027, 2, 1))
+    assert "Not yet. Orlando, Spring Break: nonstop $1,446 now." in answers.answer(
+        "should I book spring break?", TODAY, store=env.store, about_text=ABOUT, fare_store=env.fares, events=EVENTS)
     # inside the window and on the low side of usual
     feb = date(2027, 2, 1)
     c = card(_ready_page(1700, "typical", 1300, 1800), today=feb)

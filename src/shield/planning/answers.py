@@ -190,8 +190,14 @@ def answer(question: str, today: Optional[date] = None, *, store: Any = None, ab
     if ready_any:
         cards = [c for b in found for c in _cards(b, wishes, origins, store, fare_store, today)]
         if not cards:
-            return ("Nothing is ready to book yet. SHIELD tells you when a trip on your wishlist hits a good price "
-                    "or its booking window is closing.")
+            from shield.planning import ready as ready_mod
+
+            fitting = [(b, w) for b in found for w in fares.watches([b], [x for x in wishes if x.suits(b.kind, b.days)], origins)]
+            due = [ready_mod.waiting(w, fares.advise(w, fare_store.history(w.id), today), fare_store, today)
+                   for _, w in fitting if fare_store.history(w.id)]
+            return "\n".join(["Nothing is ready to book yet."] + due[:3]) if due else (
+                "Nothing is ready to book yet. SHIELD tells you when a trip on your wishlist hits a good price "
+                "or its booking window is closing.")
         return "\n".join(line for c in cards for line in _card_lines(c))
     chosen = [b for b in found if _matches(b, kind, named)]
     if place and not (kind or named):  # "flights to Orlando": the next break Orlando suits
@@ -217,7 +223,12 @@ def answer(question: str, today: Optional[date] = None, *, store: Any = None, ab
             cards = _cards(b, wishes, origins, store, fare_store, today, place)
             if cards:
                 return "\n".join(lines + [line for c in cards for line in _card_lines(c)])
-            lines.append("Not yet: nothing for this break is at a good price or near its booking deadline.")
+            from shield.planning import ready as ready_mod
+
+            why = [ready_mod.waiting(w, fares.advise(w, fare_store.history(w.id), today), fare_store, today)
+                   for w in fares.watches([b], [x for x in wishes if x.suits(b.kind, b.days) and (not place or x.place.casefold() == place)], origins)
+                   if fare_store.history(w.id)]
+            lines.append("Not yet." + (" " + " ".join(why) if why else " Nothing for this break is at a good price or near its booking deadline."))
         ideas = _idea_lines(b, wishes, origins, fare_store, today, prices_only=True, place=place)
         lines += ideas
         if not ideas:

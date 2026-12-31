@@ -214,7 +214,14 @@ def ready_cmd() -> None:
     data = plans.build()
     cards = [i.ready for p in data["plans"] for i in p.ideas if i.ready is not None]
     if not cards:
-        click.echo("Nothing is ready to book yet. SHIELD tells you when a trip hits a good price or its booking window is closing.")
+        from shield.planning import ready as ready_mod
+
+        click.echo("Nothing is ready to book yet.")
+        store = fares.FareStore()
+        for p in data["plans"]:
+            for i in p.ideas:
+                if i.watch is not None and i.advice is not None:
+                    click.echo(f"  {ready_mod.waiting(i.watch, i.advice, store, data['today'])}")
         return
     for c in cards:
         click.echo(f"Ready to book: {c.place}, {c.brk_name}")

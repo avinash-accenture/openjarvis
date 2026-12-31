@@ -183,3 +183,31 @@ def as_dict(r: Ready) -> Dict[str, Any]:
             "depart": r.depart.isoformat(), "return": r.ret.isoformat(), "why": r.why, "tone": r.tone,
             "choice": r.choice, "label": r.label, "others": r.others, "links": r.links, "checklist": r.checklist,
             "book_by": r.book_by.isoformat(), "seats": r.seats, "summary": r.summary()}
+
+
+def waiting(watch: fares.Watch, advice: fares.Advice, store: fares.FareStore, today: date) -> str:
+    """Why a trip isn't ready yet, and what would make it ready: a target price and a date."""
+    head = f"{watch.wish.place}, {watch.brk.name}"
+    if booked_place(store, watch.brk.key):
+        return f"{head}: booked ({booked_place(store, watch.brk.key)})."
+    o = advice.latest
+    rule = fares.rule_for(watch.brk.kind)
+    opens = watch.depart - timedelta(days=rule["book_from"])
+    closes = watch.depart - timedelta(days=rule["book_by"])
+    if o is None or o.price is None:
+        return f"{head}: {advice.headline}"
+    now = f"{fares._money(o.price)} now"
+    if o.picks and o.picks[0].get("price") is not None:
+        now = f"{'nonstop' if o.picks[0]['stops'] == 0 else 'cheapest'} {fares._money(o.picks[0]['price'])} now"
+    if decision(store, watch.id).startswith("dismissed:"):
+        return f"{head}: {now}; you chose Not now, so the card returns if it drops 5% more."
+    if o.typical_low and o.typical_high:
+        mid = round((o.typical_low + o.typical_high) / 2)
+        target = mid if opens <= today <= closes else o.typical_low
+        what = (f"the middle of the usual {fares._money(o.typical_low)} to {fares._money(o.typical_high)}" if target == mid
+                else f"below the usual {fares._money(o.typical_low)} to {fares._money(o.typical_high)}")
+        price = f"if it drops to about {fares._money(target)} ({what})"
+    else:
+        price = "if it drops clearly below what SHIELD has seen"
+    when = f"or from {fares._on(closes)}, when the booking window starts to close" if closes > today else "or now, as the window has closed"
+    return f"{head}: {now}. A Ready to book card appears {price}, {when}."
