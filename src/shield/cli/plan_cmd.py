@@ -256,3 +256,52 @@ def booked_cmd(place: str, brk: str, undo: bool) -> None:
                            + ("" if undo else " No more price checks for this break."))
                 return
     raise click.ClickException(f"No watched trip to {place}{' for ' + brk if brk else ''}. See: shield plan")
+
+
+@plan.command("dates")
+@click.argument("place")
+@click.option("--break", "brk", default="", help="Which break (name or part of it).")
+@click.option("--use", "use", default="", help="Watch the trip leaving on this date (YYYY-MM-DD) from now on.")
+@click.option("--yes", is_flag=True, help="Don't ask before spending searches.")
+def dates_cmd(place: str, brk: str, use: str, yes: bool) -> None:
+    """Price other dates inside the break for one trip (up to 4 searches), or pick dates to watch."""
+    from shield.ontology.store import get_store
+    from shield.planning import fares, plans, prefs
+
+    store = fares.FareStore()
+    data = plans.build(fare_store=store)
+    watch = next((i.watch for p in data["plans"] if not brk or brk.casefold() in p.brk.name.casefold()
+                  for i in p.ideas if i.watch is not None and i.wish.place.casefold() == place.casefold()), None)
+    if watch is None:
+        raise click.ClickException(f"No watched trip to {place}{' for ' + brk if brk else ''}. See: shield plan")
+    if use:
+        rows = {r["depart"]: r for r in fares.date_results(watch, store, data["today"], days=30)}
+        row = rows.get(use)
+        try:
+            day = date.fromisoformat(use)
+        except ValueError as exc:
+            raise click.ClickException("Use YYYY-MM-DD.") from exc
+        length = (row["days"] if row else (watch.ret - watch.depart).days + 1)
+        from datetime import timedelta
+
+        try:
+            fares.choose_dates(store, watch.brk, watch.wish, day, day + timedelta(days=length - 1))
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+        click.echo(f"Watching {place} from {fares._on(day)} for {length} days.")
+        return
+    options = fares.date_options(watch.brk, watch.wish, (watch.depart, watch.ret))
+    left = store.budget() - store.used_this_month(data["today"])
+    click.echo(f"Other dates for {watch.wish.place}, {watch.brk.name}: " + ", ".join(f"{fares._on(a)}-{fares._on(b)}" for a, b in options))
+    if not yes and not click.confirm(f"Uses {min(len(options), max(left, 0))} of your {left} searches left this month. Go?", default=True):
+        return
+    about = get_store()
+    try:
+        fares.check_dates(watch, prefs.travellers(about, data["today"]), prefs.airlines(about), store, data["today"])
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    for r in fares.date_results(watch, store, data["today"]):
+        mark = " (watching)" if r["current"] else ""
+        price = r["error"] or f"{fares._money(r['price'])} {fares._stops(r['stops'])} on {r['airline']}"
+        click.echo(f"  {r['depart']} to {r['return']}, {r['days']} days: {price}{mark}")
+    click.echo(f'Watch other dates: shield plan dates "{watch.wish.place}" --use YYYY-MM-DD')

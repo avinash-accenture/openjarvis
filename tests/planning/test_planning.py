@@ -523,3 +523,53 @@ def test_ready_to_book_card(env, monkeypatch) -> None:
     assert ready.booked_place(env.fares, watch.brk.key) == "Orlando"
     assert client.post("/api/plans/decision", json={"watch": "nope", "state": "booked"}).status_code == 422
     assert client.post("/api/plans/decision", json={"watch": watch.id, "state": "maybe"}).status_code == 422
+
+
+def test_flexible_dates_inside_the_break(env) -> None:
+    found = breaks.find(env.store, TODAY, events=EVENTS)
+    watch = fares.watches(found, prefs.wishes(ABOUT), ["EWR"], env.fares)[0]  # Orlando, spring: Apr 10-18 break, 4-7 days
+    assert (watch.depart.isoformat(), watch.ret.isoformat()) == ("2027-04-10", "2027-04-16")
+    opts = fares.date_options(watch.brk, watch.wish, (watch.depart, watch.ret))
+    assert [(a.isoformat(), b.isoformat()) for a, b in opts] == [
+        ("2027-04-11", "2027-04-17"), ("2027-04-12", "2027-04-18"), ("2027-04-10", "2027-04-15"), ("2027-04-11", "2027-04-16")]
+    assert all(watch.brk.start <= a and b <= watch.brk.end for a, b in opts)  # no school missed
+
+    t = prefs.travellers(env.store, TODAY)
+    prices = {"2027-04-11": 1290, "2027-04-12": 1510, "2027-04-15": 1400}
+    sent = []
+
+    def get(url: str):
+        sent.append(url)
+        page = json.loads(_ready_page(1700))
+        ret = url.split("return_date=")[1][:10]
+        dep = url.split("outbound_date=")[1][:10]
+        page["best_flights"][0]["price"] = prices.get(dep if dep != "2027-04-10" else ret, 1446)
+        return 200, json.dumps(page).encode()
+
+    with pytest.raises(ValueError, match="Price checks are off"):
+        fares.check_dates(watch, t, ["United"], env.fares, TODAY, get=get, key="")
+    env.fares.add(fares.parse(_ready_page(1700), watch, ["United"], "2027-01-04T08:00:00", seats=3))
+    done = fares.check_dates(watch, t, ["United"], env.fares, TODAY, get=get, key="k")
+    assert len(done) == 4 == len(sent) and all("adults=2" in u for u in sent)
+    rows = fares.date_results(watch, env.fares, TODAY)
+    assert [(r["depart"], r["price"], r["current"]) for r in rows] == [
+        ("2027-04-10", 1446, True), ("2027-04-11", 1290, False), ("2027-04-12", 1510, False),
+        ("2027-04-10", 1400, False), ("2027-04-11", 1290, False)]
+    # budget: only what's left is spent
+    env.fares.set_meta("budget", str(env.fares.used_this_month(TODAY) + 2))  # two searches left
+    assert len(fares.check_dates(watch, t, ["United"], env.fares, TODAY, get=get, key="k")) == 2
+    with pytest.raises(ValueError, match="No searches left"):
+        fares.check_dates(watch, t, ["United"], env.fares, TODAY, get=get, key="k")
+
+    # use other dates: the trip is watched on them from now on; the default clears the choice
+    fares.choose_dates(env.fares, watch.brk, watch.wish, date(2027, 4, 11), date(2027, 4, 17))
+    moved = fares.watches(found, prefs.wishes(ABOUT), ["EWR"], env.fares)[0]
+    assert (moved.depart.isoformat(), moved.ret.isoformat()) == ("2027-04-11", "2027-04-17")
+    assert fares.advise(moved, env.fares.history(moved.id), TODAY).latest.price == 1290  # its price is already known
+    data = plans.overview(TODAY, store=env.store, about_text=ABOUT, fare_store=env.fares, events=EVENTS)
+    idea = next(i for p in data["plans"] if p["kind"] == "spring" for i in p["ideas"] if i["place"] == "Orlando")
+    assert idea["depart"] == "2027-04-11" and idea["chosen_dates"] and any(r["current"] for r in idea["dates"])
+    with pytest.raises(ValueError, match="isn't inside"):
+        fares.choose_dates(env.fares, watch.brk, watch.wish, date(2027, 4, 9), date(2027, 4, 15))  # a school day
+    fares.choose_dates(env.fares, watch.brk, watch.wish, date(2027, 4, 10), date(2027, 4, 16))
+    assert env.fares.meta(fares._dates_key(watch.brk, watch.wish)) == ""

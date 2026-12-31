@@ -141,3 +141,68 @@ async def trips_remove(trip_id: str) -> dict:
     if not await asyncio.to_thread(lambda: trips.TripStore().hide(trip_id)):
         raise HTTPException(status_code=404, detail="No such trip.")
     return await asyncio.to_thread(overview)
+
+
+class DatesIn(BaseModel):
+    watch: str = Field(..., min_length=1, max_length=200)
+
+
+class UseDatesIn(DatesIn):
+    depart: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    ret: str = Field(..., alias="return", pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _watch_or_fail(watch_id: str, store):  # noqa: ANN001, ANN202
+    from shield.planning import plans
+
+    watch = plans.find_watch(watch_id, fare_store=store)
+    if watch is None:
+        raise ValueError("That trip isn't being watched any more.")
+    return watch
+
+
+def _try_dates(watch_id: str) -> dict:
+    from datetime import date
+
+    from shield.ontology.store import get_store
+    from shield.planning import fares, prefs
+
+    store = fares.FareStore()
+    watch = _watch_or_fail(watch_id, store)
+    about, today = get_store(), date.today()
+    done = fares.check_dates(watch, prefs.travellers(about, today), prefs.airlines(about), store, today)
+    return {"checked": len(done), "used": store.used_this_month(today), "budget": store.budget()}
+
+
+@router.post("/dates")
+async def plans_try_dates(body: DatesIn) -> dict:
+    """Price up to 4 other date pairs inside the break (each is one search from the monthly budget)."""
+    from shield.planning.plans import overview
+
+    try:
+        result = await asyncio.to_thread(_try_dates, body.watch)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {**(await asyncio.to_thread(overview)), "dates_check": result}
+
+
+def _use_dates(watch_id: str, depart: str, ret: str) -> None:
+    from datetime import date
+
+    from shield.planning import fares
+
+    store = fares.FareStore()
+    watch = _watch_or_fail(watch_id, store)
+    fares.choose_dates(store, watch.brk, watch.wish, date.fromisoformat(depart), date.fromisoformat(ret))
+
+
+@router.post("/dates/use")
+async def plans_use_dates(body: UseDatesIn) -> dict:
+    """Watch these dates for the trip from now on (the default dates clear the choice)."""
+    from shield.planning.plans import overview
+
+    try:
+        await asyncio.to_thread(_use_dates, body.watch, body.depart, body.ret)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return await asyncio.to_thread(overview)

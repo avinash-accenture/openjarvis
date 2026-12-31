@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bell, CalendarPlus, Car, Check, Copy, ExternalLink, Mail, Plane, Plus, RefreshCw, Sun, X } from 'lucide-react';
-import { addWish, decidePlan, fetchPlans, removeTrip, removeWish, scanTrips, tripToCalendar } from '../lib/api';
-import type { BookedTrip, FareOption, FarePick, NewWish, ReadyCard, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
+import { addWish, decidePlan, fetchPlans, removeTrip, removeWish, scanTrips, tripToCalendar, tryOtherDates, useDates } from '../lib/api';
+import type { BookedTrip, DateOption, FareOption, FarePick, NewWish, ReadyCard, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
 import { away, clock, day, eachText, when, money, priceVerdict, SEASON_LABELS, span, stopsText, tripText, windowProgress } from '../lib/plans';
 import type { Tone } from '../lib/plans';
 
@@ -76,7 +76,42 @@ export function PickRows({ picks, seats }: { picks: FarePick[]; seats: number | 
   return <>{rows}</>;
 }
 
-export function IdeaRow({ idea, pricesOn, onUndo }: { idea: PlanIdea; pricesOn: boolean; onUndo?: () => void }) {
+export function DateOptions({ options, onUse, busy }: { options: DateOption[]; busy: boolean; onUse: (depart: string, ret: string) => void }) {
+  const current = options.find((o) => o.current);
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg p-2.5" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)' }} aria-label="Other dates">
+      <span className="text-xs font-medium" style={text}>Other dates inside the break</span>
+      {options.map((o) => {
+        const diff = current?.price != null && o.price != null && !o.current ? o.price - current.price : null;
+        return (
+          <div key={o.depart + o.return} className="flex items-center gap-2 text-xs">
+            <div className="flex-1 min-w-0" style={muted}>
+              <span style={text}>{day(o.depart, true)} – {day(o.return, true)}</span> · {o.days} days
+              {o.error ? ` · ${o.error}` : o.price != null ? ` · ${money(o.price)} ${stopsText(o.stops)}${o.airline ? ` · ${o.airline}` : ''}` : ''}
+              {diff != null && diff !== 0 && (
+                <span style={{ color: diff < 0 ? 'var(--color-success, #1e7e34)' : 'var(--color-text-secondary)', fontWeight: diff < 0 ? 600 : 400 }}>
+                  {' '}· {money(Math.abs(diff))} {diff < 0 ? 'less' : 'more'}
+                </span>
+              )}
+            </div>
+            {o.current ? (
+              <span className="text-xs shrink-0" style={muted}>Watching</span>
+            ) : !o.error && o.price != null && (
+              <button disabled={busy} onClick={() => onUse(o.depart, o.return)} className="text-xs shrink-0 cursor-pointer disabled:opacity-50" style={{ color: 'var(--color-accent)' }}>
+                Watch these
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function IdeaRow({ idea, pricesOn, onUndo, onTryDates, onUseDates, busy = false }: {
+  idea: PlanIdea; pricesOn: boolean; onUndo?: () => void; busy?: boolean;
+  onTryDates?: () => void; onUseDates?: (depart: string, ret: string) => void;
+}) {
   const v = idea.booked ? { label: 'Booked', tone: 'good' as Tone, hint: 'You booked this trip' } : priceVerdict(idea.advice, idea.flies, pricesOn);
   const a = idea.advice;
   const picks = a?.picks ?? []; // an older server sends none
@@ -112,6 +147,15 @@ export function IdeaRow({ idea, pricesOn, onUndo }: { idea: PlanIdea; pricesOn: 
           <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden /> {issue}
         </p>
       ))}
+      {!idea.booked && idea.flies && pricesOn && idea.watch && onTryDates && (
+        <div className="pl-6 flex flex-col gap-1.5">
+          {(idea.dates ?? []).length > 0 && onUseDates && <DateOptions options={idea.dates!} busy={busy} onUse={onUseDates} />}
+          <button disabled={busy} onClick={onTryDates} className="text-xs w-fit cursor-pointer disabled:opacity-50" style={{ color: 'var(--color-accent)' }}>
+            {(idea.dates ?? []).length > 0 ? 'Check these dates again' : 'Try other dates'} <span style={muted}>(up to 4 searches)</span>
+          </button>
+          {idea.chosen_dates && <span className="text-xs" style={muted}>You picked these dates.</span>}
+        </div>
+      )}
       {idea.booked && onUndo && (
         <button onClick={onUndo} className="pl-6 text-xs w-fit cursor-pointer" style={muted}>Not booked after all? Resume price checks</button>
       )}
@@ -300,8 +344,9 @@ export function ReadyBookCard({ ready, busy, onDecide }: {
   );
 }
 
-export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo }: {
+export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates, onUseDates, busy = false }: {
   plan: PlanBreak; today: string; pricesOn: boolean; onAddFor: (kind: string) => void; onUndo?: (watch: string) => void;
+  onTryDates?: (watch: string) => void; onUseDates?: (watch: string, depart: string, ret: string) => void; busy?: boolean;
 }) {
   return (
     <section aria-label={plan.name} className="rounded-xl p-4 flex flex-col gap-2" style={card}>
@@ -317,7 +362,10 @@ export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo }: {
       {plan.booked ? <p className="text-xs" style={muted}>Booked: {plan.booked}. No more price checks for this break.</p> : <BookingWindow plan={plan} today={today} />}
       {plan.ideas.length > 0 ? (
         <ul aria-label={`Ideas for ${plan.name}`}>
-          {plan.ideas.map((idea) => <IdeaRow key={idea.place} idea={idea} pricesOn={pricesOn} onUndo={idea.watch && onUndo ? () => onUndo(idea.watch!) : undefined} />)}
+          {plan.ideas.map((idea) => <IdeaRow key={idea.place} idea={idea} pricesOn={pricesOn} busy={busy}
+            onUndo={idea.watch && onUndo ? () => onUndo(idea.watch!) : undefined}
+            onTryDates={idea.watch && onTryDates ? () => onTryDates(idea.watch!) : undefined}
+            onUseDates={idea.watch && onUseDates ? (d, r) => onUseDates(idea.watch!, d, r) : undefined} />)}
         </ul>
       ) : (
         <div className="flex items-center gap-2 text-sm pt-1" style={muted}>
@@ -548,7 +596,9 @@ export function PlansPage() {
         {shown.length > 0 && (
           <div className="grid gap-4 md:grid-cols-2">
             {shown.map((p) => <BreakCard key={p.key} plan={p} today={data!.today} pricesOn={data!.prices_on} onAddFor={startAdding}
-              onUndo={(w) => void change(() => decidePlan(w, 'undo'))} />)}
+              onUndo={(w) => void change(() => decidePlan(w, 'undo'))} busy={busy}
+              onTryDates={(w) => void change(() => tryOtherDates(w))}
+              onUseDates={(w, d, r) => void change(() => useDates(w, d, r))} />)}
           </div>
         )}
         {plans.length > SHOWN_BREAKS && (

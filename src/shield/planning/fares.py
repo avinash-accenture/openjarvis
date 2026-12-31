@@ -255,20 +255,110 @@ class Watch:
         return (self.ret - self.depart).days
 
 
-def trip_dates(brk: Break, wish: Wish) -> Tuple[date, date]:
+def default_dates(brk: Break, wish: Wish) -> Tuple[date, date]:
     """The longest trip the wish wants that fits the break, from its first day."""
     length = min(brk.days, wish.max_days)
     return brk.start, brk.start + timedelta(days=length - 1)
 
 
-def watches(breaks: List[Break], wishes: List[Wish], origins: List[str]) -> List[Watch]:
+def _dates_key(brk: Break, wish: Wish) -> str:
+    return f"dates:{brk.key}:{wish.place.casefold()}"
+
+
+def _fits(brk: Break, wish: Wish, depart: date, ret: date) -> bool:
+    days = (ret - depart).days + 1
+    return brk.start <= depart <= ret <= brk.end and wish.min_days <= days <= max(wish.max_days, wish.min_days)
+
+
+def trip_dates(brk: Break, wish: Wish, store: Optional["FareStore"] = None) -> Tuple[date, date]:
+    """The dates you chose for this trip ("Use these dates"), else the default."""
+    try:
+        store = store or (FareStore() if (folder() / "fares.db").exists() else None)
+        chosen = store.meta(_dates_key(brk, wish)) if store else ""
+        if chosen:
+            depart, ret = (date.fromisoformat(x) for x in chosen.split(","))
+            if _fits(brk, wish, depart, ret):
+                return depart, ret
+    except (ValueError, OSError, sqlite3.Error):
+        pass
+    return default_dates(brk, wish)
+
+
+def choose_dates(store: "FareStore", brk: Break, wish: Wish, depart: date, ret: date) -> None:
+    """Watch these dates for this trip from now on (the default dates clear the choice)."""
+    if not _fits(brk, wish, depart, ret):
+        raise ValueError(f"{depart} to {ret} isn't inside {brk.name} for a {wish.min_days}-{wish.max_days} day trip.")
+    store.set_meta(_dates_key(brk, wish), "" if (depart, ret) == default_dates(brk, wish) else f"{depart},{ret}")
+
+
+def date_options(brk: Break, wish: Wish, current: Tuple[date, date], limit: int = 4) -> List[Tuple[date, date]]:
+    """Other dates inside the break (no school missed): the same length shifted first, then a day shorter or longer."""
+    cur_len = (current[1] - current[0]).days + 1
+    pairs = []
+    for length in range(max(1, wish.min_days), min(max(wish.max_days, wish.min_days), brk.days) + 1):
+        day = brk.start
+        while day + timedelta(days=length - 1) <= brk.end:
+            pairs.append((day, day + timedelta(days=length - 1)))
+            day += timedelta(days=1)
+    pairs = [p for p in pairs if p != current]
+    pairs.sort(key=lambda p: (abs((p[1] - p[0]).days + 1 - cur_len), abs((p[0] - current[0]).days), p[0]))
+    return pairs[:limit]
+
+
+def check_dates(watch: "Watch", travellers: Travellers, preferred: List[str], store: "FareStore", today: date,
+                limit: int = 4, get: Optional["Fetcher"] = None, key: Optional[str] = None) -> List[Tuple["Watch", "Observation"]]:
+    """Price other dates for one trip now, within the monthly budget. Each date pair is one search."""
+    key = get_key() if key is None else key
+    if not key:
+        raise ValueError("Price checks are off: add a flight-price key on the Mac with shield plan key.")
+    left = store.budget() - store.used_this_month(today)
+    options = date_options(watch.brk, watch.wish, (watch.depart, watch.ret), limit)[:max(0, left)]
+    if not options:
+        raise ValueError("No searches left this month (shield plan budget to raise it)." if left <= 0 else "No other dates fit inside this break.")
+    get = get or fetch
+    out = []
+    for depart, ret in options:
+        alt = Watch(watch.brk, watch.wish, depart, ret, watch.origins)
+        try:
+            status, body = get(request_url(alt, travellers, key))
+        except Exception as exc:  # noqa: BLE001
+            status, body = 0, json.dumps({"error": f"couldn't reach the service ({type(exc).__name__})"}).encode()
+        if status not in (200, 0) and not body:
+            body = json.dumps({"error": f"HTTP {status}"}).encode()
+        stamp = datetime.combine(today, datetime.now().time()).isoformat(timespec="seconds")
+        obs = parse(body, alt, preferred, stamp, seats=travellers.seats)
+        store.add(obs)
+        out.append((alt, obs))
+    return out
+
+
+def date_results(watch: "Watch", store: "FareStore", today: date, days: int = 7) -> List[Dict[str, Any]]:
+    """The latest price for this trip's dates and each other date pair checked in the last *days* days."""
+    since = (today - timedelta(days=days)).isoformat()
+    rows = []
+    pairs = [(watch.depart, watch.ret)] + date_options(watch.brk, watch.wish, (watch.depart, watch.ret), limit=50)
+    for depart, ret in pairs:
+        alt = Watch(watch.brk, watch.wish, depart, ret, watch.origins)
+        latest = next((o for o in reversed(store.history(alt.id)) if o.checked_at[:10] >= since), None)
+        if latest is None:
+            continue
+        best = latest.picks[0] if latest.picks else {"price": latest.price, "airline": latest.airline, "stops": latest.stops, "cheaper": None}
+        rows.append({"depart": depart.isoformat(), "return": ret.isoformat(), "days": (ret - depart).days + 1,
+                     "price": best.get("price"), "airline": best.get("airline", ""), "stops": best.get("stops"),
+                     "cheaper": best.get("cheaper"), "error": latest.error, "checked_at": latest.checked_at,
+                     "current": (depart, ret) == (watch.depart, watch.ret),
+                     "default": (depart, ret) == default_dates(watch.brk, watch.wish)})
+    return rows if len(rows) > 1 else []
+
+
+def watches(breaks: List[Break], wishes: List[Wish], origins: List[str], store: Optional["FareStore"] = None) -> List[Watch]:
     out = []
     if not origins:
         return out
     for brk in breaks:
         fitting = [w for w in wishes if w.flies and w.suits(brk.kind, brk.days)][:MAX_PER_BREAK]
         for wish in fitting:
-            depart, ret = trip_dates(brk, wish)
+            depart, ret = trip_dates(brk, wish, store)
             out.append(Watch(brk, wish, depart, ret, origins))
     return out
 

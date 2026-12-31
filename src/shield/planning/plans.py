@@ -72,7 +72,7 @@ def build(today: Optional[date] = None, store: Any = None, about_text: Optional[
     wishes = prefs.wishes(about_text)
     origins = prefs.home_airports(store)
     found = breaks_mod.find(store, today, horizon=horizon, events=events)
-    watch_by = {(w.brk.key, w.wish.place): w for w in fares.watches(found, wishes, origins)}
+    watch_by = {(w.brk.key, w.wish.place): w for w in fares.watches(found, wishes, origins, fare_store)}
     travellers = prefs.travellers(store, today)
     from shield.planning import ready as ready_mod
 
@@ -81,7 +81,7 @@ def build(today: Optional[date] = None, store: Any = None, about_text: Optional[
         ideas = []
         for wish in [w for w in wishes if w.suits(brk.kind, brk.days)]:
             watch = watch_by.get((brk.key, wish.place))
-            depart, ret = fares.trip_dates(brk, wish)
+            depart, ret = fares.trip_dates(brk, wish, fare_store)
             idea = Idea(wish, depart, ret, issues=_trip_issues(wish, depart, ret, today))
             if watch is not None:
                 idea.watch = watch
@@ -226,6 +226,8 @@ def _old_picks(o: fares.Observation) -> List[Dict[str, Any]]:
 
 def overview(today: Optional[date] = None, **kwargs: Any) -> Dict[str, Any]:
     """Everything the Plans page shows, as plain data (no names of people)."""
+    fare_store = kwargs.setdefault("fare_store", None) or fares.FareStore()
+    kwargs["fare_store"] = fare_store
     data = build(today, **kwargs)
     today = data["today"]
     t = data["travellers"]
@@ -244,6 +246,8 @@ def overview(today: Optional[date] = None, **kwargs: Any) -> Dict[str, Any]:
                 "country": i.wish.country, "depart": i.depart.isoformat(), "return": i.ret.isoformat(), "days": i.days,
                 "advice": _advice_dict(i.advice), "link": i.link, "issues": i.issues, "notes": i.wish.notes,
                 "watch": i.watch.id if i.watch else "", "booked": i.booked,
+                "dates": fares.date_results(i.watch, fare_store, today) if i.watch else [],
+                "chosen_dates": bool(i.watch) and (i.depart, i.ret) != fares.default_dates(b, i.wish),
             } for i in plan.ideas],
         })
     return {

@@ -148,6 +148,19 @@ You get one notification when a watched trip becomes a good price or
 reaches "book soon", and again only if the price drops another 5%. The
 notification says only that a watched trip has news.
 
+## Other dates (flexible dates)
+
+Under a flight idea, **Try other dates** prices up to 4 other date pairs
+**inside the break** (no school day missed): the same length a day or two
+later first, then a day shorter. Each pair is one search from your monthly
+budget, so it only runs when you tap it (or `shield plan dates "Orlando"`,
+which asks first). The results stay for a week, each with how much more or
+less it costs than the dates being watched.
+
+**Watch these** switches the trip to those dates: price checks, advice and
+Ready to book cards use them from then on (`shield plan dates "Orlando"
+--use 2027-04-11`). Picking the original dates again goes back to the default.
+
 ## Ready to book
 
 When a watched trip is worth booking now, SHIELD shows a **Ready to book**

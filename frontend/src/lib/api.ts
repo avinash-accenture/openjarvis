@@ -1535,6 +1535,13 @@ export interface PlanIdea {
   place: string; airports: string[]; flies: boolean; abroad: boolean; country: string;
   depart: string; return: string; days: number; advice: PlanAdvice | null; link: string; issues: string[]; notes: string;
   watch?: string; booked?: boolean;
+  /** Other dates inside the break priced in the last week (empty until you try them). */
+  dates?: DateOption[];
+  chosen_dates?: boolean;
+}
+export interface DateOption {
+  depart: string; return: string; days: number; price: number | null; airline: string; stops: number | null;
+  cheaper: FareOption | null; error: string; checked_at: string; current: boolean; default: boolean;
 }
 export interface PlanBreak {
   key: string; name: string; kind: string; start: string; end: string; days: number; estimated: boolean;
@@ -1628,6 +1635,24 @@ export async function tripToCalendar(id: string): Promise<{ actions: string[]; c
 
 export async function removeTrip(id: string): Promise<PlansResponse> {
   const res = await apiFetch(`/api/plans/trips/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+/** Price up to 4 other date pairs inside the break (each is one search from the monthly budget). */
+export async function tryOtherDates(watch: string): Promise<PlansResponse & { dates_check: { checked: number; used: number; budget: number } }> {
+  const res = await apiFetch('/api/plans/dates', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watch }),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+/** Watch these dates for the trip from now on. */
+export async function useDates(watch: string, depart: string, ret: string): Promise<PlansResponse> {
+  const res = await apiFetch('/api/plans/dates/use', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watch, depart, return: ret }),
+  });
   if (!res.ok) throw await actionError(res);
   return res.json();
 }

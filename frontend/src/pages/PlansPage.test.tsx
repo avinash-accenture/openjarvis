@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BreakCard, IdeaRow, ReadyBookCard, TripCard, WishForm } from './PlansPage';
+import { BreakCard, DateOptions, IdeaRow, ReadyBookCard, TripCard, WishForm } from './PlansPage';
 import { away, day, money, priceVerdict, span, windowProgress } from '../lib/plans';
 import type { BookedTrip, PlanAdvice, PlanBreak, PlanIdea, ReadyCard } from '../lib/api';
 
@@ -159,5 +159,21 @@ describe('Plans page', () => {
     expect(html).toContain('Read from JetBlue&#x27;s email on your Mac.');
     const cancelled = renderToStaticMarkup(<TripCard trip={{ ...trip, status: 'cancelled?' }} busy={false} onCalendar={async () => 0} onRemove={() => undefined} />);
     expect(cancelled).toContain('Cancellation email');
+  });
+  it('offers other dates inside the break and shows what each saves', () => {
+    const tryHtml = renderToStaticMarkup(<ul><IdeaRow idea={{ ...flyIdea, watch: 'w1' }} pricesOn onTryDates={() => undefined} onUseDates={() => undefined} /></ul>);
+    expect(tryHtml).toContain('Try other dates');
+    expect(tryHtml).toContain('(up to 4 searches)');
+    const html = renderToStaticMarkup(<DateOptions busy={false} onUse={() => undefined} options={[
+      { depart: '2027-04-10', return: '2027-04-16', days: 7, price: 1446, airline: 'JetBlue', stops: 0, cheaper: null, error: '', checked_at: '', current: true, default: true },
+      { depart: '2027-04-11', return: '2027-04-17', days: 7, price: 1290, airline: 'JetBlue', stops: 0, cheaper: null, error: '', checked_at: '', current: false, default: false },
+      { depart: '2027-04-12', return: '2027-04-18', days: 7, price: 1510, airline: 'United', stops: 0, cheaper: null, error: '', checked_at: '', current: false, default: false },
+    ]} />);
+    expect(html).toContain('Other dates inside the break');
+    expect(html).toContain('Sun, Apr 11 – Sat, Apr 17');
+    expect(html).toContain('$156 less');
+    expect(html).toContain('$64 more');
+    expect(html).toContain('Watching');
+    expect(html).toContain('Watch these');
   });
 });
