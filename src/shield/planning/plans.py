@@ -172,6 +172,18 @@ def next_break_answer(today: Optional[date] = None) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _trips(today: date) -> List[Dict[str, Any]]:
+    try:
+        from shield.planning import trips
+
+        store = trips.TripStore()
+        home = trips._home_airports()
+        return [trips.as_dict(t, today, home, store.drive_minutes()) for t in trips.upcoming(store, today)]
+    except Exception:  # noqa: BLE001 - the page still works without trips
+        logger.debug("trips failed", exc_info=True)
+        return []
+
+
 def ready_as_dict(card: Any) -> Dict[str, Any]:
     from shield.planning.ready import as_dict
 
@@ -241,6 +253,7 @@ def overview(today: Optional[date] = None, **kwargs: Any) -> Dict[str, Any]:
         "travellers": {"adults": t.adults, "children": t.children, "infants": t.infants, "text": t.text()},
         "prices_on": data["key"], "budget": data["budget"], "used": data["used"],
         "plans": out_plans,
+        "trips": _trips(today),
         "ready": [ready_as_dict(i.ready) for plan in data["plans"] for i in plan.ideas if i.ready is not None],
         "wishlist": [{"place": w.place, "airports": w.airports, "country": w.country, "min_days": w.min_days,
                       "max_days": w.max_days, "seasons": w.seasons, "notes": w.notes} for w in data["wishes"]],

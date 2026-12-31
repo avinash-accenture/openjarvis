@@ -494,3 +494,30 @@ def _load_body(ref: MailRef) -> tuple[str, bool, dict]:
     if path is None:
         return "", False, {}
     return _mail._unpack_emlx(_mail._read_emlx(path))
+
+
+def message_html(ref: MailRef, limit: int = 400_000) -> str:
+    """The message's HTML parts, raw (for reading structured data such as an
+    airline's flight reservation). Empty when the message isn't on this Mac."""
+    from email import policy
+    from email.parser import BytesParser
+
+    path = _locate_emlx(ref.account, ref.row_id)
+    if path is None:
+        return ""
+    try:
+        raw = path.read_bytes()
+        prefix, _, payload = raw.partition(b"\n")
+        message = BytesParser(policy=policy.default).parsebytes(payload[: int(prefix.strip())])
+    except (OSError, ValueError, TypeError):
+        return ""
+    parts = []
+    for part in message.walk():
+        if part.get_content_type() == "text/html" and part.get_content_disposition() != "attachment":
+            try:
+                content = part.get_content()
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(content, str):
+                parts.append(content)
+    return "\n".join(parts)[:limit]

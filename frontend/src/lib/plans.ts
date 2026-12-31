@@ -94,3 +94,16 @@ export function tripText(f: FareOption): string {
   }
   return bits.join(' · ');
 }
+
+/** "2027-04-10T08:15" -> "8:15 AM" */
+export function clock(iso: string): string {
+  const m = /T(\d{2}):(\d{2})/.exec(iso);
+  if (!m) return '';
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** "2027-04-09T08:15" -> "Fri, Apr 9, 8:15 AM" */
+export function when(iso: string): string {
+  return `${day(iso, true)}, ${clock(iso)}`;
+}

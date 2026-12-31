@@ -1557,6 +1557,8 @@ export interface PlansResponse {
   plans: PlanBreak[];
   /** Trips worth booking now (an older server sends none). */
   ready?: ReadyCard[];
+  /** Booked trips read from airline emails (an older server sends none). */
+  trips?: BookedTrip[];
   wishlist: WishlistPlace[];
   seasons: string[];
   note: string;
@@ -1599,6 +1601,33 @@ export async function decidePlan(watch: string, state: 'booked' | 'dismissed' | 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ watch, state }),
   });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export interface TripFlight { airline: string; number: string; origin: string; dest: string; depart: string; arrive: string }
+export interface BookedTrip {
+  id: string; code: string; airline: string; status: string; source: string; received: string; place: string;
+  break_key: string; note: string; start: string; end: string; destination: string;
+  legs: TripFlight[][];
+  reminders: { kind: 'checkin' | 'leave'; at: string; text: string; past: boolean }[];
+  forecast: string[];
+}
+
+export async function scanTrips(): Promise<PlansResponse & { scan: { found: number } }> {
+  const res = await apiFetch('/api/plans/trips/scan', { method: 'POST' });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function tripToCalendar(id: string): Promise<{ actions: string[]; count: number }> {
+  const res = await apiFetch(`/api/plans/trips/${encodeURIComponent(id)}/calendar`, { method: 'POST' });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+export async function removeTrip(id: string): Promise<PlansResponse> {
+  const res = await apiFetch(`/api/plans/trips/${encodeURIComponent(id)}`, { method: 'DELETE' });
   if (!res.ok) throw await actionError(res);
   return res.json();
 }

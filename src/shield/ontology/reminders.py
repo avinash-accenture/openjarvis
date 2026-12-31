@@ -264,6 +264,12 @@ class ReminderService:
                 plan_tick()  # flight prices for school breaks, within the monthly budget (only with a key)
             except Exception:  # noqa: BLE001
                 logger.exception("Flight price check failed")
+            try:
+                from shield.planning.trips import tick as trip_tick
+
+                trip_tick()  # airline confirmations in mail (every 6 hours); check-in and airport reminders
+            except Exception:  # noqa: BLE001
+                logger.exception("Trip check failed")
             if tidied != date.today():  # once a day: old special days Sam added
                 tidied = date.today()
                 try:

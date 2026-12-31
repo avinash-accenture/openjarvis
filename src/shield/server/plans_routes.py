@@ -92,4 +92,52 @@ async def plans_decision(body: DecisionIn) -> dict:
         await asyncio.to_thread(_decide, body.watch, body.state)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    if body.state == "booked":
+        await asyncio.to_thread(_scan_quietly)  # the confirmation email may be in already
+    return await asyncio.to_thread(overview)
+
+
+def _scan_quietly() -> None:
+    from shield.planning import trips
+
+    try:
+        trips.scan(days=14)
+    except Exception:  # noqa: BLE001 - mail not readable here: the background loop tries again
+        pass
+
+
+@router.post("/trips/scan")
+async def trips_scan() -> dict:
+    """Read airline confirmations from the last 120 days now."""
+    from shield.planning import trips
+    from shield.planning.plans import overview
+
+    found = await asyncio.to_thread(trips.scan)
+    data = await asyncio.to_thread(overview)
+    return {**data, "scan": {"found": len(found)}}
+
+
+@router.post("/trips/{trip_id}/calendar")
+async def trips_calendar(trip_id: str) -> dict:
+    """One calendar entry per flight, each waiting for approval in Actions."""
+    from shield.planning import trips
+
+    trip = await asyncio.to_thread(lambda: trips.TripStore().get(trip_id))
+    if trip is None or not trip.segments:
+        raise HTTPException(status_code=404, detail="No flights for that trip.")
+    try:
+        ids = await asyncio.to_thread(trips.propose_calendar, trip)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {"actions": ids, "count": len(ids)}
+
+
+@router.delete("/trips/{trip_id}")
+async def trips_remove(trip_id: str) -> dict:
+    """Remove a trip from SHIELD (a later scan won't bring it back)."""
+    from shield.planning import trips
+    from shield.planning.plans import overview
+
+    if not await asyncio.to_thread(lambda: trips.TripStore().hide(trip_id)):
+        raise HTTPException(status_code=404, detail="No such trip.")
     return await asyncio.to_thread(overview)

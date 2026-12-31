@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Car, Check, ExternalLink, Plane, Plus, RefreshCw, X } from 'lucide-react';
-import { addWish, decidePlan, fetchPlans, removeWish } from '../lib/api';
-import type { FareOption, FarePick, NewWish, ReadyCard, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
-import { away, day, eachText, money, priceVerdict, SEASON_LABELS, span, stopsText, tripText, windowProgress } from '../lib/plans';
+import { AlertTriangle, Bell, CalendarPlus, Car, Check, Copy, ExternalLink, Mail, Plane, Plus, RefreshCw, Sun, X } from 'lucide-react';
+import { addWish, decidePlan, fetchPlans, removeTrip, removeWish, scanTrips, tripToCalendar } from '../lib/api';
+import type { BookedTrip, FareOption, FarePick, NewWish, ReadyCard, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
+import { away, clock, day, eachText, when, money, priceVerdict, SEASON_LABELS, span, stopsText, tripText, windowProgress } from '../lib/plans';
 import type { Tone } from '../lib/plans';
 
 const TONE: Record<Tone, { color: string; background: string }> = {
@@ -145,6 +145,91 @@ function BookingWindow({ plan, today }: { plan: PlanBreak; today: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+export function TripCard({ trip, busy, onCalendar, onRemove }: {
+  trip: BookedTrip; busy: boolean; onCalendar: () => Promise<number>; onRemove: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [added, setAdded] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const cancelled = trip.status !== 'booked';
+  const next = trip.reminders.filter((r) => !r.past);
+  const flights = trip.legs.reduce((n, leg) => n + leg.length, 0);
+  return (
+    <section aria-label={`Trip to ${trip.place || trip.destination}`} className="rounded-xl p-4 flex flex-col gap-3" style={card}>
+      <div className="flex items-start gap-2">
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-wide" style={muted}>Your trip</div>
+          <h2 className="text-base font-semibold" style={text}>{trip.place || trip.destination}{trip.airline ? ` · ${trip.airline}` : ''}</h2>
+          {trip.start && <p className="text-xs" style={muted}>{span(trip.start, trip.end || trip.start)}</p>}
+        </div>
+        <Pill label={cancelled ? 'Cancellation email' : 'Booked'} tone={cancelled ? 'warn' : 'good'} />
+      </div>
+      {trip.code && (
+        <div className="flex items-center gap-2">
+          <span className="text-xs" style={muted}>Confirmation</span>
+          <span className="text-base font-mono font-semibold tracking-widest" style={text}>{trip.code}</span>
+          <button aria-label="Copy confirmation code" className="p-1 rounded cursor-pointer" style={muted}
+            onClick={() => { void navigator.clipboard?.writeText(trip.code); setCopied(true); }}>
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+          </button>
+        </div>
+      )}
+      {trip.legs.map((leg, n) => (
+        <div key={n} className="flex flex-col gap-1">
+          <span className="text-xs font-medium" style={muted}>{trip.legs.length === 2 ? (n === 0 ? 'Out' : 'Back') : `Journey ${n + 1}`} · {day(leg[0].depart, true)}</span>
+          {leg.map((f) => (
+            <div key={f.number + f.depart} className="flex items-baseline gap-2 text-sm" style={text}>
+              <Plane size={13} className="shrink-0 self-center" style={muted} aria-hidden />
+              <span className="font-medium w-16 shrink-0">{f.number}</span>
+              <span>{f.origin} {clock(f.depart)} → {f.dest}{f.arrive ? ` ${clock(f.arrive)}` : ''}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+      {trip.note && <p className="text-xs" style={{ color: 'var(--color-warning, #b8860b)' }}>{trip.note}</p>}
+      {next.length > 0 && (
+        <ul className="flex flex-col gap-1 text-xs" style={muted} aria-label="Reminders">
+          {next.slice(0, 3).map((r) => (
+            <li key={r.kind + r.at} className="flex gap-1.5">
+              <Bell size={13} className="mt-px shrink-0" aria-hidden />
+              <span><span style={text}>{r.kind === 'leave' ? `Leave by ${clock(r.at)}` : `Check-in opens ${when(r.at)}`}</span>{r.kind === 'leave' ? ` · ${r.text.split(': ')[1] ?? ''}` : ''}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {trip.forecast.length > 0 && (
+        <div className="flex flex-col gap-0.5 text-xs" style={muted} aria-label="Forecast">
+          <span className="flex items-center gap-1.5" style={text}><Sun size={13} aria-hidden /> Forecast at {trip.destination}</span>
+          {trip.forecast.map((f) => <span key={f} className="pl-5">{f}</span>)}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2 pt-2" style={{ borderTop: '1px solid var(--color-border)' }}>
+        {flights > 0 && (added === null ? (
+          <button disabled={busy} onClick={() => void onCalendar().then(setAdded)} className="text-sm px-3 py-1.5 rounded-lg cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+            style={{ border: '1px solid var(--color-accent)', color: 'var(--color-accent)' }}>
+            <CalendarPlus size={14} aria-hidden /> Add to calendar
+          </button>
+        ) : (
+          <a href="/actions" className="text-sm px-3 py-1.5 inline-flex items-center gap-1.5" style={{ color: 'var(--color-accent)' }}>
+            {added} entr{added === 1 ? 'y' : 'ies'} waiting for your approval in Actions
+          </a>
+        ))}
+        {confirm ? (
+          <span className="flex gap-1 ml-auto">
+            <button onClick={onRemove} disabled={busy} className="text-xs px-2 py-1 rounded-md cursor-pointer" style={{ background: 'var(--color-error, #c0392b)', color: '#fff' }}>Remove trip</button>
+            <button onClick={() => setConfirm(false)} className="text-xs px-2 py-1 cursor-pointer" style={muted}>Keep</button>
+          </span>
+        ) : (
+          <button onClick={() => setConfirm(true)} className="text-xs ml-auto cursor-pointer" style={muted}>Remove</button>
+        )}
+      </div>
+      <p className="text-xs -mt-1" style={muted}>
+        {trip.source === 'mail' ? `Read from ${trip.airline || 'the airline'}'s email on your Mac.` : 'Added by hand.'} Check details against the airline before you travel.
+      </p>
+    </section>
   );
 }
 
@@ -358,6 +443,7 @@ export function PlansPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [showAll, setShowAll] = useState(false);
+  const [scanNote, setScanNote] = useState('');
   const [adding, setAdding] = useState<string | null>(null); // the season to preselect, '' for none
   const wishlistRef = useRef<HTMLDivElement>(null);
 
@@ -418,6 +504,14 @@ export function PlansPage() {
             <span>{data.travellers.text}</span>
             {data.airlines.length > 0 && <span>Prefers {data.airlines.join(', ')}</span>}
             <span>{data.prices_on ? `Price checks on · ${data.used}/${data.budget} this month` : 'Price checks off'}</span>
+            <button onClick={() => void change(async () => {
+              const r = await scanTrips();
+              setScanNote(r.scan.found ? `Found ${r.scan.found} new or changed trip${r.scan.found === 1 ? '' : 's'}.` : 'No new bookings in your airline emails.');
+              return r;
+            })} disabled={busy} className="inline-flex items-center gap-1 cursor-pointer disabled:opacity-50" style={{ color: 'var(--color-accent)' }}>
+              <Mail size={12} aria-hidden /> Check mail for bookings
+            </button>
+            {scanNote && <span>{scanNote}</span>}
           </p>
         )}
 
@@ -432,6 +526,19 @@ export function PlansPage() {
           <section className="rounded-xl p-4 text-sm" style={{ ...card, ...muted }}>
             No breaks of 3 days or more on the school calendar in the next 13 months.
           </section>
+        )}
+
+        {(data?.trips ?? []).length > 0 && (
+          <div className="grid gap-4 md:grid-cols-2">
+            {data!.trips!.map((t) => (
+              <TripCard key={t.id} trip={t} busy={busy}
+                onCalendar={async () => {
+                  setError('');
+                  try { return (await tripToCalendar(t.id)).count; } catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
+                }}
+                onRemove={() => void change(() => removeTrip(t.id))} />
+            ))}
+          </div>
         )}
 
         {(data?.ready ?? []).map((r) => (

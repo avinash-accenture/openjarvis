@@ -35,6 +35,13 @@ _ONE_DAY = re.compile(r"\bschool (?:on|tomorrow|today)\b|\bbus\b|\breopen|\bback
 # Commands ("add school holiday party on the 23rd") go to the agent, which proposes them.
 _COMMAND = re.compile(r"^\s*(?:please\s+)?(?:add|schedule|create|put|remind|set|move|cancel|delete|remove|email|send|text)\b", re.I)
 
+# Booked trips: "when is our flight?", "what's our confirmation number?", "when do we leave for the airport?"
+_TRIP = re.compile(r"\b(?:our|my) (?:flights?|trip|itinerary|booking|reservation)\b|\bconfirmation (?:code|number|#)\b|\brecord locator\b"
+                   r"|\bleave for the airport\b|\b(?:when|what time) (?:do|are|should) (?:we|i) (?:fly|flying|leave|leaving|land|landing)\b"
+                   r"|\bcheck[- ]?in\b.*\bflights?\b|\bflights?\b.*\bcheck[- ]?in\b|\bitinerary\b", re.I)
+
+_NOT_FLIGHT = re.compile(r"\b(?:hotel|airbnb|car rental|rental car|restaurant|appointment|doctor|dentist|order|package|delivery|amazon|uscis|case)\b", re.I)
+
 KINDS = [
     ("thanksgiving", re.compile(r"\bthanksgiving\b", re.I)),
     ("winter", re.compile(r"\b(?:christmas|winter|holiday) (?:break|vacation|holidays?)\b|\bchristmas\b|\bwinter break\b|\bnew year'?s?\b", re.I)),
@@ -159,11 +166,46 @@ def _card_lines(card: Any) -> List[str]:
     return lines
 
 
+def _trip_answer(q: str, today: date, trip_store: Any = None) -> Optional[str]:
+    from shield.planning import trips as trips_mod
+
+    store = trip_store or trips_mod.TripStore()
+    upcoming = [t for t in trips_mod.upcoming(store, today) if t.segments]
+    if not upcoming:
+        return ("I don't see a booked trip yet. SHIELD reads airline confirmation emails every few hours; "
+                "to read them now, run shield trip scan on the Mac.")
+    kind = _kind(q)
+    pick = next((t for t in upcoming if t.place and re.search(rf"\b{re.escape(t.place)}\b", q, re.I)), None)
+    if pick is None and kind:
+        pick = next((t for t in upcoming if t.brk_key.startswith(kind + ":")), None)
+    t = pick or upcoming[0]
+    home, drive = trips_mod._home_airports(), store.drive_minutes()
+    where = t.place or trips_mod.destination(t)
+    head = f"Your {'next ' if pick is None and len(upcoming) > 1 else ''}trip to {where}: {t.airline}"
+    head += f", confirmation {' '.join(t.code)}." if t.code else "."  # spelled out, so it's clear when spoken
+    if t.status != "booked":
+        head += " The airline sent a cancellation email for it: check the booking."
+    out = [head]
+    for leg in t.legs():
+        for s in leg:
+            lands = f", lands {trips_mod._clock_text(s.arrive)}" if s.arrive else ""
+            out.append(f"{trips_mod._when(s.depart)}: {s.number} {s.origin} to {s.dest}{lands}.")
+    said = set()
+    for r in trips_mod.reminders(t, home, drive):
+        if r.kind in ("checkin", "leave") and r.kind not in said and r.at.date() >= today:  # the next of each
+            said.add(r.kind)
+            out.append(r.text if r.kind == "leave" else f"Check-in opens {trips_mod._when(r.at)}.")
+    return "\n".join(out)
+
+
 def answer(question: str, today: Optional[date] = None, *, store: Any = None, about_text: Optional[str] = None,
-           fare_store: Optional[fares.FareStore] = None, events: Optional[List[Any]] = None) -> Optional[str]:
+           fare_store: Optional[fares.FareStore] = None, events: Optional[List[Any]] = None,
+           trip_store: Any = None) -> Optional[str]:
     q = (question or "").strip()
     if not q or len(q) > 250 or _ONE_DAY.search(q) or _COMMAND.search(q):
         return None
+    if _TRIP.search(q) and not _NOT_FLIGHT.search(q):
+        return _trip_answer(q, today or date.today(), trip_store)
     wishlist, flight, book = bool(_WISHLIST.search(q)), bool(_FLIGHT.search(q)), bool(_BOOK.search(q))
     kind, named = _kind(q), (NAMED.search(q).group(1) if NAMED.search(q) else "")
     wishes = prefs.wishes(about_text)

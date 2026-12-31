@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BreakCard, IdeaRow, ReadyBookCard, WishForm } from './PlansPage';
+import { BreakCard, IdeaRow, ReadyBookCard, TripCard, WishForm } from './PlansPage';
 import { away, day, money, priceVerdict, span, windowProgress } from '../lib/plans';
-import type { PlanAdvice, PlanBreak, PlanIdea, ReadyCard } from '../lib/api';
+import type { BookedTrip, PlanAdvice, PlanBreak, PlanIdea, ReadyCard } from '../lib/api';
 
 const advice: PlanAdvice = {
   status: 'watch', headline: 'Typical price ($1,135): keep watching; book by Feb 25.', window: 'Best time to book: Dec 27 to Feb 25',
@@ -130,5 +130,34 @@ describe('Plans page', () => {
     expect(html).toContain('>Booked<');
     expect(html).toContain('Resume price checks');
     expect(html).not.toContain('Best time to book');
+  });
+  it('shows a booked trip: code, flights, reminders, forecast, calendar', () => {
+    const trip: BookedTrip = {
+      id: 'jetblue:qzx7rt', code: 'QZX7RT', airline: 'JetBlue', status: 'booked', source: 'mail', received: '2027-01-05T09:00',
+      place: 'Orlando', break_key: 'spring:2027-04-10', note: '', start: '2027-04-10T08:15:00', end: '2027-04-16T16:10:00', destination: 'MCO',
+      legs: [
+        [{ airline: 'JetBlue', number: 'B6 1203', origin: 'EWR', dest: 'MCO', depart: '2027-04-10T08:15', arrive: '2027-04-10T11:00' }],
+        [{ airline: 'JetBlue', number: 'B6 1204', origin: 'MCO', dest: 'EWR', depart: '2027-04-16T13:30', arrive: '2027-04-16T16:10' }],
+      ],
+      reminders: [
+        { kind: 'checkin', at: '2027-04-09T08:15', text: 'Online check-in opens', past: false },
+        { kind: 'leave', at: '2027-04-10T05:30', text: 'Leave for EWR by 5:30 AM: B6 1203 departs 8:15 AM (2 hours early for a domestic flight, plus a 45-minute drive).', past: false },
+      ],
+      forecast: ['Sat Apr 10: high 84°F, low 68°F, sunny'],
+    };
+    const html = renderToStaticMarkup(<TripCard trip={trip} busy={false} onCalendar={async () => 2} onRemove={() => undefined} />);
+    expect(html).toContain('Orlando · JetBlue');
+    expect(html).toContain('QZX7RT');
+    expect(html).toContain('Out · Sat, Apr 10');
+    expect(html).toContain('Back · Fri, Apr 16');
+    expect(html).toContain('EWR 8:15 AM → MCO 11:00 AM');
+    expect(html).toContain('Check-in opens Fri, Apr 9, 8:15 AM');
+    expect(html).toContain('Leave by 5:30 AM');
+    expect(html).toContain('Forecast at MCO');
+    expect(html).toContain('high 84°F');
+    expect(html).toContain('Add to calendar');
+    expect(html).toContain('Read from JetBlue&#x27;s email on your Mac.');
+    const cancelled = renderToStaticMarkup(<TripCard trip={{ ...trip, status: 'cancelled?' }} busy={false} onCalendar={async () => 0} onRemove={() => undefined} />);
+    expect(cancelled).toContain('Cancellation email');
   });
 });

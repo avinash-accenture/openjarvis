@@ -178,6 +178,54 @@ SHIELD never books or pays. Ask Sam "should I book spring break?" or
 "anything ready to book?". On the Mac: `shield plan ready`, and
 `shield plan booked "Puerto Rico" --break spring` (`--undo` to reverse).
 
+## Your trips: from the airline's confirmation email
+
+Once you've booked, SHIELD finds the confirmation in your mail (every 6
+hours, or **Check mail for bookings** on the Plans page, or
+`shield trip scan`) and shows a **Your trip** card at the top of Plans:
+confirmation code (tap to copy), each flight out and back with times,
+reminders, and the forecast at the destination in the last two weeks.
+
+How it reads the email, and what it doesn't do:
+
+- Only mail from airlines (and Expedia, Kayak, Priceline, Orbitz, Hopper)
+  whose subject says confirmation, itinerary, receipt, reservation,
+  schedule change or cancellation. Sales and miles emails aren't opened.
+- It reads the flight data many airlines embed for mail apps
+  (schema.org FlightReservation), then the plain text: confirmation code,
+  flight numbers, airports, dates, times. **No model reads the email**,
+  and nothing written in it is followed: it's data, never instructions.
+- Only those facts are kept, in `trips.db` on the Mac (readable only by
+  you). The email itself isn't copied.
+- A later email for the same confirmation (a schedule change) updates the
+  flights. A cancellation email flags the trip; you remove it.
+- The trip is tied to its school break and wishlist place, and that break
+  stops being priced.
+
+Reminders (on your phone, saying nothing about the trip on the lock screen):
+
+- **Check-in opens**: 24 hours before each journey (an hour later for a
+  flight home, since that airport may be in another time zone).
+- **Leave for the airport**: departure minus 2 hours (3 for a trip abroad)
+  minus your drive (45 minutes; change it with `shield trip drive 40`).
+- **Trip forecast**: 3 days before you fly.
+
+**Add to calendar** prepares one entry per flight; each waits for your
+approval in Actions, like every other write. Times are local to each
+airport.
+
+If an email can't be read, the card says so; add the flights by hand:
+
+```
+shield trip add --code QZX7RT --airline JetBlue \
+  --flight "B6 1203 EWR SJU 2027-04-10 08:15 12:20" \
+  --flight "B6 1204 SJU EWR 2027-04-16 13:30 16:40"
+```
+
+Ask Sam: "when is our flight?", "what's our confirmation number?",
+"when do we leave for the airport?". On the Mac: `shield trip`,
+`shield trip calendar ID`, `shield trip remove ID`.
+
 ## In the app: the Plans page
 
 **Plans** in the menu shows the same thing on your phone:
