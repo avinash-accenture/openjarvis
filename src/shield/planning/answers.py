@@ -223,11 +223,11 @@ def answer(question: str, today: Optional[date] = None, *, store: Any = None, ab
 
         store = get_store()
     fare_store = fare_store or fares.FareStore()
-    if not breaks_mod.school_children(store):
+    if not breaks_mod.school_children(store) and not any(w.dated for w in wishes):
         return ("I don't know the school calendar yet. On the Mac, add the school's calendar to about-me "
                 '(calendar = "<its name in the Calendar app>" on the school).')
     today = today or date.today()
-    found = breaks_mod.find(store, today, events=events)
+    found = breaks_mod.find(store, today, events=events, wishlist=wishes)
     origins = prefs.home_airports(store)
     if ready_any:
         cards = [c for b in found for c in _cards(b, wishes, origins, store, fare_store, today)]

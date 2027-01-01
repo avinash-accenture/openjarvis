@@ -43,6 +43,17 @@ class Wish:
     seasons: List[str] = field(default_factory=list)  # [] = any
     notes: str = ""
     line: int = 0
+    depart: Optional[date] = None  # your own dates (not a school break)
+    ret: Optional[date] = None
+    flex: int = 0  # days either side worth checking
+
+    @property
+    def dated(self) -> bool:
+        return self.depart is not None and self.ret is not None
+
+    @property
+    def trip_kind(self) -> str:
+        return f"trip:{self.place.casefold()}"
 
     @property
     def flies(self) -> bool:
@@ -53,6 +64,8 @@ class Wish:
         return self.country.strip().casefold() not in ("", "us", "usa", "united states")
 
     def suits(self, kind: str, length: int) -> bool:
+        if self.dated or kind.startswith("trip:"):
+            return kind == self.trip_kind  # a trip with its own dates is only for that wish
         season_ok = not self.seasons or "any" in self.seasons or kind in self.seasons
         return season_ok and length >= self.min_days
 
@@ -116,6 +129,13 @@ def wishes(text: Optional[str] = None) -> List[Wish]:
         if not isinstance(entry, dict) or not str(entry.get("place", "")).strip():
             continue
         low, high = parse_days(entry.get("days", ""))
+        depart, ret = parse_dates(entry.get("dates", ""))
+        if depart and ret:
+            low = high = (ret - depart).days + 1
+        try:
+            flex = max(0, min(int(entry.get("flex", 0) or 0), 7))
+        except (TypeError, ValueError):
+            flex = 0
         out.append(Wish(
             place=str(entry["place"]).strip(),
             airports=[a.upper() for a in _list(entry.get("airport"))],
@@ -124,8 +144,24 @@ def wishes(text: Optional[str] = None) -> List[Wish]:
             seasons=[s.casefold() for s in _list(entry.get("season"))],
             notes=str(entry.get("notes", "")),
             line=starts[i] if i < len(starts) else 0,
+            depart=depart, ret=ret, flex=flex if depart else 0,
         ))
     return out
+
+
+_DATES = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})\s*(?:to|-|–|—|until|through)\s*(\d{4}-\d{2}-\d{2})\s*$", re.I)
+
+
+def parse_dates(value: Any) -> Tuple[Optional[date], Optional[date]]:
+    """'2027-03-12 to 2027-03-16' -> (depart, return); anything else -> (None, None)."""
+    m = _DATES.match(str(value or ""))
+    if not m:
+        return None, None
+    try:
+        a, b = date.fromisoformat(m.group(1)), date.fromisoformat(m.group(2))
+    except ValueError:
+        return None, None
+    return (a, b) if a <= b else (None, None)
 
 
 def check_wish(entry: Dict[str, Any]) -> List[str]:
@@ -141,9 +177,21 @@ def check_wish(entry: Dict[str, Any]) -> List[str]:
             problems.append(f"season {season!r} isn't one of {', '.join(SEASONS)}")
     if entry.get("days") not in (None, "") and not re.match(r"^\s*\d+\s*(?:-\s*\d+)?\s*$", str(entry["days"])):
         problems.append('days should look like "4-7" or "5"')
-    unknown = set(entry) - {"place", "airport", "country", "days", "season", "notes"}
+    unknown = set(entry) - {"place", "airport", "country", "days", "season", "notes", "dates", "flex"}
     if unknown:
         problems.append(f"unknown keys: {', '.join(sorted(unknown))}")
+    if entry.get("dates"):
+        depart, ret = parse_dates(entry.get("dates"))
+        if not depart:
+            problems.append('dates should look like "2027-03-12 to 2027-03-16"')
+        elif (ret - depart).days > 30:
+            problems.append("dates cover more than a month")
+    if entry.get("flex") not in (None, "", 0):
+        try:
+            if not 0 <= int(entry["flex"]) <= 7:
+                raise ValueError
+        except (TypeError, ValueError):
+            problems.append("flex is how many days either side to check, 0 to 7")
     return problems
 
 
@@ -236,9 +284,12 @@ def add_wish(text: str, wish: Dict[str, Any]) -> str:
     if any(w.place.casefold() == str(wish["place"]).casefold() for w in wishes(text)):
         raise ValueError(f"{wish['place']} is already on your wishlist.")
     block = ["", "[[wish]]", f'place = "{wish["place"]}"']
-    for key in ("airport", "country", "days", "season", "notes"):
+    for key in ("airport", "country", "days", "dates", "flex", "season", "notes"):
         value = wish.get(key)
-        if value in (None, "", []):
+        if value in (None, "", [], 0):
+            continue
+        if isinstance(value, int):
+            block.append(f"{key} = {value}")
             continue
         block.append(f"{key} = {_toml_list(value) if isinstance(value, list) else chr(34) + str(value) + chr(34)}")
     return text.rstrip("\n") + "\n" + "\n".join(block) + "\n"

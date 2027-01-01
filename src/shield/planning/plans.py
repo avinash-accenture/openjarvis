@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from shield.planning import breaks as breaks_mod
 from shield.planning import fares, prefs
+from shield.planning import miles as miles_mod
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +72,7 @@ def build(today: Optional[date] = None, store: Any = None, about_text: Optional[
     fare_store = fare_store or fares.FareStore()
     wishes = prefs.wishes(about_text)
     origins = prefs.home_airports(store)
-    found = breaks_mod.find(store, today, horizon=horizon, events=events)
+    found = breaks_mod.find(store, today, horizon=horizon, events=events, wishlist=wishes)
     watch_by = {(w.brk.key, w.wish.place): w for w in fares.watches(found, wishes, origins, fare_store)}
     travellers = prefs.travellers(store, today)
     from shield.planning import ready as ready_mod
@@ -238,7 +239,8 @@ def overview(today: Optional[date] = None, **kwargs: Any) -> Dict[str, Any]:
         out_plans.append({
             "key": b.key, "name": b.name, "kind": b.kind, "start": b.start.isoformat(), "end": b.end.isoformat(),
             "days": b.days, "estimated": b.estimated, "days_away": (b.start - today).days, "now": b.start <= today <= b.end,
-            "booked": plan.booked,
+            "booked": plan.booked, "trip": b.is_trip,
+            "preferred": [d.isoformat() for d in b.preferred] if b.preferred else [],
             "book_from": (b.start - timedelta(days=rule["book_from"])).isoformat(),
             "book_by": (b.start - timedelta(days=rule["book_by"])).isoformat(),
             "ideas": [{
@@ -248,6 +250,7 @@ def overview(today: Optional[date] = None, **kwargs: Any) -> Dict[str, Any]:
                 "watch": i.watch.id if i.watch else "", "booked": i.booked,
                 "dates": fares.date_results(i.watch, fare_store, today) if i.watch else [],
                 "chosen_dates": bool(i.watch) and (i.depart, i.ret) != fares.default_dates(b, i.wish),
+                "miles": miles_mod.options(i.watch, t, fare_store) if i.watch else [],
             } for i in plan.ideas],
         })
     return {
@@ -260,6 +263,7 @@ def overview(today: Optional[date] = None, **kwargs: Any) -> Dict[str, Any]:
         "trips": _trips(today),
         "ready": [ready_as_dict(i.ready) for plan in data["plans"] for i in plan.ideas if i.ready is not None],
         "wishlist": [{"place": w.place, "airports": w.airports, "country": w.country, "min_days": w.min_days,
+                      "dates": [w.depart.isoformat(), w.ret.isoformat()] if w.dated else [], "flex": w.flex,
                       "max_days": w.max_days, "seasons": w.seasons, "notes": w.notes} for w in data["wishes"]],
         "seasons": [s for s in prefs.SEASONS],
         "note": "Read on your Mac from the school calendar, your about-me wishlist and stored price checks. "

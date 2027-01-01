@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BreakCard, DateOptions, IdeaRow, ReadyBookCard, TripCard, WishForm } from './PlansPage';
+import { BreakCard, DateOptions, IdeaRow, MilesBox, ReadyBookCard, TripCard, WishForm } from './PlansPage';
 import { away, day, money, priceVerdict, span, windowProgress } from '../lib/plans';
 import type { BookedTrip, PlanAdvice, PlanBreak, PlanIdea, ReadyCard } from '../lib/api';
 
@@ -175,5 +175,27 @@ describe('Plans page', () => {
     expect(html).toContain('$64 more');
     expect(html).toContain('Watching');
     expect(html).toContain('Watch these');
+  });
+  it('compares miles with cash for United and American', () => {
+    const base = { seats: 3, taxes_each: 5.6, noted_at: '', cash_stops: 0 };
+    const html = renderToStaticMarkup(<MilesBox busy={false} onNote={() => undefined} rows={[
+      { ...base, airline: 'United', program: 'MileagePlus', key: 'united', link: 'https://www.united.com/x', miles_each: 25000, miles: 75000, taxes: 16.8, cash: 1050, cents: 1.38, verdict: 'miles' },
+      { ...base, airline: 'American', program: 'AAdvantage', key: 'american', link: 'https://www.aa.com/x', miles_each: null, taxes_each: null, miles: null, taxes: null, cash: 980, cents: null, verdict: '' },
+    ]} />);
+    expect(html).toContain('Pay with miles?');
+    expect(html).toContain('75,000 miles');
+    expect(html).toContain('1.4¢ a mile');
+    expect(html).toContain('Use miles');
+    expect(html).toContain('Search AAdvantage awards');
+    expect(html).toContain('Note the miles price');
+  });
+
+  it('shows your own dates on a trip card', () => {
+    const html = renderToStaticMarkup(<BreakCard plan={{
+      key: 'trip:las vegas:2027-03-11', name: 'Las Vegas trip', kind: 'trip:las vegas', start: '2027-03-11', end: '2027-03-17', days: 7,
+      estimated: false, days_away: 66, now: false, book_from: '2027-01-10', book_by: '2027-02-18', ideas: [], trip: true, preferred: ['2027-03-12', '2027-03-16'],
+    }} today="2027-01-04" pricesOn onAddFor={() => undefined} />);
+    expect(html).toContain('Your dates: ');
+    expect(html).toContain('Mar 12');
   });
 });

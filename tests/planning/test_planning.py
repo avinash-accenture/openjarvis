@@ -573,3 +573,69 @@ def test_flexible_dates_inside_the_break(env) -> None:
         fares.choose_dates(env.fares, watch.brk, watch.wish, date(2027, 4, 9), date(2027, 4, 15))  # a school day
     fares.choose_dates(env.fares, watch.brk, watch.wish, date(2027, 4, 10), date(2027, 4, 16))
     assert env.fares.meta(fares._dates_key(watch.brk, watch.wish)) == ""
+
+
+VEGAS = ABOUT + '''
+[[wish]]
+place = "Las Vegas"
+airport = "LAS"
+dates = "2027-03-12 to 2027-03-16"
+flex = 1
+'''
+
+
+def _vegas_page(united: int, american: int) -> bytes:
+    return json.dumps({"best_flights": [
+        {"flights": [_leg("Spirit", "EWR", "06:00", "LAS", "08:50", 350)], "price": 690, "total_duration": 350},
+        {"flights": [_leg("United", "EWR", "08:00", "LAS", "10:45", 345)], "price": united, "total_duration": 345},
+        {"flights": [_leg("American", "JFK", "09:00", "LAS", "11:55", 355)], "price": american, "total_duration": 355},
+    ], "price_insights": {"price_level": "typical", "typical_price_range": [700, 1100]}}).encode()
+
+
+def test_trip_with_own_dates_and_miles(env) -> None:
+    from shield.planning import miles
+
+    wishes = prefs.wishes(VEGAS)
+    vegas = wishes[-1]
+    assert vegas.dated and (vegas.min_days, vegas.max_days, vegas.flex) == (5, 5, 1)
+    found = breaks.find(env.store, TODAY, events=EVENTS, wishlist=wishes)
+    trip = next(b for b in found if b.is_trip)
+    assert (trip.name, trip.start.isoformat(), trip.end.isoformat()) == ("Las Vegas trip", "2027-03-11", "2027-03-17")
+    assert [b.start for b in found] == sorted(b.start for b in found)  # in date order with the school breaks
+    watch_list = fares.watches(found, wishes, ["EWR"], env.fares)
+    vw = [w for w in watch_list if w.wish.place == "Las Vegas"]
+    assert len(vw) == 1 and vw[0].brk is trip  # only on its own dates, never on a school break
+    assert (vw[0].depart.isoformat(), vw[0].ret.isoformat()) == ("2027-03-12", "2027-03-16")
+    assert not any(w.brk.is_trip and w.wish.place != "Las Vegas" for w in watch_list)  # other places stay on breaks
+    # a day either side is offered as other dates; nothing outside the flex
+    opts = fares.date_options(trip, vegas, (vw[0].depart, vw[0].ret))
+    assert [(a.isoformat(), b.isoformat()) for a, b in opts] == [("2027-03-11", "2027-03-15"), ("2027-03-13", "2027-03-17")]
+    assert fares.rule_for(trip.kind) == fares.rules()["trip"]
+
+    # miles: links for both, the value once a price is noted
+    t = prefs.travellers(env.store, TODAY)  # 2 adults, 1 child
+    env.fares.add(fares.parse(_vegas_page(1050, 980), vw[0], ["United", "American"], "2027-01-04T09:00:00", seats=3))
+    rows = {r["key"]: r for r in miles.options(vw[0], t, env.fares)}
+    assert rows["united"]["cash"] == 1050 and rows["american"]["cash"] == 980 and rows["united"]["miles"] is None
+    assert "united.com" in rows["united"]["link"] and "f=EWR" in rows["united"]["link"] and "at=1" in rows["united"]["link"]
+    assert "aa.com" in rows["american"]["link"] and "searchType=Award" in rows["american"]["link"] and "adult=2" in rows["american"]["link"]
+    miles.record(env.fares, vw[0], "united", 25000, 5.60)     # 75,000 + $16.80 for 3 -> (1050-16.8)/75000 = 1.38c
+    miles.record(env.fares, vw[0], "American", 40000, 5.60)   # 120,000 -> (980-16.8)/120000 = 0.80c
+    rows = {r["key"]: r for r in miles.options(vw[0], t, env.fares)}
+    assert (rows["united"]["miles"], rows["united"]["cents"], rows["united"]["verdict"]) == (75000, 1.38, "miles")
+    assert (rows["american"]["cents"], rows["american"]["verdict"]) == (0.8, "cash")
+    text = "\n".join(miles.lines(vw[0], t, env.fares))
+    assert "75,000 miles + $16.80 for all 3" in text and "a good use of miles" in text and "pay cash" in text
+    with pytest.raises(ValueError, match="United and American only"):
+        miles.record(env.fares, vw[0], "Delta", 20000)
+    miles.record(env.fares, vw[0], "united", 0)  # cleared
+    assert {r["key"]: r for r in miles.options(vw[0], t, env.fares)}["united"]["miles"] is None
+
+    # the page data and the wishlist editor
+    data = plans.overview(TODAY, store=env.store, about_text=VEGAS, fare_store=env.fares, events=EVENTS)
+    p = next(x for x in data["plans"] if x["trip"])
+    assert p["preferred"] == ["2027-03-12", "2027-03-16"] and p["ideas"][0]["place"] == "Las Vegas"
+    assert len(p["ideas"][0]["miles"]) == 2
+    assert prefs.check_wish({"place": "X", "dates": "March 12"}) == ['dates should look like "2027-03-12 to 2027-03-16"']
+    added = prefs.add_wish(ABOUT, {"place": "Las Vegas", "airport": ["LAS"], "dates": "2027-03-12 to 2027-03-16", "flex": 2})
+    assert 'dates = "2027-03-12 to 2027-03-16"' in added and "flex = 2" in added and prefs.wishes(added)[-1].flex == 2

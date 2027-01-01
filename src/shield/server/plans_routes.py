@@ -26,6 +26,8 @@ class WishIn(BaseModel):
     season: List[str] = Field(default_factory=list, max_length=7)
     country: str = Field("", max_length=60)
     notes: str = Field("", max_length=200)
+    dates: str = Field("", max_length=40)
+    flex: int = Field(0, ge=0, le=7)
 
 
 def _edit(change) -> None:  # noqa: ANN001
@@ -44,7 +46,10 @@ async def wishlist_add(body: WishIn) -> dict:
 
     entry = {"place": body.place.strip(), "airport": [a.strip().upper() for a in body.airport if a.strip()],
              "days": body.days.strip(), "season": [s.strip().casefold() for s in body.season if s.strip()],
-             "country": body.country.strip(), "notes": body.notes.strip().replace('"', "'")}
+             "country": body.country.strip(), "notes": body.notes.strip().replace('"', "'"),
+             "dates": body.dates.strip(), "flex": body.flex if body.dates.strip() else 0}
+    if entry["dates"]:
+        entry["days"], entry["season"] = "", []
     entry["place"] = entry["place"].replace('"', "'")
     try:
         await asyncio.to_thread(_edit, lambda text: add_wish(text, entry))
@@ -203,6 +208,33 @@ async def plans_use_dates(body: UseDatesIn) -> dict:
 
     try:
         await asyncio.to_thread(_use_dates, body.watch, body.depart, body.ret)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return await asyncio.to_thread(overview)
+
+
+class MilesIn(BaseModel):
+    watch: str = Field(..., min_length=1, max_length=200)
+    airline: str = Field(..., pattern="^(united|american)$")
+    miles: int = Field(..., ge=0, le=1_000_000)
+    taxes: float = Field(0.0, ge=0, le=5_000)
+
+
+def _note_miles(body: MilesIn) -> None:
+    from shield.planning import fares, miles
+
+    store = fares.FareStore()
+    watch = _watch_or_fail(body.watch, store)
+    miles.record(store, watch, body.airline, body.miles, body.taxes)
+
+
+@router.post("/miles")
+async def plans_miles(body: MilesIn) -> dict:
+    """Note the award price seen on united.com or aa.com (miles and taxes for one person, round trip)."""
+    from shield.planning.plans import overview
+
+    try:
+        await asyncio.to_thread(_note_miles, body)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     return await asyncio.to_thread(overview)

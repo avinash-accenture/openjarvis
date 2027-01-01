@@ -14,7 +14,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from shield.ontology import school_days
 
@@ -28,8 +28,13 @@ class Break:
     start: date
     end: date
     name: str
-    kind: str  # thanksgiving, winter, february, spring, summer, long weekend, break
+    kind: str  # thanksgiving, winter, february, spring, summer, long weekend, break; trip:<place> for your own dates
     estimated: bool = False  # the end isn't on the calendar yet (summer before next year's calendar is out)
+    preferred: Optional[Tuple[date, date]] = None  # a trip's own dates (start/end add the flex days)
+
+    @property
+    def is_trip(self) -> bool:
+        return self.kind.startswith("trip:")
 
     @property
     def days(self) -> int:
@@ -119,10 +124,36 @@ def _summer(store: Any, who: Any, events: List[Any], estimated: Optional[Set[dat
     return off
 
 
+def trips(wishlist: Optional[List[Any]], today: date) -> List[Break]:
+    """Wishlist places with their own dates (e.g. a family trip to Las Vegas), as breaks of their own."""
+    if wishlist is None:
+        try:
+            from shield.planning import prefs
+
+            wishlist = prefs.wishes()
+        except Exception:  # noqa: BLE001 - no about-me yet
+            wishlist = []
+    out = []
+    for w in wishlist:
+        if getattr(w, "dated", False) and w.ret >= today:
+            flex = timedelta(days=w.flex)
+            out.append(Break(max(w.depart - flex, today), w.ret + flex, f"{w.place} trip", w.trip_kind,
+                             preferred=(w.depart, w.ret)))
+    return out
+
+
 def find(store: Any, today: Optional[date] = None, horizon: int = 400, events: Optional[List[Any]] = None,
-         children: Optional[List[Any]] = None) -> List[Break]:
-    """Breaks of 3+ days that haven't ended, soonest first."""
+         children: Optional[List[Any]] = None, wishlist: Optional[List[Any]] = None) -> List[Break]:
+    """Breaks of 3+ days that haven't ended, and trips with their own dates, soonest first."""
     today = today or date.today()
+    own = trips(wishlist, today)
+    school = school_breaks(store, today, horizon, events, children)
+    return sorted(school + own, key=lambda b: (b.start, b.is_trip))
+
+
+def school_breaks(store: Any, today: date, horizon: int = 400, events: Optional[List[Any]] = None,
+                  children: Optional[List[Any]] = None) -> List[Break]:
+    """School breaks of 3+ days that haven't ended, soonest first."""
     children = school_children(store) if children is None else children
     if not children:
         return []

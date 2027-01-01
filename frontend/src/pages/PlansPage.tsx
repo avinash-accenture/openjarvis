@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bell, CalendarPlus, Car, Check, Copy, ExternalLink, Mail, Plane, Plus, RefreshCw, Sun, X } from 'lucide-react';
-import { addWish, decidePlan, fetchPlans, removeTrip, removeWish, scanTrips, tripToCalendar, tryOtherDates, useDates } from '../lib/api';
-import type { BookedTrip, DateOption, FareOption, FarePick, NewWish, ReadyCard, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
+import { addWish, decidePlan, fetchPlans, noteMiles, removeTrip, removeWish, scanTrips, tripToCalendar, tryOtherDates, useDates } from '../lib/api';
+import type { BookedTrip, DateOption, FareOption, MilesOption, FarePick, NewWish, ReadyCard, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
 import { away, clock, day, eachText, when, money, priceVerdict, SEASON_LABELS, span, stopsText, tripText, windowProgress } from '../lib/plans';
 import type { Tone } from '../lib/plans';
 
@@ -108,9 +108,80 @@ export function DateOptions({ options, onUse, busy }: { options: DateOption[]; b
   );
 }
 
-export function IdeaRow({ idea, pricesOn, onUndo, onTryDates, onUseDates, busy = false }: {
+const VERDICT: Record<string, string> = { miles: 'Use miles', cash: 'Pay cash', either: 'Either is fine' };
+
+export function MilesRow({ row, busy, onNote }: { row: MilesOption; busy: boolean; onNote?: (miles: number, taxes: number) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [miles, setMiles] = useState(row.miles_each ? String(row.miles_each) : '');
+  const [taxes, setTaxes] = useState(row.taxes_each ? String(row.taxes_each) : '5.60');
+  const input = { ...text, background: 'var(--color-bg)', border: '1px solid var(--color-border)' };
+  const n = Number(miles.replace(/[,\s]/g, ''));
+  return (
+    <div className="flex flex-col gap-1 text-xs">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="font-medium" style={text}>{row.airline}</span>
+        {row.miles != null ? (
+          <span style={muted}>
+            {row.miles.toLocaleString()} miles + ${(row.taxes ?? 0).toFixed(2)} for all {row.seats}
+            {row.cash != null && ` vs ${money(row.cash)} cash`}
+            {row.cents != null && ` · ${row.cents.toFixed(1)}¢ a mile`}
+          </span>
+        ) : (
+          <span style={muted}>{row.cash != null ? `Cash ${money(row.cash)} for all ${row.seats}` : 'No cash price yet'} · miles not noted</span>
+        )}
+        {row.verdict && (
+          <span className="rounded-full px-2 py-0.5 font-medium" style={{
+            background: row.verdict === 'miles' ? 'color-mix(in srgb, var(--color-success, #1e7e34) 14%, transparent)' : 'var(--color-bg)',
+            color: row.verdict === 'miles' ? 'var(--color-success, #1e7e34)' : 'var(--color-text-secondary)', border: '1px solid var(--color-border)',
+          }}>{VERDICT[row.verdict]}</span>
+        )}
+      </div>
+      <div className="flex items-center gap-3">
+        <a href={row.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1" style={{ color: 'var(--color-accent)' }}>
+          Search {row.program} awards <ExternalLink size={11} aria-hidden />
+        </a>
+        {onNote && !editing && (
+          <button onClick={() => setEditing(true)} className="cursor-pointer" style={{ color: 'var(--color-accent)' }}>
+            {row.miles != null ? 'Change' : 'Note the miles price'}
+          </button>
+        )}
+      </div>
+      {editing && onNote && (
+        <form className="flex items-end gap-2 flex-wrap" onSubmit={(e) => {
+          e.preventDefault();
+          if (!Number.isFinite(n) || n < 0) return;
+          onNote(Math.round(n), Number(taxes) || 0);
+          setEditing(false);
+        }}>
+          <label className="flex flex-col gap-0.5" style={muted}>Miles per person, round trip
+            <input value={miles} onChange={(e) => setMiles(e.target.value)} inputMode="numeric" placeholder="e.g. 25000"
+              className="rounded-lg px-2 py-1 text-xs w-32" style={input} />
+          </label>
+          <label className="flex flex-col gap-0.5" style={muted}>Taxes per person ($)
+            <input value={taxes} onChange={(e) => setTaxes(e.target.value)} inputMode="decimal" className="rounded-lg px-2 py-1 text-xs w-24" style={input} />
+          </label>
+          <button type="submit" disabled={busy} className="rounded-lg px-2.5 py-1 cursor-pointer disabled:opacity-50" style={{ background: 'var(--color-accent)', color: '#fff' }}>Save</button>
+          <button type="button" onClick={() => setEditing(false)} className="cursor-pointer" style={muted}>Cancel</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function MilesBox({ rows, busy, onNote }: { rows: MilesOption[]; busy: boolean; onNote?: (airline: 'united' | 'american', miles: number, taxes: number) => void }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-lg p-2.5" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)' }} aria-label="Pay with miles">
+      <span className="text-xs font-medium" style={text}>Pay with miles?</span>
+      {rows.map((r) => <MilesRow key={r.key} row={r} busy={busy} onNote={onNote ? (m, t) => onNote(r.key, m, t) : undefined} />)}
+      <span className="text-xs" style={muted}>Search on the airline's site (signed in there), then note the miles it shows. Above 1.3¢ a mile is a good use of miles; under 1¢, pay cash.</span>
+    </div>
+  );
+}
+
+export function IdeaRow({ idea, pricesOn, onUndo, onTryDates, onUseDates, onNoteMiles, busy = false }: {
   idea: PlanIdea; pricesOn: boolean; onUndo?: () => void; busy?: boolean;
   onTryDates?: () => void; onUseDates?: (depart: string, ret: string) => void;
+  onNoteMiles?: (airline: 'united' | 'american', miles: number, taxes: number) => void;
 }) {
   const v = idea.booked ? { label: 'Booked', tone: 'good' as Tone, hint: 'You booked this trip' } : priceVerdict(idea.advice, idea.flies, pricesOn);
   const a = idea.advice;
@@ -155,6 +226,9 @@ export function IdeaRow({ idea, pricesOn, onUndo, onTryDates, onUseDates, busy =
           </button>
           {idea.chosen_dates && <span className="text-xs" style={muted}>You picked these dates.</span>}
         </div>
+      )}
+      {!idea.booked && idea.flies && (idea.miles ?? []).length > 0 && (
+        <div className="pl-6"><MilesBox rows={idea.miles!} busy={busy} onNote={onNoteMiles} /></div>
       )}
       {idea.booked && onUndo && (
         <button onClick={onUndo} className="pl-6 text-xs w-fit cursor-pointer" style={muted}>Not booked after all? Resume price checks</button>
@@ -344,17 +418,19 @@ export function ReadyBookCard({ ready, busy, onDecide }: {
   );
 }
 
-export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates, onUseDates, busy = false }: {
+export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates, onUseDates, onNoteMiles, busy = false }: {
   plan: PlanBreak; today: string; pricesOn: boolean; onAddFor: (kind: string) => void; onUndo?: (watch: string) => void;
   onTryDates?: (watch: string) => void; onUseDates?: (watch: string, depart: string, ret: string) => void; busy?: boolean;
+  onNoteMiles?: (watch: string, airline: 'united' | 'american', miles: number, taxes: number) => void;
 }) {
+  const own = plan.trip && plan.preferred?.length === 2 ? plan.preferred : null;
   return (
     <section aria-label={plan.name} className="rounded-xl p-4 flex flex-col gap-2" style={card}>
       <div className="flex items-start gap-2">
         <div className="flex-1 min-w-0">
           <h2 className="text-base font-semibold" style={text}>{plan.name}</h2>
           <p className="text-xs mt-0.5" style={muted}>
-            {span(plan.start, plan.end)} · {plan.days} days{plan.estimated ? ' · end estimated' : ''}
+            {own ? `Your dates: ${span(own[0], own[1])}` : `${span(plan.start, plan.end)} · ${plan.days} days${plan.estimated ? ' · end estimated' : ''}`}
           </p>
         </div>
         <Pill label={away(plan.days_away, plan.now)} tone={plan.now ? 'good' : 'muted'} />
@@ -365,7 +441,8 @@ export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates,
           {plan.ideas.map((idea) => <IdeaRow key={idea.place} idea={idea} pricesOn={pricesOn} busy={busy}
             onUndo={idea.watch && onUndo ? () => onUndo(idea.watch!) : undefined}
             onTryDates={idea.watch && onTryDates ? () => onTryDates(idea.watch!) : undefined}
-            onUseDates={idea.watch && onUseDates ? (d, r) => onUseDates(idea.watch!, d, r) : undefined} />)}
+            onUseDates={idea.watch && onUseDates ? (d, r) => onUseDates(idea.watch!, d, r) : undefined}
+            onNoteMiles={idea.watch && onNoteMiles ? (a, m, t) => onNoteMiles(idea.watch!, a, m, t) : undefined} />)}
         </ul>
       ) : (
         <div className="flex items-center gap-2 text-sm pt-1" style={muted}>
@@ -401,6 +478,11 @@ export function WishForm({ seasons, initialSeason, busy, onAdd, onCancel }: {
   const [days, setDays] = useState('5-7');
   const [chosen, setChosen] = useState<string[]>(initialSeason ? [initialSeason] : []);
   const [country, setCountry] = useState('');
+  const [own, setOwn] = useState(false);
+  const [from, setFrom] = useState('');
+  const [until, setUntil] = useState('');
+  const [flex, setFlex] = useState(0);
+  const badDates = own && (!from || !until || until < from);
   const placeRef = useRef<HTMLInputElement>(null);
   useEffect(() => { placeRef.current?.focus(); }, []);
   const toggle = (s: string) => setChosen((c) => (c.includes(s) ? c.filter((x) => x !== s) : [...c, s]));
@@ -411,8 +493,10 @@ export function WishForm({ seasons, initialSeason, busy, onAdd, onCancel }: {
     <form aria-label="Add a place" className="rounded-xl p-4 flex flex-col gap-3" style={card}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!place.trim() || badCode) return;
-        onAdd({ place: place.trim(), airport: codes, days, season: chosen, country: country.trim(), notes: '' });
+        if (!place.trim() || badCode || badDates) return;
+        onAdd(own
+          ? { place: place.trim(), airport: codes, days: '', season: [], country: country.trim(), notes: '', dates: `${from} to ${until}`, flex }
+          : { place: place.trim(), airport: codes, days, season: chosen, country: country.trim(), notes: '' });
       }}>
       <label className="flex flex-col gap-1 text-xs" style={muted}>
         Place
@@ -425,6 +509,29 @@ export function WishForm({ seasons, initialSeason, busy, onAdd, onCancel }: {
           className="rounded-lg px-3 py-2 text-sm uppercase" style={input} autoCapitalize="characters" />
         {badCode && <span style={{ color: 'var(--color-error, #c0392b)' }}>Use 3-letter codes like MCO ({badCode})</span>}
       </label>
+      <div className="flex gap-2 flex-wrap" role="group" aria-label="When">
+        <Chip on={!own} onClick={() => setOwn(false)}>On a school break</Chip>
+        <Chip on={own} onClick={() => setOwn(true)}>My own dates</Chip>
+      </div>
+      {own ? (
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2 flex-wrap">
+            <label className="flex flex-col gap-1 text-xs" style={muted}>Fly out
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={input} />
+            </label>
+            <label className="flex flex-col gap-1 text-xs" style={muted}>Fly back
+              <input type="date" value={until} min={from || undefined} onChange={(e) => setUntil(e.target.value)} className="rounded-lg px-3 py-2 text-sm" style={input} />
+            </label>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs" style={muted}>Could you move it by a day or two if that's cheaper?</span>
+            <div className="flex gap-2 flex-wrap">
+              {[0, 1, 2].map((f) => <Chip key={f} on={flex === f} onClick={() => setFlex(f)}>{f === 0 ? 'Exact dates' : `± ${f} day${f > 1 ? 's' : ''}`}</Chip>)}
+            </div>
+          </div>
+          {own && from && until && until < from && <span className="text-xs" style={{ color: 'var(--color-error, #c0392b)' }}>The flight back is before the flight out.</span>}
+        </div>
+      ) : (<>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs" style={muted}>How long</span>
         <div className="flex gap-2 flex-wrap">
@@ -441,6 +548,7 @@ export function WishForm({ seasons, initialSeason, busy, onAdd, onCancel }: {
           ))}
         </div>
       </div>
+      </>)}
       <label className="flex flex-col gap-1 text-xs" style={muted}>
         Country (leave empty for the US)
         <input value={country} onChange={(e) => setCountry(e.target.value)} placeholder="e.g. Mexico"
@@ -448,7 +556,7 @@ export function WishForm({ seasons, initialSeason, busy, onAdd, onCancel }: {
       </label>
       <div className="flex gap-2 justify-end">
         <button type="button" onClick={onCancel} className="text-sm px-3 py-1.5 rounded-lg cursor-pointer" style={muted}>Cancel</button>
-        <button type="submit" disabled={busy || !place.trim() || !!badCode} className="text-sm px-3 py-1.5 rounded-lg cursor-pointer disabled:opacity-50"
+        <button type="submit" disabled={busy || !place.trim() || !!badCode || badDates} className="text-sm px-3 py-1.5 rounded-lg cursor-pointer disabled:opacity-50"
           style={{ background: 'var(--color-accent)', color: '#fff' }}>
           {busy ? 'Adding…' : 'Add to wishlist'}
         </button>
@@ -460,7 +568,8 @@ export function WishForm({ seasons, initialSeason, busy, onAdd, onCancel }: {
 function WishRow({ wish, busy, onRemove }: { wish: WishlistPlace; busy: boolean; onRemove: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const length = wish.min_days === wish.max_days ? `${wish.min_days}` : `${wish.min_days}–${wish.max_days}`;
-  const seasons = wish.seasons.length ? wish.seasons.map((s) => SEASON_LABELS[s] ?? s).join(', ') : 'Any break';
+  const seasons = wish.dates?.length === 2 ? `${span(wish.dates[0], wish.dates[1])}${wish.flex ? ` (± ${wish.flex})` : ''}`
+    : wish.seasons.length ? wish.seasons.map((s) => SEASON_LABELS[s] ?? s).join(', ') : 'Any break';
   return (
     <li className="flex items-center gap-2 py-2" style={{ borderTop: '1px solid var(--color-border)' }}>
       {wish.airports.length ? <Plane size={15} style={muted} aria-hidden /> : <Car size={15} style={muted} aria-hidden />}
@@ -598,7 +707,8 @@ export function PlansPage() {
             {shown.map((p) => <BreakCard key={p.key} plan={p} today={data!.today} pricesOn={data!.prices_on} onAddFor={startAdding}
               onUndo={(w) => void change(() => decidePlan(w, 'undo'))} busy={busy}
               onTryDates={(w) => void change(() => tryOtherDates(w))}
-              onUseDates={(w, d, r) => void change(() => useDates(w, d, r))} />)}
+              onUseDates={(w, d, r) => void change(() => useDates(w, d, r))}
+              onNoteMiles={(w, a, m, t) => void change(() => noteMiles(w, a, m, t))} />)}
           </div>
         )}
         {plans.length > SHOWN_BREAKS && (

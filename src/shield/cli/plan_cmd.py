@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Tuple
+from typing import Optional, Tuple
 
 import click
 
@@ -55,7 +55,7 @@ def breaks_cmd() -> None:
     from shield.planning import breaks
 
     store = get_store()
-    found = breaks.find(store)
+    found = breaks.find(store, wishlist=[])  # school breaks only
     if not breaks.school_children(store):
         schools = store.entities("school")
         if not schools:
@@ -124,13 +124,18 @@ def wish(ctx: click.Context) -> None:
 @click.option("--days", default="", help='Trip length that suits it: "4-7" or "5".')
 @click.option("--season", multiple=True, help="thanksgiving, winter, february, spring, summer, long weekend, any.")
 @click.option("--country", default="", help="Leave out for the US.")
+@click.option("--dates", default="", help='Your own dates, not a school break: "2027-03-12 to 2027-03-16".')
+@click.option("--flex", default=0, type=int, help="With --dates: days either side worth checking (0-7).")
 @click.option("--notes", default="")
-def wish_add(place: str, airport: Tuple[str, ...], days: str, season: Tuple[str, ...], country: str, notes: str) -> None:
-    """Add a place: shield plan wish add "Orlando" --airport MCO --days 4-7 --season spring."""
+def wish_add(place: str, airport: Tuple[str, ...], days: str, season: Tuple[str, ...], country: str, dates: str,
+             flex: int, notes: str) -> None:
+    """Add a place: shield plan wish add "Orlando" --airport MCO --days 4-7 --season spring,
+    or with your own dates: shield plan wish add "Las Vegas" --airport LAS --dates "2027-03-12 to 2027-03-16"."""
     from shield.planning.prefs import add_wish
 
-    entry = {"place": place.strip(), "airport": [a.upper() for a in airport], "days": days, "season": list(season),
-             "country": country, "notes": notes}
+    entry = {"place": place.strip(), "airport": [a.upper() for a in airport], "days": "" if dates else days,
+             "season": [] if dates else list(season), "country": country, "dates": dates.strip(), "flex": flex,
+             "notes": notes}
     _edit_about(lambda text: add_wish(text, entry))
     click.echo(f"Added {place} to your wishlist (in about-me).")
 
@@ -305,3 +310,36 @@ def dates_cmd(place: str, brk: str, use: str, yes: bool) -> None:
         price = r["error"] or f"{fares._money(r['price'])} {fares._stops(r['stops'])} on {r['airline']}"
         click.echo(f"  {r['depart']} to {r['return']}, {r['days']} days: {price}{mark}")
     click.echo(f'Watch other dates: shield plan dates "{watch.wish.place}" --use YYYY-MM-DD')
+
+
+@plan.command("miles")
+@click.argument("place")
+@click.option("--break", "brk", default="", help="Which break or trip (name or part of it).")
+@click.option("--united", type=int, default=None, help="United miles per person, round trip, as seen on united.com.")
+@click.option("--american", type=int, default=None, help="American miles per person, round trip, as seen on aa.com.")
+@click.option("--taxes", type=float, default=0.0, help="Taxes and fees per person in dollars (with --united or --american).")
+def miles_cmd(place: str, brk: str, united: Optional[int], american: Optional[int], taxes: float) -> None:
+    """Miles vs cash on United and American: award search links, and the value of the miles you note."""
+    from shield.ontology.store import get_store
+    from shield.planning import fares, miles, plans, prefs
+
+    store = fares.FareStore()
+    data = plans.build(fare_store=store)
+    watch = next((i.watch for p in data["plans"] if not brk or brk.casefold() in p.brk.name.casefold()
+                  for i in p.ideas if i.watch is not None and i.wish.place.casefold() == place.casefold()), None)
+    if watch is None:
+        raise click.ClickException(f"No watched trip to {place}{' for ' + brk if brk else ''}. See: shield plan")
+    try:
+        if united is not None:
+            miles.record(store, watch, "united", united, taxes)
+        if american is not None:
+            miles.record(store, watch, "american", american, taxes)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    travellers = prefs.travellers(get_store(), data["today"])
+    click.echo(f"{watch.wish.place}, {watch.brk.name}: {watch.depart} to {watch.ret}, {travellers.seats} travelling")
+    for line in miles.lines(watch, travellers, store):
+        click.echo(f"  {line}")
+    for r in miles.options(watch, travellers, store):
+        click.echo(f"  Search {r['program']} awards: {r['link']}")
+    click.echo(f'Note a price: shield plan miles "{watch.wish.place}" --united 25000 --taxes 5.60')

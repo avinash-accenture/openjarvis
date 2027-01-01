@@ -148,6 +148,58 @@ You get one notification when a watched trip becomes a good price or
 reaches "book soon", and again only if the price drops another 5%. The
 notification says only that a watched trip has news.
 
+## A trip on your own dates (not a school break)
+
+For a trip that isn't tied to a school break, give the place its own
+dates. On the Plans page: **Add a place**, choose **My own dates**, pick
+the flight out and back, and say whether a day or two either side is fine.
+Or on the Mac:
+
+```
+shield plan wish add "Las Vegas" --airport LAS --dates "2027-03-12 to 2027-03-16" --flex 1
+```
+
+That writes this to about-me (you can also type it there):
+
+```toml
+[[wish]]
+place = "Las Vegas"
+airport = "LAS"
+dates = "2027-03-12 to 2027-03-16"
+flex = 1   # days either side worth checking, 0 to 7
+```
+
+It gets its own card on Plans ("Las Vegas trip · Your dates: ...") and is
+priced like a school break: everyone travelling, nonstop first, your
+airlines, the best time to book (the `[trip]` rule in booking.toml: from
+60 to 21 days before), Ready to book, and **Try other dates** within the
+flex days. It's never matched to a school break, and other wishlist places
+are never matched to it.
+
+## Pay with miles: United and American
+
+Under each trip, **Pay with miles?** has an award search for United
+(MileagePlus) and American (AAdvantage) with the dates, airports and
+everyone travelling filled in. Open it (you're signed in on the airline's
+site, not in SHIELD), then **Note the miles price**: miles and taxes for
+one person, round trip. SHIELD multiplies by everyone travelling and
+compares with that airline's cash price from the same trip's price check:
+
+- cents per mile = (cash price - taxes) / miles
+- 1.3¢ or more: **Use miles**. Under 1¢: **Pay cash** and keep the miles.
+  In between: either is fine. (Rules of thumb, not official values.)
+
+No airline offers an API for award prices and SHIELD doesn't scrape their
+sites, so the miles price is the one you note; nothing about it leaves the
+Mac. If an airline changes its search page, the link opens its search
+form with less filled in. On the Mac:
+
+```
+shield plan miles "Las Vegas"                              # links and values
+shield plan miles "Las Vegas" --united 25000 --taxes 5.60  # note a price
+shield plan miles "Las Vegas" --american 0                 # clear it
+```
+
 ## Other dates (flexible dates)
 
 Under a flight idea, **Try other dates** prices up to 4 other date pairs

@@ -74,6 +74,8 @@ def rules() -> Dict[str, Dict[str, int]]:
 
 def rule_for(kind: str) -> Dict[str, int]:
     table = rules()
+    if kind.startswith("trip:"):
+        kind = "trip"
     return table.get(kind) or table.get("break") or {"watch_from": 120, "book_from": 75, "book_by": 30}
 
 
@@ -256,7 +258,9 @@ class Watch:
 
 
 def default_dates(brk: Break, wish: Wish) -> Tuple[date, date]:
-    """The longest trip the wish wants that fits the break, from its first day."""
+    """A trip's own dates; else the longest trip the wish wants that fits the break, from its first day."""
+    if brk.preferred:
+        return brk.preferred
     length = min(brk.days, wish.max_days)
     return brk.start, brk.start + timedelta(days=length - 1)
 

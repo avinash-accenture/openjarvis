@@ -1538,6 +1538,13 @@ export interface PlanIdea {
   /** Other dates inside the break priced in the last week (empty until you try them). */
   dates?: DateOption[];
   chosen_dates?: boolean;
+  /** Paying with United or American miles. */
+  miles?: MilesOption[];
+}
+export interface MilesOption {
+  airline: string; program: string; key: 'united' | 'american'; link: string; seats: number;
+  miles_each: number | null; taxes_each: number | null; miles: number | null; taxes: number | null;
+  cash: number | null; cash_stops?: number | null; cents: number | null; verdict: '' | 'miles' | 'cash' | 'either'; noted_at: string;
 }
 export interface DateOption {
   depart: string; return: string; days: number; price: number | null; airline: string; stops: number | null;
@@ -1548,9 +1555,14 @@ export interface PlanBreak {
   days_away: number; now: boolean; book_from: string; book_by: string; ideas: PlanIdea[];
   /** The place booked for this break ('' if none). */
   booked?: string;
+  /** A trip with your own dates (not a school break); preferred = [depart, return]. */
+  trip?: boolean;
+  preferred?: string[];
 }
 export interface WishlistPlace {
   place: string; airports: string[]; country: string; min_days: number; max_days: number; seasons: string[]; notes: string;
+  /** Your own dates, [depart, return], or empty. */
+  dates?: string[]; flex?: number;
 }
 export interface PlansResponse {
   today: string;
@@ -1570,7 +1582,7 @@ export interface PlansResponse {
   seasons: string[];
   note: string;
 }
-export interface NewWish { place: string; airport: string[]; days: string; season: string[]; country: string; notes: string }
+export interface NewWish { place: string; airport: string[]; days: string; season: string[]; country: string; notes: string; dates?: string; flex?: number }
 
 export async function fetchPlans(): Promise<PlansResponse> {
   const res = await apiFetch('/api/plans');
@@ -1652,6 +1664,15 @@ export async function tryOtherDates(watch: string): Promise<PlansResponse & { da
 export async function useDates(watch: string, depart: string, ret: string): Promise<PlansResponse> {
   const res = await apiFetch('/api/plans/dates/use', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watch, depart, return: ret }),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}
+
+/** Note the award price seen on united.com or aa.com: miles and taxes for one person, round trip (0 clears it). */
+export async function noteMiles(watch: string, airline: 'united' | 'american', miles: number, taxes: number): Promise<PlansResponse> {
+  const res = await apiFetch('/api/plans/miles', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watch, airline, miles, taxes }),
   });
   if (!res.ok) throw await actionError(res);
   return res.json();

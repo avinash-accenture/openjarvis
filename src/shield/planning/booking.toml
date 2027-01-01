@@ -45,3 +45,10 @@ book_by = 21
 watch_from = 120
 book_from = 75
 book_by = 30
+
+# A trip with your own dates (dates = "..." on a wishlist place), e.g. a
+# long weekend in Las Vegas that isn't tied to a school break.
+[trip]
+watch_from = 120
+book_from = 60
+book_by = 21
