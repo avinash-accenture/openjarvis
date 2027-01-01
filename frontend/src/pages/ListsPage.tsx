@@ -94,6 +94,7 @@ export function ListsPage({ standalone = false }: { standalone?: boolean }) {
           const first = await fetchLists();
           const fresh: ListsState = { seq: first.seq, lists: first.lists, items: first.items };
           setListsOnly(first.lists_only);
+          saveLists(fresh, first.lists_only);  // saved at once, not only once the live stream connects
           setState(withQueued(fresh));
           setOfflineSince('');
           setError('');

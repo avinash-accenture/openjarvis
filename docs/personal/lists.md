@@ -156,8 +156,9 @@ The Lists page works with no signal, as long as it has been opened once
 on that phone while connected (it is saved each time it updates).
 
 - **Open SHIELD from the home screen as usual.** The app itself is stored
-  on the phone, and the Lists page shows the copy saved last time, with
-  "Offline: showing your lists from today 3:42 PM".
+  on the phone. With no connection it goes straight to Lists (from any other
+  page, tap **Open Lists** in the Offline bar), showing the copy saved last
+  time, with "Offline: showing your lists from today 3:42 PM".
 - **Tick items off.** Ticks show at once and wait on the phone; when the
   phone can reach your Mac again they are sent in the order you made them.
   A tick for an item someone deleted meanwhile is dropped, and one already

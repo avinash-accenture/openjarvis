@@ -102,3 +102,15 @@ describe('saved lists for offline use', () => {
     expect(html).toContain('Adding and deleting need a connection');
   });
 });
+
+describe('opening the app offline', () => {
+  it('goes straight to Lists from the start page when lists are saved', async () => {
+    const { offlineStart } = await import('../components/Layout');
+    expect(offlineStart('/', false, true)).toBe(true);
+    expect(offlineStart('/', false, false)).toBe(false);
+    expect(offlineStart('/', true, true)).toBe(false);
+    expect(offlineStart('/', null, true)).toBe(false);
+    expect(offlineStart('/notes', false, true)).toBe(false);
+  });
+});
+
