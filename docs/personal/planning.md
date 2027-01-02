@@ -324,8 +324,9 @@ booked", "I booked Las Vegas" or "read my emails and update my plans".
 Sam reads the airline emails from the last 60 days (on the Mac, no model),
 ties the booking to its trip or school break, stops its price checks and
 tells you the flights and confirmation code. A booking on your own dates
-(a Las Vegas trip) is tied to that trip even if it overlaps a school
-break. Award (miles) bookings work the same way: the email is still an
+(a Las Vegas trip) is tied to that trip, and a school break it overlaps
+(say Presidents' Day weekend) is marked booked too: "Booked: Las Vegas",
+with no other trips priced for it. Award (miles) bookings work the same way: the email is still an
 airline confirmation.
 
 Ask Sam: "when is our flight?", "what's our confirmation number?",

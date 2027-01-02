@@ -227,7 +227,8 @@ def test_booking_ties_to_own_dates_trip_and_sam_checks_mail(store, monkeypatch) 
     assert "Q Z X 7 R T" in got and "UA 1771" in got
     saved = store.get(trip.id)
     assert saved.brk_key == own.key and saved.place == "Las Vegas"  # the trip, not the long weekend it overlaps
-    assert fs.meta(f"booked:{own.key}") == "Las Vegas" and not fs.meta(f"booked:{school.key}")
+    assert fs.meta(f"booked:{own.key}") == "Las Vegas"
+    assert fs.meta(f"booked:{school.key}") == "Las Vegas"  # you're away that break too: no other trips priced for it
     again = answers._scan_answer("I booked Las Vegas", _date(2027, 1, 5), store, scan=lambda s, days, today: [])
     assert again.startswith("No new airline emails since I last looked. Your trip to Las Vegas")
     # the router only asks, never reads mail

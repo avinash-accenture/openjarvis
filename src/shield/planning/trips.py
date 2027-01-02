@@ -474,8 +474,15 @@ def link(store: TripStore, found: List[Any], wishes: List[Any], fare_store: fare
         brk = brk or next((b for b in near if not b.is_trip), None)
         if (place, brk.key if brk else "") != (trip.place, trip.brk_key):
             store.link(trip.id, place, brk.key if brk else "")
+        label = place or "/".join(sorted(dests))
         if brk is not None and not fare_store.meta(f"booked:{brk.key}"):
-            fare_store.set_meta(f"booked:{brk.key}", place or "/".join(sorted(dests)))  # stops price checks for that break
+            fare_store.set_meta(f"booked:{brk.key}", label)  # stops price checks for that break
+        if brk is not None and brk.is_trip:
+            # You're away then, so a school break the trip overlaps is taken too (no other ideas priced for it).
+            end = max(seg.depart for seg in trip.segments).date()
+            for other in found:
+                if not other.is_trip and other.start <= end and start <= other.end and not fare_store.meta(f"booked:{other.key}"):
+                    fare_store.set_meta(f"booked:{other.key}", label)
 
 
 # ---------------------------------------------------------------------------
