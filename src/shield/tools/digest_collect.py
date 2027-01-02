@@ -850,7 +850,23 @@ def _briefing_payload(
         "special_events": [_event_entry(doc) for doc in special_events],
         "waiting": _waiting_actions(),
         "area_items": _area_items(),
+        "travel": _travel_deals(),
     }
+
+
+def _travel_deals() -> List[str]:
+    """Flight deals for trips on your plans (price drops, good time to book). Read from
+    stored price checks on the Mac; nothing is looked up for the briefing."""
+    try:
+        from shield.planning import fares
+        from shield.planning.plans import briefing_lines
+        from shield.tools.personal_data import today_local
+
+        if not (fares.folder() / "fares.db").exists():
+            return []
+        return briefing_lines(today_local(), remember=True)
+    except Exception:  # noqa: BLE001 - the briefing must not fail over this
+        return []
 
 
 def _area_items() -> List[Dict[str, str]]:

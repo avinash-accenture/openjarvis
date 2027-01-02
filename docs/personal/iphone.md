@@ -60,8 +60,14 @@ If you added an icon before, delete it first and add it again.
 
 **Without internet** (in a shop with no signal): the Lists page still
 opens and shows your lists as last saved, and you can tick items off; the
-ticks are sent when you're back online. See
-[Lists: in the shop without internet](lists.md#in-the-shop-without-internet).
+ticks are sent when you're back online. Opened with no connection, SHIELD
+goes straight to Lists. To try it at home, turn Wi-Fi off too: an iPhone
+can keep Wi-Fi on in airplane mode, and then SHIELD still reaches your Mac.
+See [Lists: in the shop without internet](lists.md#in-the-shop-without-internet).
+
+**Plans from the phone:** "Check price now" under a trip (one search) or
+"Check all prices now" gets fresh flight prices; see
+[Planning](planning.md).
 
 ## Siri (optional)
 

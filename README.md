@@ -111,14 +111,14 @@ component, its code and its tests, plus what's completed and what's pending:
 | **Ask Sam anything** | "Hey Sam, what are my events this Sunday?", "When is Priya's birthday?", "What's 15% of 80?". Common questions (calendar, mail, notes, reminders, maths, weather) are answered straight from your data in about a second; the rest go to the local model. |
 | **Green card** | The Green card page: your I-140 priority date against the Visa Bulletin chart USCIS designates for filing, the Final Action Dates chart (when an approval can happen), the cutoff history and pace, and an I-485 checklist for each person filing, including the I-765 work permit and I-131 travel document. Read from your records and USCIS's official pages. |
 | **Records** | Passports, visas, I-797s, I-140s and other documents, kept encrypted on your Mac. Renewal reminders 6, 3 and 1 months ahead, and a document check for trips abroad. `shield records`. |
-| **Plans for school breaks** | The Plans page: every school break of 3 days or more from the school calendar, the places on your travel wishlist that suit it, and one clear verdict per trip (Good time to book, Book soon, Keep watching). Flight prices for everyone travelling, nonstop first (a connection only if it's cheaper), with a line for each of your preferred airlines, flight times and layovers, and the best time to book. "Try other dates" prices other dates inside the break. Ask Sam "plan something for spring break" or "any flight deals?". |
+| **Plans for school breaks** | The Plans page: every school break of 3 days or more from the school calendar, the places on your travel wishlist that suit it, and one clear verdict per trip (Good time to book, Book soon, Keep watching). Flight prices for everyone travelling, nonstop first (a connection only if it's cheaper), with a line for each of your preferred airlines, flight times and layovers, and the best time to book. "Try other dates" prices other dates inside the break. A trip on your own dates (e.g. Las Vegas, not tied to a school break) is watched the same way. "Check price now" on a trip, or "Check all prices now", gets fresh prices from your phone. "Pay with miles?" opens United and American award searches and, once you note the miles, says whether miles or cash is the better deal. Ask Sam "plan something for spring break" or "any flight deals?"; the morning briefing mentions a price drop or a trip entering its best time to book. |
 | **Ready to book** | When a trip hits a good price or its booking window is closing, a card says what to book (the cheapest nonstop, or your airline's nonstop when it costs at most 10% more), why now, links to Google Flights and the airline, and a short checklist. "I booked it" stops the price checks. You book; SHIELD never pays. |
 | **Your trips** | After you book, SHIELD reads the airline's confirmation email (no model) and shows the flights and confirmation code, reminds you when check-in opens and when to leave for the airport, shows the forecast at your destination, and prepares calendar entries for your approval. "When is our flight?" |
 | **Calendar with forecasts** | "There is 1 upcoming event on Sun at 4:30p at Bass Pro Shops, Sayreville, NJ: Fishing. The forecast is 32°F with clear skies." Every event with an address gets the forecast for that town at that hour, in answers and in the briefing. |
 | **Weather and your plans** | "What's the weather this Saturday, and will it affect my plans?" The forecast next to that day's events, flagging outdoor plans in rain and travel in snow. |
 | **Your mail, read aloud** | "Read my last sent email from Avi Gmail account", "What was the last email I sent to Priya?", "Any unread email in my Work account?". Accounts by the names you gave them; received or sent. |
 | **Actions you approve** | "Email Sam I'm late", "move my dentist to Thursday", "remind me at 6". SHIELD prepares it; you approve each one with a tap. |
-| **Shopping lists, shared live** | "What do I need to buy from Costco?", "add ghee and toor dal to Patel Bros", "I bought the eggs". One list per shop (Costco, Trader Joe's, Patel Brothers), on the Lists page and your family's phones, updated within a second. A lists key or a list-only Tailscale login lets family use the lists and nothing else. |
+| **Shopping lists, shared live** | "What do I need to buy from Costco?", "add ghee and toor dal to Patel Bros", "I bought the eggs". One list per shop (Costco, Trader Joe's, Patel Brothers), on the Lists page and your family's phones, updated within a second. A lists key or a list-only Tailscale login lets family use the lists and nothing else. Works in the shop with no signal: the phone keeps the last copy and sends your ticks when it's back online. |
 | **Quick-add from Siri** | One Siri Shortcut ("Hey Siri, Shield") adds to lists, takes notes and answers list questions in about a second, without opening the app. |
 | **Notifications** | Your iPhone buzzes when an email, event or reminder waits for your approval, and when the morning briefing is ready (or fails). Encrypted end to end. |
 | **Notes** | "Note: call the plumber". Search them later by asking, or on the Notes page. |
@@ -144,6 +144,18 @@ uv run shield remote install-server && uv run shield remote setup --apply
 ```
 
 ## Recent changes
+
+- **Lists in the shop without internet**: the phone keeps the last copy
+  of your lists, opens straight to them with no connection, and sends
+  ticks made offline once it can reach the Mac. Only the lists are kept
+  on the phone. [Lists](docs/personal/lists.md#in-the-shop-without-internet).
+- **Trips on your own dates, miles, prices on demand**: a wishlist place
+  can have its own dates (and a day or two either side); "Try other
+  dates"; "Check price now" and "Check all prices now" in the app;
+  "Pay with miles?" for United and American (award search links, the
+  miles you note, cents per mile, miles or cash); a morning briefing
+  line when a price drops or a trip enters its best time to book.
+  [Planning](docs/personal/planning.md).
 
 - **Plans: school breaks and trips**: the school calendar's breaks, a
   travel wishlist in about-me, flight-price watches within a monthly budget

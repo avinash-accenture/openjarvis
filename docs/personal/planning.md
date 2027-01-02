@@ -148,6 +148,22 @@ You get one notification when a watched trip becomes a good price or
 reaches "book soon", and again only if the price drops another 5%. The
 notification says only that a watched trip has news.
 
+## In the morning briefing
+
+The 9:10 briefing ends its calendar part with **Flight deals** when there
+is news about a trip on your plans (at most three, soonest first):
+
+- a **price drop** of 5% or more since the check before, if it was checked
+  since yesterday ("...dropped to $620 for all 3, from $690, the lowest
+  SHIELD has seen");
+- a trip that's a **good buy now** (the Ready to book card), said once per
+  price: what to book and the date to book by;
+- the **best time to book opening** that day, with the latest price.
+
+It's built from the stored price checks; the briefing itself never looks
+anything up. Booked trips are left out. The written report lists the same
+lines.
+
 ## Checking prices now, from the app
 
 SHIELD checks prices on its own (weekly at first, every 3 days inside the

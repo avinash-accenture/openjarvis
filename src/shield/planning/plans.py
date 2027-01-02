@@ -124,6 +124,75 @@ def lines(data: Dict[str, Any], limit: int = 0) -> List[str]:
     return out
 
 
+DROP = 0.05  # a fall of 5% or more since the check before is worth saying
+MAX_BRIEFING = 3
+
+
+def _best_price(obs: fares.Observation) -> Optional[int]:
+    """The price SHIELD leads with: the nonstop-first pick, else the cheapest."""
+    if obs.picks and obs.picks[0].get("price") is not None:
+        return int(obs.picks[0]["price"])
+    return obs.price
+
+
+def _for(brk: breaks_mod.Break) -> str:
+    if brk.is_trip:
+        return f"your {fares._on(brk.preferred[0] if brk.preferred else brk.start)} trip"
+    return brk.name
+
+
+def briefing_lines(today: Optional[date] = None, data: Optional[Dict[str, Any]] = None,
+                   fare_store: Optional[fares.FareStore] = None, remember: bool = False) -> List[str]:
+    """Flight deals for the morning briefing, at most three, soonest trips first:
+    a price drop since the check before (checked since yesterday), a trip that's
+    a good buy now (said once per price), or its best time to book opening."""
+    today = today or date.today()
+    fare_store = fare_store or fares.FareStore()
+    data = data or build(today, fare_store=fare_store)
+    seats = data["travellers"].seats
+    everyone = f"for all {seats}" if seats > 1 else "round trip"
+    out: List[str] = []
+    for plan in data["plans"]:
+        if plan.booked:
+            continue
+        for idea in plan.ideas:
+            if idea.watch is None or idea.booked or len(out) >= MAX_BRIEFING:
+                continue
+            brk, place = plan.brk, idea.wish.place
+            good = [o for o in fare_store.history(idea.watch.id) if not o.error and _best_price(o) is not None]
+            latest = good[-1] if good else None
+            fresh = latest is not None and latest.checked_at[:10] >= (today - timedelta(days=1)).isoformat()
+            sentence = ""
+            if fresh and len(good) >= 2:
+                now_p, before = _best_price(latest), _best_price(good[-2])
+                if before and now_p <= before * (1 - DROP):
+                    lowest = now_p <= min(_best_price(o) for o in good)
+                    sentence = (f"Flights to {place} for {_for(brk)} dropped to {fares._money(now_p)} {everyone}, "
+                                f"from {fares._money(before)}{', the lowest SHIELD has seen' if lowest else ''}.")
+            if idea.ready is not None:
+                r = idea.ready
+                price = r.choice.get("price")
+                mark = f"ready:{price}"
+                said = fare_store.meta(f"briefed:{idea.watch.id}") == mark
+                if sentence:
+                    sentence += f" {r.why.rstrip('.')}: {r.label.lower() if r.label else 'book'} on the Plans page."
+                elif not said:
+                    sentence = (f"Good time to book {place} for {_for(brk)}: {r.label.lower()}, {fares._money(price)} {everyone}. "
+                                f"Book by {fares._on(r.book_by)}.")
+                if sentence and remember:
+                    fare_store.set_meta(f"briefed:{idea.watch.id}", mark)
+            if not sentence:
+                opens = brk.start - timedelta(days=fares.rule_for(brk.kind)["book_from"])
+                closes = brk.start - timedelta(days=fares.rule_for(brk.kind)["book_by"])
+                if opens in (today, today - timedelta(days=1)):
+                    price = f" Latest price: {fares._money(_best_price(latest))} {everyone}." if latest else ""
+                    sentence = (f"The best time to book {place} for {_for(brk)} starts "
+                                f"{'today' if opens == today else 'now'} and runs to {fares._on(closes)}.{price}")
+            if sentence:
+                out.append(sentence)
+    return out
+
+
 def tick(today: Optional[date] = None, get: Optional[fares.Fetcher] = None, push: Optional[Callable[[str, str, str], None]] = None) -> int:
     """From SHIELD's background loop: check due prices (within budget), notify once per good price."""
     today = today or date.today()

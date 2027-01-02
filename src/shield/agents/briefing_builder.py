@@ -564,6 +564,12 @@ def _waiting_section(waiting: List[Dict[str, Any]]) -> str:
     return f"{head}: {_join(shown)}{more}. Approve from the bell, or they expire."
 
 
+def _travel_section(lines: List[str]) -> str:
+    """Flight deals for trips on your plans (already full sentences)."""
+    lines = [str(x).strip() for x in lines if str(x).strip()][:3]
+    return ("Flight deals. " + " ".join(lines)) if lines else ""
+
+
 def build_briefing(
     payload: Dict[str, Any],
     *,
@@ -639,6 +645,7 @@ def build_briefing(
             special_text = _special_section(special, today)
             if special_text:
                 parts.append(special_text)
+        parts.append(_travel_section(payload.get("travel") or []))
         parts.append(_waiting_section(payload.get("waiting") or []))
         parts.append("That's your briefing.")
         return " ".join(p for p in parts if p)
@@ -842,6 +849,11 @@ def _report(
     if not special:
         out.append("None in the lookahead window.")
 
+    travel = payload.get("travel") or []
+    if travel:
+        out += ["", "## Flight deals", ""]
+        out += [f"- {_md(line)}" for line in travel]
+        out.append("- Details, links and Check price now: the Plans page.")
     waiting = payload.get("waiting") or []
     if waiting:
         out += ["", "## Waiting for your approval", ""]

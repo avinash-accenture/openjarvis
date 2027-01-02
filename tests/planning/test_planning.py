@@ -5,7 +5,7 @@ watches and booking advice. Placeholder family and made-up prices."""
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -670,3 +670,38 @@ def test_check_price_now(env) -> None:
     with pytest.raises(ValueError, match="No searches left"):
         fares.check_now(w, t, ["United"], env.fares, TODAY, get=get, key="k")
     assert len(sent) == 2
+
+
+def test_briefing_flight_deals(env) -> None:
+    from datetime import datetime
+
+    from shield.agents.briefing_builder import build_briefing
+
+    wishes = prefs.wishes(VEGAS)
+    found = breaks.find(env.store, TODAY, events=EVENTS, wishlist=wishes)
+    w = next(x for x in fares.watches(found, wishes, ["EWR"], env.fares) if x.wish.place == "Las Vegas")
+
+    def lines(today=TODAY, remember=True):
+        data = plans.build(today, store=env.store, about_text=VEGAS, fare_store=env.fares, events=EVENTS)
+        return [x for x in plans.briefing_lines(today, data, env.fares, remember=remember) if "Las Vegas" in x]
+
+    assert lines() == []  # nothing checked, window not opening
+    env.fares.add(fares.parse(_vegas_page(1050, 980), w, ["United"], "2027-01-02T09:00:00", seats=3))  # $690 best
+    page = json.loads(_vegas_page(1050, 980))
+    page["best_flights"][0]["price"] = 620
+    env.fares.add(fares.parse(json.dumps(page).encode(), w, ["United"], "2027-01-04T07:00:00", seats=3))
+    got = lines()
+    assert len(got) == 1 and "dropped to $620 for all 3, from $690, the lowest SHIELD has seen" in got[0]
+    assert "Flights to Las Vegas for your Mar 12 trip" in got[0]
+    # a drop checked long ago isn't news
+    assert lines(TODAY + timedelta(days=3)) == []
+    # the best time to book opens: said that day (60 days before Mar 11 = Jan 10)
+    opening = lines(date(2027, 1, 10))
+    assert opening and "best time to book Las Vegas for your Mar 12 trip starts today and runs to Feb 18" in opening[0]
+    assert "Latest price: $620 for all 3" in opening[0]
+
+    # in the spoken briefing, after the calendar; written report has it too
+    b = build_briefing({"mail": [], "calendar": [], "travel": got}, now=datetime(2027, 1, 4, 9, 10))
+    assert "Flight deals. Flights to Las Vegas" in b.spoken and b.spoken.endswith("That's your briefing.")
+    assert "## Flight deals" in b.report_markdown and not b.issues
+    assert "Flight deals" not in build_briefing({"mail": [], "calendar": []}, now=datetime(2027, 1, 4, 9, 10)).spoken

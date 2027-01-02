@@ -30,6 +30,14 @@ report you can check.
    Contacts birthdays and a shared calendar) is said once: same title, same
    day, same time or both all day. Sam's calendar answers do the same. The
    same title at different times stays separate and is pointed out.
+   After the calendar come **flight deals** for trips on your Plans (at most
+   three, soonest first), read from the price checks already stored on the
+   Mac; nothing is looked up for the briefing:
+   a price that fell 5% or more since the check before ("Flights to Orlando
+   for Spring Break dropped to $1,290 for all 3, from $1,446, the lowest
+   SHIELD has seen"), a trip that's a good buy now (said once per price),
+   or its best time to book opening that day. Booked trips are left out.
+   See [Planning](planning.md).
 6. **Fit** the listening budget (5 minutes ≈ 630 words at speed 0.72): shorten
    previews, then trim low-priority detail, then move the lowest-ranked emails to
    the written report, saying how many.
