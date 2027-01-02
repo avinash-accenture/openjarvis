@@ -478,7 +478,7 @@ def link(store: TripStore, found: List[Any], wishes: List[Any], fare_store: fare
         brk = brk or next((b for b in overlap if not b.is_trip), None)
         if (place, brk.key if brk else "") != (trip.place, trip.brk_key):
             store.link(trip.id, place, brk.key if brk else "")
-        label = place or "/".join(sorted(dests))
+        label = place or city(destination(trip))
         for b in overlap:
             if (b is brk or not b.is_trip) and not fare_store.meta(f"booked:{b.key}"):
                 fare_store.set_meta(f"booked:{b.key}", label)  # stops price checks for that break
@@ -547,6 +547,24 @@ def _clock_text(d: datetime) -> str:
 
 def _when(d: datetime) -> str:
     return f"{d.strftime('%a')} {d.strftime('%b')} {d.day}, {_clock_text(d)}"
+
+
+# Common destinations, so a booked break reads "Booked: Orlando" rather than "MCO" when the place isn't on the wishlist.
+CITIES = {
+    "ATL": "Atlanta", "AUS": "Austin", "BNA": "Nashville", "BOS": "Boston", "BWI": "Baltimore", "CHS": "Charleston",
+    "CLT": "Charlotte", "CUN": "Cancun", "DCA": "Washington", "DEN": "Denver", "DFW": "Dallas", "DTW": "Detroit",
+    "FLL": "Fort Lauderdale", "HNL": "Honolulu", "IAD": "Washington", "IAH": "Houston", "JAX": "Jacksonville",
+    "LAS": "Las Vegas", "LAX": "Los Angeles", "MCO": "Orlando", "MIA": "Miami", "MSP": "Minneapolis",
+    "MSY": "New Orleans", "OGG": "Maui", "ORD": "Chicago", "PDX": "Portland", "PHL": "Philadelphia",
+    "PHX": "Phoenix", "PUJ": "Punta Cana", "RDU": "Raleigh", "RSW": "Fort Myers", "SAN": "San Diego",
+    "SAV": "Savannah", "SEA": "Seattle", "SFO": "San Francisco", "SJU": "San Juan", "SLC": "Salt Lake City",
+    "SRQ": "Sarasota", "TPA": "Tampa", "YYZ": "Toronto", "YUL": "Montreal", "LHR": "London", "CDG": "Paris",
+    "DEL": "Delhi", "BOM": "Mumbai", "MAA": "Chennai", "BLR": "Bengaluru", "HYD": "Hyderabad", "COK": "Kochi",
+}
+
+
+def city(code: str) -> str:
+    return CITIES.get(code.upper(), code)
 
 
 def destination(trip: Trip) -> str:

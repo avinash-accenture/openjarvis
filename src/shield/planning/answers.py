@@ -189,7 +189,7 @@ def _scan_answer(q: str, today: date, trip_store: Any = None, scan: Any = None) 
     found = [(how, store.get(t.id) or t) for how, t in found]  # as linked to your plans
     names = []
     for _, t in found:
-        where = t.place or trips_mod.destination(t)
+        where = t.place or trips_mod.city(trips_mod.destination(t))
         if where not in names:
             names.append(where)
     head = f"Found your booking{'s' if len(names) > 1 else ''} for {', '.join(names)} and updated Plans"
@@ -211,7 +211,7 @@ def _trip_answer(q: str, today: date, trip_store: Any = None) -> Optional[str]:
         pick = next((t for t in upcoming if t.brk_key.startswith(kind + ":")), None)
     t = pick or upcoming[0]
     home, drive = trips_mod._home_airports(), store.drive_minutes()
-    where = t.place or trips_mod.destination(t)
+    where = t.place or trips_mod.city(trips_mod.destination(t))
     head = f"Your {'next ' if pick is None and len(upcoming) > 1 else ''}trip to {where}: {t.airline}"
     head += f", confirmation {' '.join(t.code)}." if t.code else "."  # spelled out, so it's clear when spoken
     if t.status != "booked":

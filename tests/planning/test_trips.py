@@ -279,3 +279,20 @@ def test_booked_trip_in_a_school_break_shows_on_that_break(store) -> None:
     trips.link(store, [presidents, own, spring_trip], [vegas], fs)
     assert fs.meta(f"booked:{presidents.key}") == "Las Vegas"
     assert plans._fold_booked_trips([presidents, own, spring_trip], fs) == [presidents, spring_trip]
+
+
+def test_booking_for_a_place_not_on_the_wishlist_names_the_city(store) -> None:
+    from datetime import date as _date
+
+    from shield.planning import fares as fares_mod
+    from shield.planning.breaks import Break
+
+    spring = Break(_date(2027, 4, 10), _date(2027, 4, 18), "Spring Break", "spring")
+    fs = fares_mod.FareStore()
+    trip = trips.manual("MCO123", "JetBlue", [
+        {"number": "B6 53", "origin": "EWR", "dest": "MCO", "date": "2027-04-10", "depart": "08:00", "arrive": "10:45"},
+        {"number": "B6 54", "origin": "MCO", "dest": "EWR", "date": "2027-04-17", "depart": "12:00", "arrive": "14:40"}])
+    store.save(trip)
+    trips.link(store, [spring], [], fs)
+    assert fs.meta(f"booked:{spring.key}") == "Orlando"
+    assert trips.city("XYZ") == "XYZ"

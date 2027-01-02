@@ -330,6 +330,11 @@ with no other trips priced for it. The separate "Las Vegas trip" card then
 goes away, so the booking shows once, on the break's card (the place stays on
 your wishlist, and the Your trip card keeps the flights and reminders).
 
+This works for any trip: when Sam reads a booking whose flights overlap a
+school break, that break's card turns to Booked, with the wishlist place's
+name, or the city it flies to if the place isn't on your wishlist (the
+automatic mail check every few hours does the same).
+
 If the booking email can't be read, mark a break booked yourself: on its
 card, **Already booked** and type where (Undo puts it back). A booked break
 shows **Booked** and where, and no longer asks for wishlist places. Award (miles) bookings work the same way: the email is still an
