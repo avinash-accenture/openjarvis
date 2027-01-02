@@ -461,28 +461,27 @@ def _link_all(store: TripStore, today: date) -> None:
 
 
 def link(store: TripStore, found: List[Any], wishes: List[Any], fare_store: fares.FareStore) -> None:
+    """Tie each booked trip to its place and break, and mark every school break it overlaps booked
+    (you're away then: no other trips are priced or suggested for it)."""
     for trip in store.all():
         if trip.status != "booked" or not trip.segments:
             continue
         start = trip.start.date()  # type: ignore[union-attr]
+        end = max(seg.depart for seg in trip.segments).date()
         dests = {s.dest for s in trip.segments}
         wish = next((w for w in wishes if dests & set(w.airports)), None)
         place = wish.place if wish else ""
-        near = [b for b in found if b.start - timedelta(days=3) <= start <= b.end]
-        # a trip on your own dates for this place wins over a school break it happens to overlap
-        brk = next((b for b in near if wish is not None and b.kind == getattr(wish, "trip_kind", None)), None)
-        brk = brk or next((b for b in near if not b.is_trip), None)
+        overlap = [b for b in found if b.start - timedelta(days=3) <= end and start <= b.end]
+        # a trip on your own dates for this place first, else the school break it's in
+        brk = next((b for b in overlap if wish is not None and b.kind == getattr(wish, "trip_kind", None)), None)
+        brk = brk or next((b for b in overlap if not b.is_trip and b.start - timedelta(days=3) <= start <= b.end), None)
+        brk = brk or next((b for b in overlap if not b.is_trip), None)
         if (place, brk.key if brk else "") != (trip.place, trip.brk_key):
             store.link(trip.id, place, brk.key if brk else "")
         label = place or "/".join(sorted(dests))
-        if brk is not None and not fare_store.meta(f"booked:{brk.key}"):
-            fare_store.set_meta(f"booked:{brk.key}", label)  # stops price checks for that break
-        if brk is not None and brk.is_trip:
-            # You're away then, so a school break the trip overlaps is taken too (no other ideas priced for it).
-            end = max(seg.depart for seg in trip.segments).date()
-            for other in found:
-                if not other.is_trip and other.start <= end and start <= other.end and not fare_store.meta(f"booked:{other.key}"):
-                    fare_store.set_meta(f"booked:{other.key}", label)
+        for b in overlap:
+            if (b is brk or not b.is_trip) and not fare_store.meta(f"booked:{b.key}"):
+                fare_store.set_meta(f"booked:{b.key}", label)  # stops price checks for that break
 
 
 # ---------------------------------------------------------------------------

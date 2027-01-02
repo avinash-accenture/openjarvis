@@ -236,3 +236,23 @@ def test_booking_ties_to_own_dates_trip_and_sam_checks_mail(store, monkeypatch) 
         assert answers.answer(q, _date(2027, 1, 5), act=False) == "scan"
     assert answers.answer("read my last email", _date(2027, 1, 5), act=False) is None
     assert answers.answer("check my email for the hotel booking", _date(2027, 1, 5), act=False) is None
+
+
+def test_booking_marks_every_school_break_it_overlaps(store) -> None:
+    from datetime import date as _date
+
+    from shield.planning import fares as fares_mod
+    from shield.planning.breaks import Break
+    from shield.planning.prefs import Wish
+
+    vegas = Wish("Las Vegas", ["LAS"])  # on the wishlist without dates
+    presidents = Break(_date(2027, 2, 13), _date(2027, 2, 16), "Presidents' Day", "february")
+    spring = Break(_date(2027, 4, 10), _date(2027, 4, 18), "Spring Break", "spring")
+    fs = fares_mod.FareStore()
+    trip = trips.manual("QZX7RT", "United", [  # leaves before the long weekend, back on its last day
+        {"number": "UA 1771", "origin": "EWR", "dest": "LAS", "date": "2027-02-09", "depart": "08:00", "arrive": "10:45"},
+        {"number": "UA 1772", "origin": "LAS", "dest": "EWR", "date": "2027-02-16", "depart": "12:00", "arrive": "20:05"}])
+    store.save(trip)
+    trips.link(store, [presidents, spring], [vegas], fs)
+    assert fs.meta(f"booked:{presidents.key}") == "Las Vegas" and not fs.meta(f"booked:{spring.key}")
+    assert store.get(trip.id).brk_key == presidents.key and store.get(trip.id).place == "Las Vegas"
