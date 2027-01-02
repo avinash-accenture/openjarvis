@@ -198,4 +198,11 @@ describe('Plans page', () => {
     expect(html).toContain('Your dates: ');
     expect(html).toContain('Mar 12');
   });
+  it('offers a price check now on a watched trip', () => {
+    const html = renderToStaticMarkup(<ul><IdeaRow idea={{ ...flyIdea, watch: 'w1' }} pricesOn onCheck={() => undefined} /></ul>);
+    expect(html).toContain('Check price now');
+    expect(html).toContain('(1 search)');
+    const off = renderToStaticMarkup(<ul><IdeaRow idea={{ ...flyIdea, watch: 'w1' }} pricesOn={false} onCheck={() => undefined} /></ul>);
+    expect(off).not.toContain('Check price now');
+  });
 });

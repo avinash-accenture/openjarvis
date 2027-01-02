@@ -639,3 +639,34 @@ def test_trip_with_own_dates_and_miles(env) -> None:
     assert prefs.check_wish({"place": "X", "dates": "March 12"}) == ['dates should look like "2027-03-12 to 2027-03-16"']
     added = prefs.add_wish(ABOUT, {"place": "Las Vegas", "airport": ["LAS"], "dates": "2027-03-12 to 2027-03-16", "flex": 2})
     assert 'dates = "2027-03-12 to 2027-03-16"' in added and "flex = 2" in added and prefs.wishes(added)[-1].flex == 2
+
+
+def test_check_price_now(env) -> None:
+    wishes = prefs.wishes(VEGAS)
+    found = breaks.find(env.store, TODAY, events=EVENTS, wishlist=wishes)
+    w = next(x for x in fares.watches(found, wishes, ["EWR"], env.fares) if x.wish.place == "Las Vegas")
+    t = prefs.travellers(env.store, TODAY)
+    sent = []
+
+    def get(url):
+        sent.append(url)
+        return 200, _vegas_page(1050, 980)
+
+    with pytest.raises(ValueError, match="Price checks are off"):
+        fares.check_now(w, t, ["United"], env.fares, TODAY, get=get, key="")
+    obs = fares.check_now(w, t, ["United"], env.fares, TODAY, get=get, key="k")
+    assert obs.price == 690 and len(sent) == 1 and "outbound_date=2027-03-12" in sent[0]
+    fares.check_now(w, t, ["United"], env.fares, TODAY, get=get, key="k")  # again at once: you asked, so it runs
+    assert len(sent) == 2 and len(env.fares.history(w.id)) == 2
+    import dataclasses
+    far = dataclasses.replace(w, depart=TODAY.replace(year=2028), ret=TODAY.replace(year=2028, day=9))
+    with pytest.raises(ValueError, match="that far ahead"):
+        fares.check_now(far, t, ["United"], env.fares, TODAY, get=get, key="k")
+    env.fares.set_meta(f"booked:{w.brk.key}", "Las Vegas")
+    with pytest.raises(ValueError, match="booked"):
+        fares.check_now(w, t, ["United"], env.fares, TODAY, get=get, key="k")
+    env.fares.set_meta(f"booked:{w.brk.key}", "")
+    env.fares.set_meta("budget", str(env.fares.used_this_month(TODAY)))
+    with pytest.raises(ValueError, match="No searches left"):
+        fares.check_now(w, t, ["United"], env.fares, TODAY, get=get, key="k")
+    assert len(sent) == 2

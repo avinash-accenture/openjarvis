@@ -148,6 +148,22 @@ You get one notification when a watched trip becomes a good price or
 reaches "book soon", and again only if the price drops another 5%. The
 notification says only that a watched trip has news.
 
+## Checking prices now, from the app
+
+SHIELD checks prices on its own (weekly at first, every 3 days inside the
+booking window, daily close in). To check right away:
+
+- **Check price now** under a trip: one search for that trip, even if it
+  was checked recently or is earlier than SHIELD would start watching it
+  (up to about 11 months ahead, as far as airlines sell).
+- **Check all prices now** at the top of Plans: one search for each trip
+  being watched, within this month's searches. Trips too far ahead are
+  left for later and the note says how many.
+
+Both need the flight-price key (`shield plan key` on the Mac) and count
+against the monthly budget shown at the top (`used/budget`). On the Mac:
+`shield plan check --now`.
+
 ## A trip on your own dates (not a school break)
 
 For a trip that isn't tied to a school break, give the place its own

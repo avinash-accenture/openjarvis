@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bell, CalendarPlus, Car, Check, Copy, ExternalLink, Mail, Plane, Plus, RefreshCw, Sun, X } from 'lucide-react';
-import { addWish, decidePlan, fetchPlans, noteMiles, removeTrip, removeWish, scanTrips, tripToCalendar, tryOtherDates, useDates } from '../lib/api';
+import { addWish, checkPrices, decidePlan, fetchPlans, noteMiles, removeTrip, removeWish, scanTrips, tripToCalendar, tryOtherDates, useDates } from '../lib/api';
 import type { BookedTrip, DateOption, FareOption, MilesOption, FarePick, NewWish, ReadyCard, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
 import { away, clock, day, eachText, when, money, priceVerdict, SEASON_LABELS, span, stopsText, tripText, windowProgress } from '../lib/plans';
 import type { Tone } from '../lib/plans';
@@ -178,8 +178,8 @@ export function MilesBox({ rows, busy, onNote }: { rows: MilesOption[]; busy: bo
   );
 }
 
-export function IdeaRow({ idea, pricesOn, onUndo, onTryDates, onUseDates, onNoteMiles, busy = false }: {
-  idea: PlanIdea; pricesOn: boolean; onUndo?: () => void; busy?: boolean;
+export function IdeaRow({ idea, pricesOn, onUndo, onTryDates, onUseDates, onNoteMiles, onCheck, busy = false }: {
+  idea: PlanIdea; pricesOn: boolean; onUndo?: () => void; busy?: boolean; onCheck?: () => void;
   onTryDates?: () => void; onUseDates?: (depart: string, ret: string) => void;
   onNoteMiles?: (airline: 'united' | 'american', miles: number, taxes: number) => void;
 }) {
@@ -218,6 +218,13 @@ export function IdeaRow({ idea, pricesOn, onUndo, onTryDates, onUseDates, onNote
           <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden /> {issue}
         </p>
       ))}
+      {!idea.booked && idea.flies && pricesOn && idea.watch && onCheck && (
+        <div className="pl-6">
+          <button disabled={busy} onClick={onCheck} className="text-xs inline-flex items-center gap-1 cursor-pointer disabled:opacity-50" style={{ color: 'var(--color-accent)' }}>
+            <RefreshCw size={11} aria-hidden /> Check price now <span style={muted}>(1 search)</span>
+          </button>
+        </div>
+      )}
       {!idea.booked && idea.flies && pricesOn && idea.watch && onTryDates && (
         <div className="pl-6 flex flex-col gap-1.5">
           {(idea.dates ?? []).length > 0 && onUseDates && <DateOptions options={idea.dates!} busy={busy} onUse={onUseDates} />}
@@ -418,10 +425,11 @@ export function ReadyBookCard({ ready, busy, onDecide }: {
   );
 }
 
-export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates, onUseDates, onNoteMiles, busy = false }: {
+export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates, onUseDates, onNoteMiles, onCheck, busy = false }: {
   plan: PlanBreak; today: string; pricesOn: boolean; onAddFor: (kind: string) => void; onUndo?: (watch: string) => void;
   onTryDates?: (watch: string) => void; onUseDates?: (watch: string, depart: string, ret: string) => void; busy?: boolean;
   onNoteMiles?: (watch: string, airline: 'united' | 'american', miles: number, taxes: number) => void;
+  onCheck?: (watch: string) => void;
 }) {
   const own = plan.trip && plan.preferred?.length === 2 ? plan.preferred : null;
   return (
@@ -442,7 +450,8 @@ export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates,
             onUndo={idea.watch && onUndo ? () => onUndo(idea.watch!) : undefined}
             onTryDates={idea.watch && onTryDates ? () => onTryDates(idea.watch!) : undefined}
             onUseDates={idea.watch && onUseDates ? (d, r) => onUseDates(idea.watch!, d, r) : undefined}
-            onNoteMiles={idea.watch && onNoteMiles ? (a, m, t) => onNoteMiles(idea.watch!, a, m, t) : undefined} />)}
+            onNoteMiles={idea.watch && onNoteMiles ? (a, m, t) => onNoteMiles(idea.watch!, a, m, t) : undefined}
+            onCheck={idea.watch && onCheck ? () => onCheck(idea.watch!) : undefined} />)}
         </ul>
       ) : (
         <div className="flex items-center gap-2 text-sm pt-1" style={muted}>
@@ -601,6 +610,7 @@ export function PlansPage() {
   const [error, setError] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [scanNote, setScanNote] = useState('');
+  const [checkNote, setCheckNote] = useState('');
   const [adding, setAdding] = useState<string | null>(null); // the season to preselect, '' for none
   const wishlistRef = useRef<HTMLDivElement>(null);
 
@@ -669,6 +679,17 @@ export function PlansPage() {
               <Mail size={12} aria-hidden /> Check mail for bookings
             </button>
             {scanNote && <span>{scanNote}</span>}
+            {data.prices_on && (
+              <button onClick={() => void change(async () => {
+                const r = await checkPrices();
+                const c = r.check;
+                setCheckNote(`Checked ${c.checked} trip${c.checked === 1 ? '' : 's'}${c.errors ? ` (${c.errors} failed)` : ''}${c.later ? ` · ${c.later} too far ahead, checked later` : ''} · ${c.used}/${c.budget} searches this month.`);
+                return r;
+              })} disabled={busy} className="inline-flex items-center gap-1 cursor-pointer disabled:opacity-50" style={{ color: 'var(--color-accent)' }}>
+                <RefreshCw size={12} aria-hidden /> {busy ? 'Checking…' : 'Check all prices now'}
+              </button>
+            )}
+            {checkNote && <span role="status">{checkNote}</span>}
           </p>
         )}
 
@@ -708,7 +729,12 @@ export function PlansPage() {
               onUndo={(w) => void change(() => decidePlan(w, 'undo'))} busy={busy}
               onTryDates={(w) => void change(() => tryOtherDates(w))}
               onUseDates={(w, d, r) => void change(() => useDates(w, d, r))}
-              onNoteMiles={(w, a, m, t) => void change(() => noteMiles(w, a, m, t))} />)}
+              onNoteMiles={(w, a, m, t) => void change(() => noteMiles(w, a, m, t))}
+              onCheck={(w) => void change(async () => {
+                const r = await checkPrices(w);
+                setCheckNote(r.check.error ? `Couldn't get a price: ${r.check.error}` : `Price checked · ${r.check.used}/${r.check.budget} searches this month.`);
+                return r;
+              })} />)}
           </div>
         )}
         {plans.length > SHOWN_BREAKS && (

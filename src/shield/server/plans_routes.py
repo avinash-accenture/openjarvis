@@ -238,3 +238,43 @@ async def plans_miles(body: MilesIn) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     return await asyncio.to_thread(overview)
+
+
+class CheckIn(BaseModel):
+    watch: str = Field("", max_length=200)  # empty: every trip being watched
+
+
+def _check(watch_id: str) -> dict:
+    from datetime import date
+
+    from shield.ontology.store import get_store
+    from shield.planning import breaks, fares, prefs
+
+    store = fares.FareStore()
+    about, today = get_store(), date.today()
+    travellers, airlines = prefs.travellers(about, today), prefs.airlines(about)
+    if watch_id:
+        watch = _watch_or_fail(watch_id, store)
+        obs = fares.check_now(watch, travellers, airlines, store, today)
+        return {"checked": 1, "error": obs.error, "used": store.used_this_month(today), "budget": store.budget()}
+    if not fares.get_key():
+        raise ValueError("Price checks are off: add a flight-price key on the Mac with shield plan key.")
+    watch_list = fares.watches(breaks.find(about, today), prefs.wishes(), prefs.home_airports(about), store)
+    if store.used_this_month(today) >= store.budget():
+        raise ValueError("No searches left this month (shield plan budget to raise it).")
+    done = fares.check(watch_list, travellers, airlines, store, today, every=True)
+    waiting = len([w for w in watch_list if (w.depart - today).days > fares.rule_for(w.brk.kind)["watch_from"]])
+    return {"checked": len(done), "errors": sum(1 for _, o in done if o.error), "later": waiting,
+            "used": store.used_this_month(today), "budget": store.budget()}
+
+
+@router.post("/check")
+async def plans_check(body: CheckIn) -> dict:
+    """Check flight prices now: one trip (one search), or every trip being watched."""
+    from shield.planning.plans import overview
+
+    try:
+        result = await asyncio.to_thread(_check, body.watch)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {**(await asyncio.to_thread(overview)), "check": result}

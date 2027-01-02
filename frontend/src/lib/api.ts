@@ -1677,3 +1677,14 @@ export async function noteMiles(watch: string, airline: 'united' | 'american', m
   if (!res.ok) throw await actionError(res);
   return res.json();
 }
+
+export interface CheckResult { checked: number; error?: string; errors?: number; later?: number; used: number; budget: number }
+
+/** Check flight prices now: one trip (one search), or every trip being watched (watch = ''). */
+export async function checkPrices(watch = ''): Promise<PlansResponse & { check: CheckResult }> {
+  const res = await apiFetch('/api/plans/check', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watch }),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}

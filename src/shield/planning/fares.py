@@ -319,21 +319,48 @@ def check_dates(watch: "Watch", travellers: Travellers, preferred: List[str], st
     options = date_options(watch.brk, watch.wish, (watch.depart, watch.ret), limit)[:max(0, left)]
     if not options:
         raise ValueError("No searches left this month (shield plan budget to raise it)." if left <= 0 else "No other dates fit inside this break.")
-    get = get or fetch
     out = []
     for depart, ret in options:
         alt = Watch(watch.brk, watch.wish, depart, ret, watch.origins)
-        try:
-            status, body = get(request_url(alt, travellers, key))
-        except Exception as exc:  # noqa: BLE001
-            status, body = 0, json.dumps({"error": f"couldn't reach the service ({type(exc).__name__})"}).encode()
-        if status not in (200, 0) and not body:
-            body = json.dumps({"error": f"HTTP {status}"}).encode()
-        stamp = datetime.combine(today, datetime.now().time()).isoformat(timespec="seconds")
-        obs = parse(body, alt, preferred, stamp, seats=travellers.seats)
-        store.add(obs)
-        out.append((alt, obs))
+        out.append((alt, _search(alt, travellers, preferred, store, today, get or fetch, key)))
     return out
+
+
+def _search(watch: "Watch", travellers: Travellers, preferred: List[str], store: "FareStore", today: date,
+            get: "Fetcher", key: str) -> "Observation":
+    """One search for one trip, stored (it counts against the month's budget)."""
+    try:
+        status, body = get(request_url(watch, travellers, key))
+    except Exception as exc:  # noqa: BLE001
+        status, body = 0, json.dumps({"error": f"couldn't reach the service ({type(exc).__name__})"}).encode()
+    if status not in (200, 0) and not body:
+        body = json.dumps({"error": f"HTTP {status}"}).encode()
+    stamp = datetime.combine(today, datetime.now().time()).isoformat(timespec="seconds")
+    obs = parse(body, watch, preferred, stamp, seats=travellers.seats)
+    store.add(obs)
+    return obs
+
+
+FAR_AHEAD = 330  # airlines sell about 11 months ahead
+
+
+def check_now(watch: "Watch", travellers: Travellers, preferred: List[str], store: "FareStore", today: date,
+              get: Optional["Fetcher"] = None, key: Optional[str] = None) -> "Observation":
+    """Price one trip now, because you asked: one search from the month's budget, even if it was checked
+    recently or is earlier than SHIELD would start watching it."""
+    key = get_key() if key is None else key
+    if not key:
+        raise ValueError("Price checks are off: add a flight-price key on the Mac with shield plan key.")
+    days = (watch.depart - today).days
+    if days <= 0:
+        raise ValueError("That trip has already started.")
+    if days > FAR_AHEAD:
+        raise ValueError("Airlines don't sell seats that far ahead yet (about 11 months). SHIELD starts checking on its own later.")
+    if store.meta(f"booked:{watch.brk.key}"):
+        raise ValueError("You've booked this break, so its prices aren't checked any more.")
+    if store.used_this_month(today) >= store.budget():
+        raise ValueError("No searches left this month (shield plan budget to raise it).")
+    return _search(watch, travellers, preferred, store, today, get or fetch, key)
 
 
 def date_results(watch: "Watch", store: "FareStore", today: date, days: int = 7) -> List[Dict[str, Any]]:
