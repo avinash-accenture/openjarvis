@@ -278,3 +278,29 @@ async def plans_check(body: CheckIn) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     return {**(await asyncio.to_thread(overview)), "check": result}
+
+
+class BookedIn(BaseModel):
+    key: str = Field(..., min_length=1, max_length=200)
+    place: str = Field("", max_length=80)  # empty: not booked any more
+
+
+def _set_booked(key: str, place: str) -> None:
+    from shield.planning import fares
+    from shield.planning.plans import build
+
+    if not any(p.brk.key == key for p in build()["plans"]):
+        raise ValueError("That break isn't on your plans any more.")
+    fares.FareStore().set_meta(f"booked:{key}", place.strip().replace("\n", " "))
+
+
+@router.post("/booked")
+async def plans_booked(body: BookedIn) -> dict:
+    """Mark a break or trip booked by hand (when the booking email can't be read), or undo it."""
+    from shield.planning.plans import overview
+
+    try:
+        await asyncio.to_thread(_set_booked, body.key, body.place)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return await asyncio.to_thread(overview)

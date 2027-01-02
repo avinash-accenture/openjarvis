@@ -126,7 +126,8 @@ describe('Plans page', () => {
   it('marks a booked trip and stops showing the booking window', () => {
     const booked = { ...plan, booked: 'Orlando', ideas: [{ ...flyIdea, booked: true, watch: 'w1' }] };
     const html = renderToStaticMarkup(<BreakCard plan={booked} today="2027-01-01" pricesOn onAddFor={() => undefined} onUndo={() => undefined} />);
-    expect(html).toContain('Booked: Orlando. No more price checks for this break.');
+    expect(html).toContain('Orlando<span');
+    expect(html).toContain('no more price checks for this break');
     expect(html).toContain('>Booked<');
     expect(html).toContain('Resume price checks');
     expect(html).not.toContain('Best time to book');
@@ -204,5 +205,16 @@ describe('Plans page', () => {
     expect(html).toContain('(1 search)');
     const off = renderToStaticMarkup(<ul><IdeaRow idea={{ ...flyIdea, watch: 'w1' }} pricesOn={false} onCheck={() => undefined} /></ul>);
     expect(off).not.toContain('Check price now');
+  });
+  it('a booked break says so instead of asking for wishlist places', () => {
+    const html = renderToStaticMarkup(<BreakCard plan={{
+      key: 'february:2027-02-13', name: "Presidents' Day", kind: 'february', start: '2027-02-13', end: '2027-02-16', days: 4,
+      estimated: false, days_away: 40, now: false, book_from: '2026-12-15', book_by: '2027-01-14', ideas: [], booked: 'Las Vegas',
+    }} today="2027-01-04" pricesOn onAddFor={() => undefined} onSetBooked={() => undefined} />);
+    expect(html).toContain('Booked');
+    expect(html).toContain('Las Vegas');
+    expect(html).toContain('no more price checks for this break');
+    expect(html).not.toContain('Nothing on your wishlist');
+    expect(html).toContain('Undo');
   });
 });

@@ -326,7 +326,11 @@ ties the booking to its trip or school break, stops its price checks and
 tells you the flights and confirmation code. A booking on your own dates
 (a Las Vegas trip) is tied to that trip, and a school break it overlaps
 (say Presidents' Day weekend) is marked booked too: "Booked: Las Vegas",
-with no other trips priced for it. Award (miles) bookings work the same way: the email is still an
+with no other trips priced for it.
+
+If the booking email can't be read, mark a break booked yourself: on its
+card, **Already booked** and type where (Undo puts it back). A booked break
+shows **Booked** and where, and no longer asks for wishlist places. Award (miles) bookings work the same way: the email is still an
 airline confirmation.
 
 Ask Sam: "when is our flight?", "what's our confirmation number?",

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bell, CalendarPlus, Car, Check, Copy, ExternalLink, Mail, Plane, Plus, RefreshCw, Sun, X } from 'lucide-react';
-import { addWish, checkPrices, decidePlan, fetchPlans, noteMiles, removeTrip, removeWish, scanTrips, tripToCalendar, tryOtherDates, useDates } from '../lib/api';
+import { addWish, checkPrices, setBreakBooked, decidePlan, fetchPlans, noteMiles, removeTrip, removeWish, scanTrips, tripToCalendar, tryOtherDates, useDates } from '../lib/api';
 import type { BookedTrip, DateOption, FareOption, MilesOption, FarePick, NewWish, ReadyCard, PlanBreak, PlanIdea, PlansResponse, WishlistPlace } from '../lib/api';
 import { away, clock, day, eachText, when, money, priceVerdict, SEASON_LABELS, span, stopsText, tripText, windowProgress } from '../lib/plans';
 import type { Tone } from '../lib/plans';
@@ -425,11 +425,12 @@ export function ReadyBookCard({ ready, busy, onDecide }: {
   );
 }
 
-export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates, onUseDates, onNoteMiles, onCheck, busy = false }: {
+export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates, onUseDates, onNoteMiles, onCheck, onSetBooked, busy = false }: {
   plan: PlanBreak; today: string; pricesOn: boolean; onAddFor: (kind: string) => void; onUndo?: (watch: string) => void;
   onTryDates?: (watch: string) => void; onUseDates?: (watch: string, depart: string, ret: string) => void; busy?: boolean;
   onNoteMiles?: (watch: string, airline: 'united' | 'american', miles: number, taxes: number) => void;
   onCheck?: (watch: string) => void;
+  onSetBooked?: (key: string, place: string) => void;
 }) {
   const own = plan.trip && plan.preferred?.length === 2 ? plan.preferred : null;
   return (
@@ -441,10 +442,20 @@ export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates,
             {own ? `Your dates: ${span(own[0], own[1])}` : `${span(plan.start, plan.end)} · ${plan.days} days${plan.estimated ? ' · end estimated' : ''}`}
           </p>
         </div>
-        <Pill label={away(plan.days_away, plan.now)} tone={plan.now ? 'good' : 'muted'} />
+        {plan.booked ? <Pill label="Booked" tone="good" /> : <Pill label={away(plan.days_away, plan.now)} tone={plan.now ? 'good' : 'muted'} />}
       </div>
-      {plan.booked ? <p className="text-xs" style={muted}>Booked: {plan.booked}. No more price checks for this break.</p> : <BookingWindow plan={plan} today={today} />}
-      {plan.ideas.length > 0 ? (
+      {plan.booked ? (
+        <div className="flex items-center gap-2 text-sm">
+          <Check size={15} aria-hidden style={{ color: 'var(--color-success, #1e7e34)' }} />
+          <span className="flex-1" style={text}>
+            {plan.booked}<span style={muted}> · {away(plan.days_away, plan.now)} · no more price checks for this {plan.trip ? 'trip' : 'break'}</span>
+          </span>
+          {onSetBooked && (
+            <button disabled={busy} onClick={() => onSetBooked(plan.key, '')} className="text-xs cursor-pointer disabled:opacity-50" style={muted}>Undo</button>
+          )}
+        </div>
+      ) : <BookingWindow plan={plan} today={today} />}
+      {plan.booked && plan.ideas.length === 0 ? null : plan.ideas.length > 0 ? (
         <ul aria-label={`Ideas for ${plan.name}`}>
           {plan.ideas.map((idea) => <IdeaRow key={idea.place} idea={idea} pricesOn={pricesOn} busy={busy}
             onUndo={idea.watch && onUndo ? () => onUndo(idea.watch!) : undefined}
@@ -460,6 +471,14 @@ export function BreakCard({ plan, today, pricesOn, onAddFor, onUndo, onTryDates,
             style={{ color: 'var(--color-accent)' }}>
             <Plus size={13} aria-hidden /> Add a place
           </button>
+          {onSetBooked && (
+            <button disabled={busy} onClick={() => {
+              const place = window.prompt('Booked where? (e.g. Las Vegas)', '');
+              if (place && place.trim()) onSetBooked(plan.key, place.trim());
+            }} className="text-xs font-medium cursor-pointer disabled:opacity-50" style={{ color: 'var(--color-accent)' }}>
+              Already booked
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -730,6 +749,7 @@ export function PlansPage() {
               onTryDates={(w) => void change(() => tryOtherDates(w))}
               onUseDates={(w, d, r) => void change(() => useDates(w, d, r))}
               onNoteMiles={(w, a, m, t) => void change(() => noteMiles(w, a, m, t))}
+              onSetBooked={(key, place) => void change(() => setBreakBooked(key, place))}
               onCheck={(w) => void change(async () => {
                 const r = await checkPrices(w);
                 setCheckNote(r.check.error ? `Couldn't get a price: ${r.check.error}` : `Price checked · ${r.check.used}/${r.check.budget} searches this month.`);

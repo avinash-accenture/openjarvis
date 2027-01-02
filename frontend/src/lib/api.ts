@@ -1688,3 +1688,12 @@ export async function checkPrices(watch = ''): Promise<PlansResponse & { check: 
   if (!res.ok) throw await actionError(res);
   return res.json();
 }
+
+/** Mark a break or trip booked by hand (place = '' clears it): no more price checks for it. */
+export async function setBreakBooked(key: string, place: string): Promise<PlansResponse> {
+  const res = await apiFetch('/api/plans/booked', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, place }),
+  });
+  if (!res.ok) throw await actionError(res);
+  return res.json();
+}

@@ -705,3 +705,17 @@ def test_briefing_flight_deals(env) -> None:
     assert "Flight deals. Flights to Las Vegas" in b.spoken and b.spoken.endswith("That's your briefing.")
     assert "## Flight deals" in b.report_markdown and not b.issues
     assert "Flight deals" not in build_briefing({"mail": [], "calendar": []}, now=datetime(2027, 1, 4, 9, 10)).spoken
+
+
+def test_mark_break_booked_by_hand(env, monkeypatch) -> None:
+    from shield.server import plans_routes
+
+    data = plans.build(TODAY, store=env.store, about_text=ABOUT, fare_store=env.fares, events=EVENTS)
+    monkeypatch.setattr("shield.planning.plans.build", lambda *a, **k: data)
+    key = data["plans"][0].brk.key
+    plans_routes._set_booked(key, "Las Vegas")
+    assert env.fares.meta(f"booked:{key}") == "Las Vegas"
+    plans_routes._set_booked(key, "")
+    assert env.fares.meta(f"booked:{key}") == ""
+    with pytest.raises(ValueError, match="isn't on your plans"):
+        plans_routes._set_booked("spring:1999-01-01", "X")
