@@ -203,7 +203,8 @@ def test_sam_answers_about_the_trip(store, monkeypatch) -> None:
 def test_booking_ties_to_own_dates_trip_and_sam_checks_mail(store, monkeypatch) -> None:
     from datetime import date as _date
 
-    from shield.planning import answers, fares as fares_mod
+    from shield.planning import answers
+    from shield.planning import fares as fares_mod
     from shield.planning.breaks import Break
     from shield.planning.prefs import Wish
 
