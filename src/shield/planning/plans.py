@@ -77,6 +77,7 @@ def build(today: Optional[date] = None, store: Any = None, about_text: Optional[
     travellers = prefs.travellers(store, today)
     from shield.planning import ready as ready_mod
 
+    found = _fold_booked_trips(found, fare_store)
     plans = []
     for brk in found:
         ideas = []
@@ -95,6 +96,17 @@ def build(today: Optional[date] = None, store: Any = None, about_text: Optional[
     return {"today": today, "plans": plans, "wishes": wishes, "airports": origins, "airlines": prefs.airlines(store),
             "travellers": travellers, "children": [c.name for c in breaks_mod.school_children(store)],
             "key": bool(fares.get_key()), "budget": fare_store.budget(), "used": fare_store.used_this_month(today)}
+
+
+def _fold_booked_trips(found: List[Any], fare_store: fares.FareStore) -> List[Any]:
+    """A booked trip on your own dates that falls in a school break shows on that break's card
+    ("Booked: Las Vegas") instead of as a card of its own."""
+    def booked(b: Any) -> bool:
+        return bool(fare_store.meta(f"booked:{b.key}"))
+
+    school = [b for b in found if not b.is_trip and booked(b)]
+    return [b for b in found
+            if not (b.is_trip and booked(b) and any(s.start <= b.end and b.start <= s.end for s in school))]
 
 
 def lines(data: Dict[str, Any], limit: int = 0) -> List[str]:

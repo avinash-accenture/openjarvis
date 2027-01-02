@@ -256,3 +256,26 @@ def test_booking_marks_every_school_break_it_overlaps(store) -> None:
     trips.link(store, [presidents, spring], [vegas], fs)
     assert fs.meta(f"booked:{presidents.key}") == "Las Vegas" and not fs.meta(f"booked:{spring.key}")
     assert store.get(trip.id).brk_key == presidents.key and store.get(trip.id).place == "Las Vegas"
+
+
+def test_booked_trip_in_a_school_break_shows_on_that_break(store) -> None:
+    from datetime import date as _date
+
+    from shield.planning import fares as fares_mod
+    from shield.planning import plans
+    from shield.planning.breaks import Break
+    from shield.planning.prefs import Wish
+
+    vegas = Wish("Las Vegas", ["LAS"], depart=_date(2027, 2, 12), ret=_date(2027, 2, 16))
+    presidents = Break(_date(2027, 2, 13), _date(2027, 2, 16), "Presidents' Day", "february")
+    own = Break(_date(2027, 2, 12), _date(2027, 2, 16), "Las Vegas trip", vegas.trip_kind, preferred=(vegas.depart, vegas.ret))
+    spring_trip = Break(_date(2027, 4, 1), _date(2027, 4, 5), "Orlando trip", "trip:orlando", preferred=(_date(2027, 4, 1), _date(2027, 4, 5)))
+    fs = fares_mod.FareStore()
+    assert plans._fold_booked_trips([presidents, own, spring_trip], fs) == [presidents, own, spring_trip]  # nothing booked yet
+    trip = trips.manual("QZX7RT", "United", [
+        {"number": "UA 1771", "origin": "EWR", "dest": "LAS", "date": "2027-02-12", "depart": "08:00", "arrive": "10:45"},
+        {"number": "UA 1772", "origin": "LAS", "dest": "EWR", "date": "2027-02-16", "depart": "12:00", "arrive": "20:05"}])
+    store.save(trip)
+    trips.link(store, [presidents, own, spring_trip], [vegas], fs)
+    assert fs.meta(f"booked:{presidents.key}") == "Las Vegas"
+    assert plans._fold_booked_trips([presidents, own, spring_trip], fs) == [presidents, spring_trip]
