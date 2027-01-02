@@ -253,7 +253,7 @@ def _records(q: str, today: date) -> Optional[Route]:
 def _plans(q: str, today: date) -> bool:
     from shield.planning.answers import answer
 
-    return answer(q, today) is not None  # reads the school calendar and stored prices only
+    return answer(q, today, act=False) is not None  # reads the school calendar and stored prices only; never mail
 
 
 def _about(q: str, today: date) -> Optional[Route]:

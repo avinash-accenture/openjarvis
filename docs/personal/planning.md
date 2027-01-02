@@ -319,6 +319,15 @@ shield trip add --code QZX7RT --airline JetBlue \
   --flight "B6 1204 SJU EWR 2027-04-16 13:30 16:40"
 ```
 
+To have Sam look right away, ask: "check my email for the flight I
+booked", "I booked Las Vegas" or "read my emails and update my plans".
+Sam reads the airline emails from the last 60 days (on the Mac, no model),
+ties the booking to its trip or school break, stops its price checks and
+tells you the flights and confirmation code. A booking on your own dates
+(a Las Vegas trip) is tied to that trip even if it overlaps a school
+break. Award (miles) bookings work the same way: the email is still an
+airline confirmation.
+
 Ask Sam: "when is our flight?", "what's our confirmation number?",
 "when do we leave for the airport?". On the Mac: `shield trip`,
 `shield trip calendar ID`, `shield trip remove ID`.

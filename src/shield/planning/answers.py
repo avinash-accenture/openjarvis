@@ -40,6 +40,11 @@ _TRIP = re.compile(r"\b(?:our|my) (?:flights?|trip|itinerary|booking|reservation
                    r"|\bleave for the airport\b|\b(?:when|what time) (?:do|are|should) (?:we|i) (?:fly|flying|leave|leaving|land|landing)\b"
                    r"|\bcheck[- ]?in\b.*\bflights?\b|\bflights?\b.*\bcheck[- ]?in\b|\bitinerary\b", re.I)
 
+# "Check my email for the flight I booked", "I booked Las Vegas", "read my emails and update my plans"
+_SCAN = re.compile(r"\b(?:check|read|look (?:at|through)|scan|search|go through)\b.*\b(?:e-?mails?|inbox|mail)\b.*"
+                   r"\b(?:book(?:ing|ings|ed)?|flights?|trips?|itinerar(?:y|ies)|confirmations?|plans?)\b"
+                   r"|\b(?:i|we) (?:just |have )?booked\b|\bupdate (?:my |our |the )?plans?(?: page)?\b", re.I)
+
 _NOT_FLIGHT = re.compile(r"\b(?:hotel|airbnb|car rental|rental car|restaurant|appointment|doctor|dentist|order|package|delivery|amazon|uscis|case)\b", re.I)
 
 KINDS = [
@@ -166,6 +171,32 @@ def _card_lines(card: Any) -> List[str]:
     return lines
 
 
+def _scan_answer(q: str, today: date, trip_store: Any = None, scan: Any = None) -> str:
+    """Read airline confirmations in Apple Mail now (the last 60 days, on the Mac, no model), tie them
+    to your plans, and say what's booked."""
+    from shield.planning import trips as trips_mod
+
+    store = trip_store or trips_mod.TripStore()
+    try:
+        found = (scan or trips_mod.scan)(store, days=60, today=today)
+    except Exception as exc:  # noqa: BLE001 - Mail not readable, etc.
+        return f"I couldn't read your mail just now ({type(exc).__name__}). On the Mac: shield trip scan."
+    if not found:
+        if [t for t in trips_mod.upcoming(store, today) if t.segments]:
+            return "No new airline emails since I last looked. " + (_trip_answer(q, today, store) or "")
+        return ("I didn't find an airline confirmation in your mail from the last 60 days. If the booking email "
+                "came from a travel site I don't know, add the flights on the Mac with shield trip add.")
+    found = [(how, store.get(t.id) or t) for how, t in found]  # as linked to your plans
+    names = []
+    for _, t in found:
+        where = t.place or trips_mod.destination(t)
+        if where not in names:
+            names.append(where)
+    head = f"Found your booking{'s' if len(names) > 1 else ''} for {', '.join(names)} and updated Plans"
+    head += ": no more price checks for that trip." if any(t.brk_key for _, t in found) else "."
+    return head + "\n" + (_trip_answer(q, today, store) or "")
+
+
 def _trip_answer(q: str, today: date, trip_store: Any = None) -> Optional[str]:
     from shield.planning import trips as trips_mod
 
@@ -200,10 +231,13 @@ def _trip_answer(q: str, today: date, trip_store: Any = None) -> Optional[str]:
 
 def answer(question: str, today: Optional[date] = None, *, store: Any = None, about_text: Optional[str] = None,
            fare_store: Optional[fares.FareStore] = None, events: Optional[List[Any]] = None,
-           trip_store: Any = None) -> Optional[str]:
+           trip_store: Any = None, act: bool = True) -> Optional[str]:
+    """act=False: only say whether this is a plans question (the router), without reading mail."""
     q = (question or "").strip()
     if not q or len(q) > 250 or _ONE_DAY.search(q) or _COMMAND.search(q):
         return None
+    if _SCAN.search(q) and not _NOT_FLIGHT.search(q):
+        return _scan_answer(q, today or date.today(), trip_store) if act else "scan"
     if _TRIP.search(q) and not _NOT_FLIGHT.search(q):
         return _trip_answer(q, today or date.today(), trip_store)
     wishlist, flight, book = bool(_WISHLIST.search(q)), bool(_FLIGHT.search(q)), bool(_BOOK.search(q))

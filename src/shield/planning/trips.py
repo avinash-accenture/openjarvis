@@ -466,9 +466,12 @@ def link(store: TripStore, found: List[Any], wishes: List[Any], fare_store: fare
             continue
         start = trip.start.date()  # type: ignore[union-attr]
         dests = {s.dest for s in trip.segments}
-        brk = next((b for b in found if b.start - timedelta(days=3) <= start <= b.end), None)
         wish = next((w for w in wishes if dests & set(w.airports)), None)
         place = wish.place if wish else ""
+        near = [b for b in found if b.start - timedelta(days=3) <= start <= b.end]
+        # a trip on your own dates for this place wins over a school break it happens to overlap
+        brk = next((b for b in near if wish is not None and b.kind == getattr(wish, "trip_kind", None)), None)
+        brk = brk or next((b for b in near if not b.is_trip), None)
         if (place, brk.key if brk else "") != (trip.place, trip.brk_key):
             store.link(trip.id, place, brk.key if brk else "")
         if brk is not None and not fare_store.meta(f"booked:{brk.key}"):

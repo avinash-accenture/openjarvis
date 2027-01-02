@@ -198,3 +198,39 @@ def test_sam_answers_about_the_trip(store, monkeypatch) -> None:
     assert ask("when do we fly to Orlando?") and ask("what's our itinerary?")
     assert ask("what's my confirmation number for the hotel?") is None
     assert ask("how much are flights to Orlando?") is None or "confirmation" not in (ask("how much are flights to Orlando?") or "")
+
+
+def test_booking_ties_to_own_dates_trip_and_sam_checks_mail(store, monkeypatch) -> None:
+    from datetime import date as _date
+
+    from shield.planning import answers, fares as fares_mod
+    from shield.planning.breaks import Break
+    from shield.planning.prefs import Wish
+
+    vegas = Wish("Las Vegas", ["LAS"], depart=_date(2027, 3, 12), ret=_date(2027, 3, 16))
+    school = Break(_date(2027, 3, 12), _date(2027, 3, 15), "Long weekend", "long weekend")
+    own = Break(_date(2027, 3, 11), _date(2027, 3, 17), "Las Vegas trip", vegas.trip_kind, preferred=(vegas.depart, vegas.ret))
+    fs = fares_mod.FareStore()
+    trip = trips.manual("QZX7RT", "United", [
+        {"number": "UA 1771", "origin": "EWR", "dest": "LAS", "date": "2027-03-12", "depart": "08:00", "arrive": "10:45"},
+        {"number": "UA 1772", "origin": "LAS", "dest": "EWR", "date": "2027-03-16", "depart": "12:00", "arrive": "20:05"}])
+
+    def fake_scan(s, days, today):
+        assert days == 60
+        return [(s.save(trip), trip)]
+
+    monkeypatch.setattr(trips, "_link_all", lambda s, today: trips.link(s, [school, own], [vegas], fs))
+    got = answers._scan_answer("check my email for the flight I booked", _date(2027, 1, 5), store,
+                               scan=lambda s, days, today: (fake_scan(s, days, today), trips._link_all(s, today))[0])
+    assert got.startswith("Found your booking for Las Vegas and updated Plans: no more price checks")
+    assert "Q Z X 7 R T" in got and "UA 1771" in got
+    saved = store.get(trip.id)
+    assert saved.brk_key == own.key and saved.place == "Las Vegas"  # the trip, not the long weekend it overlaps
+    assert fs.meta(f"booked:{own.key}") == "Las Vegas" and not fs.meta(f"booked:{school.key}")
+    again = answers._scan_answer("I booked Las Vegas", _date(2027, 1, 5), store, scan=lambda s, days, today: [])
+    assert again.startswith("No new airline emails since I last looked. Your trip to Las Vegas")
+    # the router only asks, never reads mail
+    for q in ("Sam, read my emails and update my plans page", "I booked the Las Vegas trip", "check my inbox for my flight booking"):
+        assert answers.answer(q, _date(2027, 1, 5), act=False) == "scan"
+    assert answers.answer("read my last email", _date(2027, 1, 5), act=False) is None
+    assert answers.answer("check my email for the hotel booking", _date(2027, 1, 5), act=False) is None
